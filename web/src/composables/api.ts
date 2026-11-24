@@ -402,7 +402,7 @@ export async function disconnectCamera(
 }
 
 /**
- * Choose the camera `/eyepiece` and `/eyepiece_quality` show — the Guide toggle on `/`.
+ * Choose the camera `/guest` and `/eyepiece` show — the Guide toggle on `/`.
  * Every client hears the change as `viewed_camera_changed`.
  */
 export async function setViewedCamera(camera: CameraRole): Promise<ViewedCamera> {

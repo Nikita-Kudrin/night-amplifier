@@ -201,14 +201,14 @@ async fn configured_resolution_reads_each_familys_setting() {
 fn endpoints_map_to_their_page_socket_and_family() {
     use StreamEndpoint::*;
     assert_eq!((LiveView.page(), LiveView.socket_path()), ("/", "/ws/stream"));
-    assert_eq!((Eyepiece.page(), Eyepiece.socket_path()), ("/eyepiece", "/ws/eyepiece"));
+    assert_eq!((Guest.page(), Guest.socket_path()), ("/guest", "/ws/guest"));
     assert_eq!(
-        (EyepieceQuality.page(), EyepieceQuality.socket_path()),
-        ("/eyepiece_quality", "/ws/eyepiece_quality")
+        (Eyepiece.page(), Eyepiece.socket_path()),
+        ("/eyepiece", "/ws/eyepiece")
     );
     assert_eq!(LiveView.kind(), StreamKind::Jpeg);
-    assert_eq!(Eyepiece.kind(), StreamKind::Jpeg);
-    assert_eq!(EyepieceQuality.kind(), StreamKind::Lossless);
+    assert_eq!(Guest.kind(), StreamKind::Jpeg);
+    assert_eq!(Eyepiece.kind(), StreamKind::Lossless);
 }
 
 #[tokio::test]

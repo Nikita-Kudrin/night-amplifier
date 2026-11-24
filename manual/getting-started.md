@@ -65,7 +65,7 @@ What changes once a guide camera is attached:
   camera, so its arrow is drawn over the guide view; the imaging view shows the distance
   and compass point with *Arrow on* and the guide camera's name — or, once the guide
   camera has disconnected, without a name until the imaging camera's own solve lands. The switch is the
-  operator's: every [eyepiece view](/eyepiece-display#whose-camera-it-shows) follows it,
+  operator's: [`/guest` and `/eyepiece`](/eyepiece-display#whose-camera-it-shows) follow it,
   and every open live view shows where it stands. Disconnecting the guide camera turns it
   off; a dropout the camera recovers from does not.
 - **Its raw frames have their own switch**, under **Settings → Storage → Save Raw

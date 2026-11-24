@@ -117,7 +117,7 @@ mod frontend_serving {
         let config = ServerConfig::new();
         assert!(config.static_dir.is_none());
 
-        let (status, content_type, body) = get(config, "/eyepiece_quality").await;
+        let (status, content_type, body) = get(config, "/eyepiece").await;
         assert_eq!(status, StatusCode::OK);
         assert!(content_type.starts_with("text/html"));
         assert!(
@@ -141,7 +141,7 @@ mod frontend_serving {
         assert_eq!(body, "export const x = 1");
 
         // A client-side route still reaches the SPA shell.
-        let (status, content_type, body) = get(config, "/eyepiece_quality").await;
+        let (status, content_type, body) = get(config, "/eyepiece").await;
         assert_eq!(status, StatusCode::OK);
         assert!(content_type.starts_with("text/html"));
         assert_eq!(body, "<p>from disk</p>");
@@ -174,7 +174,7 @@ mod frontend_serving {
         let config =
             ServerConfig::new().with_static_dir(Some(dir.path().to_string_lossy().into_owned()));
 
-        let (status, content_type, body) = get(config, "/eyepiece_quality").await;
+        let (status, content_type, body) = get(config, "/eyepiece").await;
         assert_eq!(status, StatusCode::OK);
         assert!(content_type.starts_with("text/html"));
         assert!(body.contains("/assets/"));

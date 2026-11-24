@@ -34,8 +34,9 @@ AI denoising needs to use a GPU or an NPU.
 - **Cooled camera control** - target-temperature setpoint, pre-cooling/warm-up.
 - **Guide camera** - a second camera on a guide scope free-runs, plate-solves from its own optics and can be previewed
   instead of the main image. Start/Stop act on the selected camera, so each runs independently.
-- **Eyepiece view** - `/eyepiece` is monocular, with fullscreen, pinch zoom, auto-hiding controls and PNG download
-  (round or uncropped); `/eyepiece_quality` streams losslessly and follows the binocular/monocular setting.
+- **Eyepiece view** - `/eyepiece` streams losslessly and follows the binocular/monocular setting; `/guest`, for
+  guests' phones, is monocular JPEG with pinch zoom. Both have fullscreen, auto-hiding controls and PNG download
+  (round or uncropped).
 - **Sensor corrections** - hot-pixel rejection and row/column pattern removal on the raw mosaic, before demosaic.
 - **Noise reduction** - guided-filter colour smoothing and scale-selective grain removal at your viewing resolution.
 
@@ -198,8 +199,8 @@ The server provides:
 | `/api/settings`                | GET    | Get current settings                                                                 |
 | `/api/settings`                | POST   | Update settings                                                                      |
 | `/ws/stream`                   | WS     | Live image stream (dynamic JPEG)                                                     |
-| `/ws/eyepiece`                 | WS     | Eyepiece image stream (dynamic JPEG)                                                 |
-| `/ws/eyepiece_quality`         | WS     | Lossless image stream (LZ4 compressed RGB8) at Eyepiece Streaming Resolution         |
+| `/ws/guest`                    | WS     | Guest image stream (dynamic JPEG)                                                    |
+| `/ws/eyepiece`                 | WS     | Eyepiece image stream (LZ4 compressed RGB8) at Eyepiece Streaming Resolution         |
 | `/ws/events`                   | WS     | Server events (JSON)                                                                 |
 
 > [!IMPORTANT]
@@ -260,8 +261,8 @@ same solve and blocker, so a lost event never leaves "Searching…" or a stale a
 #### Live Stream Scaling
 
 Each stream is encoded once per frame in the render task, not once per connected client, at a size chosen in
-Settings: **Streaming Resolution** for the live view and eyepiece view (JPEG), **Eyepiece Streaming Resolution** for
-the lossless eyepiece view — 1080p (JPEG only), 1440p, 4K or Native (up to 3840 px a side), both Native by default
+Settings: **Streaming Resolution** for the live view and `/guest` (JPEG), **Eyepiece Streaming Resolution** for
+the lossless `/eyepiece` — 1080p (JPEG only), 1440p, 4K or Native (up to 3840 px a side), both Native by default
 for the best quality; a smaller size saves bandwidth and streams more responsively. Every client of a stream
 receives the same frame, so ten phones cost one encode per frame, and a stream nobody is watching costs nothing.
 

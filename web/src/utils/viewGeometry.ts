@@ -1,4 +1,4 @@
-/** Small geometry shared by the live and eyepiece views' zoom and pan. */
+/** Small geometry shared by the live and guest views' zoom and pan. */
 
 interface Size {
     width: number

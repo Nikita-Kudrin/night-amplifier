@@ -1,4 +1,4 @@
-/** The eyepiece pages: their tone controls, stream size and zoom. */
+/** The viewer pages (`/guest`, `/eyepiece`): their tone controls, stream size and zoom. */
 import type {EyepieceStreamResolution} from '../composables/api.types'
 import {PREVIEW_RESOLUTION_OPTIONS} from './imageQuality'
 import {serverDefault, serverLimits} from './serverSettings'
@@ -20,14 +20,14 @@ export const BLACK_LEVEL_LIMITS = {
 export const BLACK_FLOOR_LIMITS = serverLimits('eyepiece.black_floor', {max: 0.15, step: 0.005})
 
 /**
- * The one RGB8+LZ4 size every client of `/eyepiece_quality` receives. No 1080p: the
+ * The one RGB8+LZ4 size every client of `/eyepiece` receives. No 1080p: the
  * server's `EyepieceStreamResolution` refuses it.
  */
 export const EYEPIECE_STREAM_RESOLUTION_OPTIONS = PREVIEW_RESOLUTION_OPTIONS.filter(
     (opt): opt is Exclude<typeof opt, {value: 'hd1080'}> => opt.value !== 'hd1080'
 ) satisfies readonly Option<EyepieceStreamResolution>[]
 
-// The eyepiece zooms up to 2x and never out past the screen.
+// `/guest` zooms up to 2x and never out past the screen; `/eyepiece` does not zoom.
 export const EYEPIECE_ZOOM = {
     max: 2,
     wheelSensitivity: 0.001,

@@ -123,7 +123,7 @@ pub struct CaptureSettings {
     pub denoise: DenoiseSettings,
     /// How much sensor resolution the preview pipeline may bin away before it runs
     pub preview_resolution: Resolution,
-    /// The JPEG size every `/` and `/eyepiece` client receives
+    /// The JPEG size every `/` and `/guest` client receives
     pub streaming_resolution: Resolution,
     /// Eyepiece view settings
     pub eyepiece: EyepieceSettings,

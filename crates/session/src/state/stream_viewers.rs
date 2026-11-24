@@ -15,9 +15,9 @@ use super::FrameStream;
 /// The two payload families a stream can produce.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum StreamKind {
-    /// Dynamic JPEG (SA10) — `/ws/stream` and `/ws/eyepiece`, sized by Streaming Resolution.
+    /// Dynamic JPEG (SA10) — `/ws/stream` and `/ws/guest`, sized by Streaming Resolution.
     Jpeg,
-    /// RGB8+LZ4 (SA09) — `/ws/eyepiece_quality`, sized by Eyepiece Streaming Resolution.
+    /// RGB8+LZ4 (SA09) — `/ws/eyepiece`, sized by Eyepiece Streaming Resolution.
     Lossless,
 }
 
@@ -73,7 +73,7 @@ pub struct StreamClients {
 /// One connection, as [`StreamClients::snapshot`] reports it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StreamClientInfo {
-    /// The frontend page that opened the socket (`/eyepiece_quality`).
+    /// The frontend page that opened the socket (`/eyepiece`).
     pub page: &'static str,
     /// From this machine (loopback): the kiosk's own browser, not a phone on the Wi-Fi.
     pub local: bool,
@@ -130,13 +130,13 @@ mod tests {
     #[test]
     fn a_registration_lists_its_client_until_dropped() {
         let clients = Arc::new(StreamClients::default());
-        let kiosk = clients.register("/eyepiece_quality", true);
-        let phone = clients.register("/eyepiece", false);
+        let kiosk = clients.register("/eyepiece", true);
+        let phone = clients.register("/guest", false);
         let mut listed = clients.snapshot();
         listed.sort_by_key(|info| info.page);
         assert_eq!(
             listed.iter().map(|info| (info.page, info.local)).collect::<Vec<_>>(),
-            [("/eyepiece", false), ("/eyepiece_quality", true)]
+            [("/eyepiece", true), ("/guest", false)]
         );
 
         drop(phone);
@@ -148,15 +148,15 @@ mod tests {
     #[test]
     fn hearing_from_a_client_moves_only_its_own_entry() {
         let clients = Arc::new(StreamClients::default());
-        let _quiet = clients.register("/eyepiece", false);
-        let talking = clients.register("/eyepiece_quality", true);
+        let _quiet = clients.register("/guest", false);
+        let talking = clients.register("/eyepiece", true);
         std::thread::sleep(std::time::Duration::from_millis(5));
 
         talking.heard();
 
         for info in clients.snapshot() {
             let moved = info.heard_at > info.connected_at;
-            assert_eq!(moved, info.page == "/eyepiece_quality", "{info:?}");
+            assert_eq!(moved, info.page == "/eyepiece", "{info:?}");
         }
     }
 
@@ -166,7 +166,7 @@ mod tests {
         let handle = {
             let clients = Arc::clone(&clients);
             std::thread::spawn(move || {
-                let _registration = clients.register("/eyepiece_quality", true);
+                let _registration = clients.register("/eyepiece", true);
                 panic!("intentional: checking the registration is removed while unwinding");
             })
         };

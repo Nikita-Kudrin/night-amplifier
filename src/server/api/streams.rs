@@ -13,7 +13,7 @@ use crate::session::state::{AppState, StreamClientInfo};
 
 #[derive(Debug, Default, Deserialize)]
 pub struct StreamViewersQuery {
-    /// Only clients of this page (`/eyepiece_quality`); every page when absent.
+    /// Only clients of this page (`/eyepiece`); every page when absent.
     #[serde(default)]
     page: Option<String>,
     /// Only clients on this machine (`true`) or off it (`false`); both when absent.
@@ -73,14 +73,14 @@ mod tests {
     fn counts_the_named_clients_and_the_freshest_of_them() {
         let now = Instant::now();
         let clients = [
-            client("/eyepiece_quality", true, 95, now),
-            client("/eyepiece_quality", true, 12, now),
-            // A phone on the quality page must not keep a dead kiosk looking alive.
-            client("/eyepiece_quality", false, 0, now),
-            client("/eyepiece", true, 1, now),
+            client("/eyepiece", true, 95, now),
+            client("/eyepiece", true, 12, now),
+            // A phone on the same page must not keep a dead kiosk looking alive.
+            client("/eyepiece", false, 0, now),
+            client("/guest", true, 1, now),
         ];
 
-        let kiosk = summarize(&clients, &query(Some("/eyepiece_quality"), Some(true)), now);
+        let kiosk = summarize(&clients, &query(Some("/eyepiece"), Some(true)), now);
         assert_eq!(kiosk, StreamViewersResponse { viewers: 2, heard_s: Some(12) });
 
         let everyone = summarize(&clients, &query(None, None), now);
@@ -93,9 +93,9 @@ mod tests {
     #[test]
     fn says_null_rather_than_zero_with_nobody_there() {
         let now = Instant::now();
-        let clients = [client("/eyepiece", true, 0, now)];
+        let clients = [client("/guest", true, 0, now)];
 
-        let none = summarize(&clients, &query(Some("/eyepiece_quality"), None), now);
+        let none = summarize(&clients, &query(Some("/eyepiece"), None), now);
         assert_eq!(none, StreamViewersResponse { viewers: 0, heard_s: None });
         let json = serde_json::to_string(&none).unwrap();
         assert_eq!(json, r#"{"viewers":0,"heard_s":null}"#);

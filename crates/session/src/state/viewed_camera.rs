@@ -1,5 +1,5 @@
-//! Which camera the eyepiece pages show: the operator's choice on `/`, followed by every
-//! `/eyepiece` and `/eyepiece_quality` viewer, who have no control of their own.
+//! Which camera the viewer pages show: the operator's choice on `/`, followed by every
+//! `/guest` and `/eyepiece` viewer, who have no control of their own.
 //!
 //! Runtime state, never persisted: a fresh start has no guide camera to show.
 
@@ -17,7 +17,7 @@ pub enum ViewSelection {
     Refused,
 }
 
-/// The viewed camera, as a watch channel so the eyepiece sockets switch the moment it moves.
+/// The viewed camera, as a watch channel so the viewer sockets switch the moment it moves.
 ///
 /// Every change is announced as `viewed_camera_changed` from under the channel's lock, so
 /// two changes racing each other are announced in the order they happened: read after the

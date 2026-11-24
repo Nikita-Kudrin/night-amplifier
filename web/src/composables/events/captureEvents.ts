@@ -42,7 +42,7 @@ export type StorageSync = Omit<StorageSyncEvent, 'type' | 'role'>
 
 /**
  * What `/ws/events` says about the capture session: its state and counters, the faults
- * and notices it raises, and which camera the eyepiece pages show. Every ref is written
+ * and notices it raises, and which camera the viewer pages show. Every ref is written
  * by `handlers` or by the `clear*` dismissals, nowhere else.
  */
 export function createCaptureEvents() {
@@ -65,7 +65,7 @@ export function createCaptureEvents() {
     const resumeNotice = ref<string | null>(null)
     // Why the server switched Focus/Finder mode off on its own; stays until dismissed.
     const focusModeNotice = ref<string | null>(null)
-    // The camera the eyepiece pages show, chosen by the Guide toggle on `/`. The server
+    // The camera the viewer pages show, chosen by the Guide toggle on `/`. The server
     // sends it on connect, so a reloaded page shows the toggle where it was left.
     const viewedCamera = ref<CameraRole>('main')
     // Counts `viewed_camera_changed`, so a PUT's answer can tell an event overtook it.

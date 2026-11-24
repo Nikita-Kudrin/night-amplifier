@@ -119,7 +119,7 @@ tripod leave a border that fewer frames reached: noisier than the rest, with sea
 frame's edge falls. **Settings → Stacking → Auto Crop** (Deep Sky, on by default) cuts the stack
 to the largest rectangle that nearly every frame covers. It starts at 20 frames, the first depth
 at which one bumped frame is outvoted by the rest; until then the stack is shown whole. The cut
-applies to the live view, both eyepiece views and the saved FITS and PNG. The FITS records where
+applies to the live view, `/guest`, `/eyepiece` and the saved FITS and PNG. The FITS records where
 its corner sat in the full frame as `XORGSUBF`/`YORGSUBF`. Plate solving still sees the whole frame.
 
 The crop is applied before the image is stretched. Left in, the thin border made the whole sky

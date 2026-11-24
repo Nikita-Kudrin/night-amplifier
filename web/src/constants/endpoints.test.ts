@@ -6,15 +6,17 @@ describe('endpoints', () => {
         expect(liveStreamEndpoint('guide')).toBe('/ws/stream?source=guide')
     })
 
-    it('gives the quality page the lossless socket and the plain one JPEG', () => {
-        expect(eyepieceStreamEndpoint(PAGES.EYEPIECE_QUALITY)).toBe('/ws/eyepiece_quality')
+    it('gives `/eyepiece` the lossless socket and `/guest` JPEG', () => {
         expect(eyepieceStreamEndpoint(PAGES.EYEPIECE)).toBe('/ws/eyepiece')
+        expect(eyepieceStreamEndpoint(PAGES.GUEST)).toBe('/ws/guest')
     })
 
-    it('recognises both eyepiece pages and nothing else', () => {
+    it('recognises both viewer pages and nothing else', () => {
+        expect(isEyepiecePage('/guest')).toBe(true)
         expect(isEyepiecePage('/eyepiece')).toBe(true)
-        expect(isEyepiecePage('/eyepiece_quality')).toBe(true)
         expect(isEyepiecePage('/')).toBe(false)
-        expect(isEyepiecePage('/eyepiece/extra')).toBe(false)
+        expect(isEyepiecePage('/guest/extra')).toBe(false)
+        // The old `/eyepiece_quality` is now `/eyepiece`, with no redirect: it opens the operator's page.
+        expect(isEyepiecePage('/eyepiece_quality')).toBe(false)
     })
 })

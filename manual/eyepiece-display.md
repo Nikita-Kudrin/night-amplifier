@@ -9,11 +9,25 @@ Find them under **Settings → Processing**.
 
 ## The eyepiece view
 
-Open `/eyepiece` for the view itself. It is always a single image, whatever
-**Binoview** is set to — the split-screen layout lives on `/eyepiece_quality`,
-which still follows the setting.
+Two pages show it:
 
-Its controls sit in the bottom-right corner and **fade out after ten seconds**,
+- **`/eyepiece`** sends the picture losslessly, at Eyepiece Streaming Resolution,
+  and follows **Binoview** — the split-screen layout lives here. It is the page for
+  an eyepiece screen or a display left running all night.
+- **`/guest`** is for a guest's phone or tablet: a lighter JPEG stream, always a
+  single image whatever Binoview is set to, with pinch zoom.
+
+::: warning After upgrading
+These pages were renamed, with no redirect: the old `/eyepiece` is now `/guest`, and
+the old `/eyepiece_quality` is now `/eyepiece`. An old `/eyepiece_quality` address
+opens the operator's page instead, so a kiosk script still naming it restarts
+Chromium every minute: change both places in it (see
+[Running it as a dedicated display](#running-it-as-a-dedicated-display)). A display
+already on `/eyepiece` now gets the lossless stream and follows **Binoview**: check
+Settings → Eyepiece → Binoview before the night starts.
+:::
+
+The controls sit in the bottom-right corner and **fade out after ten seconds**,
 so nothing stands between you and the sky. Tap or click the image to bring them
 back, and tap again to dismiss them early. Push-To chevrons are exempt: they stay
 on screen while you are navigating to a target.
@@ -21,7 +35,7 @@ on screen while you are navigating to a target.
 | Control | What it does |
 |---|---|
 | Fullscreen | Fills the screen, and fits the image to it — leaving fullscreen fits it again to the smaller viewport. Rotating the device or resizing the window re-fits while fullscreen; windowed, your own zoom is left alone. Hidden on iPhone, which has no fullscreen for web pages. |
-| Fit all | Appears once you have pinched or scrolled in. Returns to the whole frame. |
+| Fit all | On `/guest`, appears once you have pinched or scrolled in. Returns to the whole frame. |
 | Download | Saves the round eyepiece image: a square PNG, black outside the field stop — the view as you were looking at it. |
 | Download original | On the button's dropdown. The same picture uncropped — the full rectangular frame. |
 
@@ -33,9 +47,9 @@ telling you the server is busy.
 
 ## Whose camera it shows
 
-Both `/eyepiece` and `/eyepiece_quality` show the camera the operator picks with the
+Both `/guest` and `/eyepiece` show the camera the operator picks with the
 **Guide camera** switch over the live view on `/` — the imaging camera unless that switch
-is on. The eyepiece pages have no switch of their own: the person at the eyepiece sees
+is on. Neither page has a switch of its own: the person at the eyepiece sees
 what the operator chooses, and the open view changes camera without reconnecting. If the
 camera switched to has not produced a picture yet, the view says *Waiting for frames*
 rather than keep the other camera's — or, while that camera is being reconnected or
@@ -73,7 +87,7 @@ reconnects, it is measured on the camera's sensor until the next frame arrives.
 
 ## Running it as a dedicated display
 
-A tablet or a small panel left on `/eyepiece_quality` all night needs nothing from
+A tablet or a small panel left on `/eyepiece` all night needs nothing from
 you once it is up:
 
 - The view **reconnects on its own, indefinitely**, backing off from one second to
@@ -96,9 +110,9 @@ before every launch (Chromium will not retry a page that failed to load) and sta
 Chromium again whenever it exits. A crashed kiosk otherwise left the panel on the
 desktop until a reboot. The loop also watches the page itself: a crashed tab
 ("Aw, Snap!") or a hung one leaves Chromium running, so when the server has not heard
-from this machine's `/eyepiece_quality` page for a minute, Chromium is restarted.
-Run it from Night Amplifier's folder, so the browser's output lands in
-`logs/kiosk.log`, beside Night Amplifier's own log, and survives the reboot:
+from this machine's `/eyepiece` page for a minute, Chromium is restarted.
+Save it as `kiosk_start.sh` and run it from Night Amplifier's folder, so the browser's
+output lands in `logs/kiosk.log`, beside Night Amplifier's own log, and survives the reboot:
 
 ```bash
 cd /opt/night-amplifier && mkdir -p logs
@@ -107,7 +121,7 @@ note() { echo "$(date -u +%FT%TZ) $*" >> logs/kiosk.log; }
 up() { curl -sf -o /dev/null --max-time 2 "$kiosk/"; }
 # This machine's page is connected and spoke within 90 s (it pings every 30 s).
 alive() {
-  heard=$(curl -sf --max-time 2 "$kiosk/api/streams/viewers?page=/eyepiece_quality&local=true" |
+  heard=$(curl -sf --max-time 2 "$kiosk/api/streams/viewers?page=/eyepiece&local=true" |
     sed -n 's/.*"heard_s":\([0-9]*\).*/\1/p')
   [ -n "$heard" ] && [ "$heard" -lt 90 ]
 }
@@ -115,7 +129,7 @@ while true; do
   until up; do sleep 1; done
   note "starting Chromium"
   # Through a pipe: a Snap's confinement may drop a log file handed to it.
-  chromium --kiosk "$kiosk/eyepiece_quality" \
+  chromium --kiosk "$kiosk/eyepiece" \
       --noerrdialogs --disable-infobars --no-first-run --hide-crash-restore-bubble \
       --ozone-platform-hint=auto --password-store=basic > >(cat >> logs/kiosk.log) 2>&1 &
   pid=$! dead=0
@@ -135,7 +149,7 @@ done
 another. If the browser's GPU fails for good, the view reloads itself once the server
 answers; after two such reloads within five minutes it draws without WebGL rather
 than reloading into a crashing GPU all night. A view hidden behind another window
-or app (a phone at `/eyepiece`) waits until it is shown before reloading.
+or app (a phone at `/guest`) waits until it is shown before reloading.
 
 Upgrading the binary does not need the browser cache cleared. The interface is
 served with validators, so Chromium re-checks `index.html` on every load and reuses
@@ -262,8 +276,8 @@ matters once the background is genuinely smooth, which is what
 quantised to 256 levels is exactly what shows banding, and this is what prevents
 it. Leave it on and judge it after the denoisers, not before.
 
-It arrives whole only on `/eyepiece_quality`, which sends the picture exactly as
-rendered — at the price of a few percent more data per frame. `/eyepiece` and the
+It arrives whole only on `/eyepiece`, which sends the picture exactly as
+rendered — at the price of a few percent more data per frame. `/guest` and the
 live view are JPEG, and JPEG takes back much of what the dither adds between two
 brightness levels; with Noise Reduction on they are compressed more gently for this
 reason, which keeps about half of it (see

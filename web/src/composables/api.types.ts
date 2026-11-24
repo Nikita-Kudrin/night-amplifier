@@ -116,7 +116,7 @@ export interface Settings {
     denoise: DenoiseSettings
     /** How much sensor resolution the preview pipeline may bin away before it runs */
     preview_resolution: Resolution
-    /** The JPEG size every `/` and `/eyepiece` client receives */
+    /** The JPEG size every `/` and `/guest` client receives */
     streaming_resolution: Resolution
     /** Eyepiece view settings */
     eyepiece: EyepieceSettings
@@ -378,7 +378,7 @@ export interface Message {
     camera_id?: string | null
 }
 
-/** Body and answer of `PUT /api/view/camera`: the camera the eyepiece pages show. */
+/** Body and answer of `PUT /api/view/camera`: the camera the viewer pages show. */
 export interface ViewedCamera {
     camera: CameraRole
 }
@@ -661,12 +661,12 @@ export interface EyepieceSettings {
      * banding once denoising removes the noise that currently masks the steps.
      */
     dither: boolean
-    /** The RGB8+LZ4 size every `/eyepiece_quality` client receives. */
+    /** The RGB8+LZ4 size every `/eyepiece` client receives. */
     stream_resolution: EyepieceStreamResolution
 }
 
 /**
- * The subset of [`Resolution`] the eyepiece quality stream offers. No 1080p: the eyepiece
+ * The subset of [`Resolution`] the lossless eyepiece stream offers. No 1080p: the eyepiece
  * screens this view exists for are at least 1440 px on their short edge, and a variant
  * that cannot be stored cannot be selected by a stale client either — `serde` rejects it.
  */
@@ -759,9 +759,9 @@ export type RejectionMethod = (typeof REJECTION_METHOD_VALUES)[number]
  *   derived from clients: re-deriving it per frame moved the tone curve under every viewer
  *   (**25.7% shadow lift at the 1% input point**) when someone else's tab joined.
  * - **Streaming Resolution** (`streaming_resolution`): the one JPEG size every `/` and
- *   `/eyepiece` client receives.
+ *   `/guest` client receives.
  * - **Eyepiece Streaming Resolution** ([`EyepieceStreamResolution`]): the one RGB8+LZ4 size
- *   every `/eyepiece_quality` client receives.
+ *   every `/eyepiece` client receives.
  */
 export const RESOLUTION_VALUES = ['uhd2160', 'qhd1440', 'hd1080', 'native'] as const
 export type Resolution = (typeof RESOLUTION_VALUES)[number]
@@ -1228,7 +1228,7 @@ export interface EyepieceSettingsInput {
      * banding once denoising removes the noise that currently masks the steps.
      */
     dither?: boolean
-    /** The RGB8+LZ4 size every `/eyepiece_quality` client receives. */
+    /** The RGB8+LZ4 size every `/eyepiece` client receives. */
     stream_resolution?: EyepieceStreamResolution
 }
 

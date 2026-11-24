@@ -159,7 +159,7 @@ describe('LiveView - Guide Arrow Integration', () => {
     })
 
     describe('props passing', () => {
-        // The screens count is measured on the frame, which the eyepiece pages share; the
+        // The screens count is measured on the frame, which the viewer pages share; the
         // canvas box is the container's until the first frame lands.
         it('hands the arrow the streamed frame\'s size', async () => {
             const wrapper = mountLiveView({

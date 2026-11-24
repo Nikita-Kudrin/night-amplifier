@@ -200,7 +200,7 @@ fn decode_single_chunk_sa09(payload: &[u8]) -> Vec<u8> {
     lz4_flex::decompress(&payload[start..start + compressed], decompressed).unwrap()
 }
 
-/// The eyepiece quality view on the guide camera: a lossless viewer alone gets SA09, and
+/// The lossless `/eyepiece` view on the guide camera: a lossless viewer alone gets SA09, and
 /// the JPEG nobody watches is not encoded. The camera is mono, so the payload must still
 /// be complete RGB8 — the viewer's WebGL path knows no other layout.
 #[tokio::test]
@@ -240,7 +240,7 @@ async fn both_families_are_encoded_when_both_are_watched() {
 }
 
 /// Each family follows only its own setting on the guide camera too: Streaming Resolution
-/// never resizes the eyepiece quality view, nor Eyepiece Streaming Resolution the JPEG.
+/// never resizes the lossless `/eyepiece` view, nor Eyepiece Streaming Resolution the JPEG.
 #[tokio::test]
 async fn each_guide_family_follows_only_its_own_resolution() {
     use crate::state::EyepieceStreamResolution;

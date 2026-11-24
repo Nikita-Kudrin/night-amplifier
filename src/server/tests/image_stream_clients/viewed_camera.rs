@@ -1,4 +1,4 @@
-//! The eyepiece sockets follow the operator's Guide toggle on their open connection; the
+//! The viewer sockets follow the operator's Guide toggle on their open connection; the
 //! operator's own `/ws/stream` keeps the camera its URL names.
 
 use std::time::Duration;
@@ -92,7 +92,7 @@ async fn drain_sizes(client: &mut Client) -> Vec<(u32, u32)> {
 /// imaging render task must stop encoding LZ4 for nobody, and switching back restores it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[parallel(image_stream_log)]
-async fn an_eyepiece_quality_client_follows_the_toggle_on_its_open_socket() {
+async fn an_eyepiece_client_follows_the_toggle_on_its_open_socket() {
     let server = start_server().await;
     install_guide(&server.state);
     let mut client = server.connect_registered(LOSSLESS).await;
@@ -122,10 +122,10 @@ async fn an_eyepiece_quality_client_follows_the_toggle_on_its_open_socket() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[parallel(image_stream_log)]
-async fn an_eyepiece_jpeg_client_follows_the_toggle_too() {
+async fn a_guest_client_follows_the_toggle_too() {
     let server = start_server().await;
     install_guide(&server.state);
-    let mut client = server.connect_registered(EYEPIECE).await;
+    let mut client = server.connect_registered(GUEST).await;
     server.render(MAIN, 0.25).await;
     assert_jpeg(&next_frame(&mut client).await, size(MAIN), "imaging frame");
     publish_guide(&server.state, 0.5);
@@ -149,17 +149,17 @@ async fn an_eyepiece_opened_while_the_guide_camera_is_viewed_starts_on_it() {
     assert_eq!(counts(&server.state, StreamKind::Lossless), (0, 1));
 }
 
-/// The viewers have no say: a `?source=` on an eyepiece URL changes nothing.
+/// The viewers have no say: a `?source=` on a guest URL changes nothing.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[parallel(image_stream_log)]
-async fn an_eyepiece_url_cannot_override_the_operator() {
+async fn a_guest_url_cannot_override_the_operator() {
     let server = start_server().await;
     install_guide(&server.state);
     server.render(MAIN, 0.25).await;
     publish_guide(&server.state, 0.5);
     view(&server, "guide").await;
 
-    let mut client = server.connect_registered(&format!("{EYEPIECE}?source=main")).await;
+    let mut client = server.connect_registered(&format!("{GUEST}?source=main")).await;
     assert_jpeg(&next_frame(&mut client).await, size(GUIDE), "first frame");
     assert_eq!(counts(&server.state, StreamKind::Jpeg), (0, 1));
 }
@@ -234,7 +234,7 @@ async fn rapid_toggling_leaves_every_viewer_on_the_final_camera() {
     server.render(MAIN, 0.25).await;
     publish_guide(&server.state, 0.5);
     let mut clients = Vec::new();
-    for path in [LOSSLESS, LOSSLESS, EYEPIECE, EYEPIECE] {
+    for path in [LOSSLESS, LOSSLESS, GUEST, GUEST] {
         clients.push(server.connect_registered(path).await);
     }
 
@@ -267,7 +267,7 @@ async fn viewers_leaving_mid_switch_leak_nothing() {
     server.render(MAIN, 0.25).await;
     publish_guide(&server.state, 0.5);
     let mut clients = Vec::new();
-    for path in [LOSSLESS, EYEPIECE, LOSSLESS] {
+    for path in [LOSSLESS, GUEST, LOSSLESS] {
         clients.push(server.connect_registered(path).await);
     }
 
@@ -325,7 +325,7 @@ async fn switching_to_a_camera_with_no_frame_tells_the_eyepiece_its_picture_is_g
 async fn no_frame_is_sent_only_when_a_switch_has_nothing_to_show() {
     let server = start_server().await;
     install_guide(&server.state);
-    let mut client = server.connect_registered(EYEPIECE).await;
+    let mut client = server.connect_registered(GUEST).await;
     assert_nothing_said(&mut client, "on connect").await;
 
     server.render(MAIN, 0.25).await;

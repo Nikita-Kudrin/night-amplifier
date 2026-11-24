@@ -90,7 +90,7 @@ async fn connections_and_resolution_changes_are_logged_once_each() {
     let connected = log.lines_containing("Image stream client connected");
     assert_eq!(connected.len(), 2, "{connected:#?}");
     for expected in [
-        "page=\"/eyepiece_quality\"",
+        "page=\"/eyepiece\"",
         "resolution=\"1440p\"",
         "output=1440x1440 (frame 3008x3008)",
         "peer=127.0.0.1:",
@@ -140,7 +140,7 @@ async fn a_slow_frame_and_the_page_dropping_the_socket_for_it_are_logged() {
     eventually("the drop to be logged", || !log.lines_containing("dropped the image stream as unresponsive").is_empty()).await;
 
     let dropped = log.lines_containing("dropped the image stream as unresponsive");
-    for expected in ["page=\"/eyepiece_quality\"", "reason=No answer to ping", &format!("last_frame_bytes=Some({})", frame.len())] {
+    for expected in ["page=\"/eyepiece\"", "reason=No answer to ping", &format!("last_frame_bytes=Some({})", frame.len())] {
         assert!(dropped[0].contains(expected), "missing {expected:?} in {}", dropped[0]);
     }
 }

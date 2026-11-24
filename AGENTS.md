@@ -191,7 +191,7 @@ have answered mid-test.
 
 ### Server & Web Frontend (src/server/, web/)
 
-Axum: REST `/api/*`; WS `/ws/stream` + `/ws/eyepiece` (JPEG), `/ws/eyepiece_quality` (lossless LZ4), `/ws/events`
+Axum: REST `/api/*`; WS `/ws/stream` + `/ws/guest` (JPEG), `/ws/eyepiece` (lossless LZ4), `/ws/events`
 (JSON). `GET /api/cameras` carries `phase`/`warmup_remaining_s` for every client, not just the one that acted.
 
 **Every `/ws/events` event is a topic or a notice** (`session::events::sync`). A topic is state the server can always
@@ -213,7 +213,7 @@ an event the server never sends, or a field it does not carry, does not compile;
 logs a rejection as it logs a throw, as `useWebSocket` does for `onMessage`);
 `useEventStream.catalogue.test.ts` fails a state event no table handles (type-level, and once wired) and a refetch
 topic not re-read on sync.
-**Eyepiece sockets follow the operator**: `/ws/stream?source=` is fixed per socket (`/`), but both eyepiece sockets
+**Viewer sockets follow the operator**: `/ws/stream?source=` is fixed per socket (`/`), but `/ws/guest` and `/ws/eyepiece`
 show `AppState::viewed_camera` (set by `/`'s Guide toggle via `PUT /api/view/camera`, snapshot route too) and switch
 in place; their viewers have no control. A guide *disconnect* falls back to Main only after the roster says so
 (`WarmingUp`, else the entry gone — before it, a racing select strands the view); a recovered fault keeps it.
@@ -403,7 +403,7 @@ snapshot of shared state built under that lock (`write_atomic_with`). Settings s
 
 ## Streaming Protocols
 
-### Dynamic JPEG (SA10) — `/ws/stream`, `/ws/eyepiece`
+### Dynamic JPEG (SA10) — `/ws/stream`, `/ws/guest`
 
 Default format; TurboJPEG (SIMD) encodes in the render task, not the WebSocket handlers. **Quality follows the
 denoisers**: 95 below 1440p, 90 above, but 95 at every size once denoise is on — q90 would erase what the dither
@@ -413,7 +413,7 @@ and denoiser add.
 Magic "SA10" (4B) | Width u32 LE | Height u32 LE | Payload size u32 LE | JPEG bytes
 ```
 
-An eyepiece socket switched to a camera with no frame yet gets the text `no_frame` (on the image socket, so ordered
+A viewer socket switched to a camera with no frame yet gets the text `no_frame` (on the image socket, so ordered
 with frames), or the old camera's picture would stay up as the new one's. `FrameStream::clear` publishes a
 payload-less version, so open sockets get `no_frame` too; Main is cleared on a fresh Start and on disconnect (never
 on a quiet suspend), or the last session's frame passed for live for three minutes of a frameless capture.
@@ -426,9 +426,9 @@ stay native): a 26 MP frame blacked out GPUs with a 4096 texture limit and cost 
 reads it as the generated `SERVER_MAX_STREAM_EDGE` and also cuts a source to the GPU's `MAX_TEXTURE_SIZE`, keeping the
 canvas at the frame's size so geometry stays in stream pixels.
 
-### Lossless LZ4 (SA08/SA09) — `/ws/eyepiece_quality`
+### Lossless LZ4 (SA08/SA09) — `/ws/eyepiece`
 
-Lossless (beyond 8-bit) for the eyepiece quality view; SA09 chunks it for parallel LZ4; WebGL with Canvas2D
+Lossless (beyond 8-bit) for the `/eyepiece` view; SA09 chunks it for parallel LZ4; WebGL with Canvas2D
 fallback. It runs all night on a kiosk with nobody to reload it, so the page bounds its work per frame. Image
 sockets take `arraybuffer` (a Blob was one more copy). `useImageStream` decodes into two buffers in turn, never the
 one on screen (3008² was 27 MB of garbage a frame); a page that falls behind is paced by the server's newest-frame

@@ -1,4 +1,4 @@
-//! Where a guide frame goes besides the solver: the live view and the eyepiece pages,
+//! Where a guide frame goes besides the solver: the live view and the viewer pages,
 //! while somebody watches, and the guide camera's own raw-frame session.
 
 use std::sync::Arc;

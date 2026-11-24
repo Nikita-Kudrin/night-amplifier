@@ -76,7 +76,7 @@ async fn a_reconnect_storm_leaves_counts_exact_and_steady_clients_unaffected() {
     let storm = (0..20).map(|i| {
         let server = &server;
         async move {
-            let path = [LIVE_VIEW, EYEPIECE, LOSSLESS][i % 3];
+            let path = [LIVE_VIEW, GUEST, LOSSLESS][i % 3];
             let mut client = server.connect(path).await;
             if i % 2 == 0 {
                 next_frame(&mut client).await;
@@ -135,13 +135,13 @@ async fn a_stopped_stream_serves_nothing_until_the_next_session() {
     assert_eq!(next_frame(&mut during).await, resumed);
 }
 
-/// What `kiosk_start.sh`'s watchdog reads: the kiosk's own `/eyepiece_quality` page, heard
+/// What `kiosk_start.sh`'s watchdog reads: the kiosk's own `/eyepiece` page, heard
 /// from at its every message, and gone with its socket. Neither another page nor a phone on
-/// the quality page counts.
+/// `/eyepiece` counts.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[parallel(image_stream_log)]
 async fn the_kiosk_watchdog_sees_its_page_come_stay_heard_and_go() {
-    const KIOSK: &str = "/api/streams/viewers?page=/eyepiece_quality&local=true";
+    const KIOSK: &str = "/api/streams/viewers?page=/eyepiece&local=true";
     let server = start_server().await;
     let viewers = |path: &'static str| {
         let addr = server.addr;
@@ -175,7 +175,7 @@ async fn the_kiosk_watchdog_sees_its_page_come_stay_heard_and_go() {
 
     drop(kiosk);
     eventually("the kiosk page to leave", || {
-        server.state.stream_clients.snapshot().iter().all(|info| info.page != "/eyepiece_quality")
+        server.state.stream_clients.snapshot().iter().all(|info| info.page != "/eyepiece")
     })
     .await;
     assert_eq!(viewers(KIOSK).await, (0, None));

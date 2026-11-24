@@ -160,8 +160,8 @@ describe('EyepieceView.vue Endpoint Selection', () => {
     vi.resetModules()
   })
 
-  it('uses /ws/eyepiece when path is /eyepiece (JPEG streaming)', async () => {
-    setPath('/eyepiece')
+  it('uses /ws/guest when path is /guest (JPEG streaming)', async () => {
+    setPath('/guest')
     
     // We import dynamically to ensure it runs after window.location is set
     const EyepieceView = (await import('../EyepieceView.vue')).default
@@ -174,11 +174,11 @@ describe('EyepieceView.vue Endpoint Selection', () => {
       }
     })
 
-    expect(useImageStream).toHaveBeenCalledWith({endpoint: '/ws/eyepiece'})
+    expect(useImageStream).toHaveBeenCalledWith({endpoint: '/ws/guest'})
   })
 
-  it('uses /ws/eyepiece_quality when path is /eyepiece_quality (raw 8bit + LZ4)', async () => {
-    setPath('/eyepiece_quality')
+  it('uses /ws/eyepiece when path is /eyepiece (raw 8bit + LZ4)', async () => {
+    setPath('/eyepiece')
     
     const EyepieceView = (await import('../EyepieceView.vue')).default
     mount(EyepieceView, {
@@ -191,14 +191,14 @@ describe('EyepieceView.vue Endpoint Selection', () => {
     })
 
     // Only the endpoint: the server sizes the frame from Eyepiece Streaming Resolution.
-    expect(useImageStream).toHaveBeenCalledWith({endpoint: '/ws/eyepiece_quality'})
+    expect(useImageStream).toHaveBeenCalledWith({endpoint: '/ws/eyepiece'})
   })
 
   // The size is a server setting now, so no layout change may produce a report — an
   // old per-client report would be ignored anyway, but it must not be sent at all.
   it('reports no viewport on mount, resize, rotation or binoview layout', async () => {
     vi.useFakeTimers()
-    setPath('/eyepiece_quality')
+    setPath('/eyepiece')
     vi.stubGlobal('innerWidth', 1440)
     vi.stubGlobal('innerHeight', 1440)
     vi.stubGlobal('devicePixelRatio', 2)
@@ -221,7 +221,7 @@ describe('EyepieceView.vue Endpoint Selection', () => {
     vi.advanceTimersByTime(250)
 
     expect(useImageStream).toHaveBeenCalledTimes(1)
-    expect(useImageStream).toHaveBeenCalledWith({endpoint: '/ws/eyepiece_quality'})
+    expect(useImageStream).toHaveBeenCalledWith({endpoint: '/ws/eyepiece'})
     wrapper.unmount()
     vi.useRealTimers()
   })
@@ -230,7 +230,7 @@ describe('EyepieceView.vue Endpoint Selection', () => {
 describe('EyepieceView.vue Layout', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    setPath('/eyepiece')
+    setPath('/guest')
   })
 
   afterEach(() => {
@@ -285,7 +285,7 @@ describe('EyepieceView.vue Layout', () => {
       }
     })
 
-    // `/eyepiece` is monocular: one eye, one arrow, and no hidden binoview pair beside it.
+    // `/guest` is monocular: one eye, one arrow, and no hidden binoview pair beside it.
     const arrows = wrapper.findAllComponents({ name: 'GuideArrow' })
     expect(arrows.length).toBe(1)
   })
@@ -311,9 +311,8 @@ describe('EyepieceView.vue Layout', () => {
 })
 
 /**
- * `/eyepiece` is the view an observer puts their eye to, so it is monocular
- * whatever Binoview says. `/eyepiece_quality` is the diagnostic view and still
- * honours the setting.
+ * `/guest` is the view a guest holds up on a phone, so it is monocular
+ * whatever Binoview says. `/eyepiece` honours the setting.
  */
 describe('EyepieceView.vue Monocular Route', () => {
   beforeEach(() => {
@@ -330,8 +329,8 @@ describe('EyepieceView.vue Monocular Route', () => {
     return !wrapper.find(selector).exists()
   }
 
-  it('stays monocular on /eyepiece even with binoview enabled', async () => {
-    setPath('/eyepiece')
+  it('stays monocular on /guest even with binoview enabled', async () => {
+    setPath('/guest')
     await loadEyepieceView()
 
     const wrapper = mountEyepiece({ binoview: true, circular_view: true })
@@ -340,8 +339,8 @@ describe('EyepieceView.vue Monocular Route', () => {
     expect(isHidden(wrapper, '.single-view')).toBe(false)
   })
 
-  it('honours binoview on /eyepiece_quality', async () => {
-    setPath('/eyepiece_quality')
+  it('honours binoview on /eyepiece', async () => {
+    setPath('/eyepiece')
     await loadEyepieceView()
 
     const wrapper = mountEyepiece({ binoview: true, circular_view: true })
@@ -350,8 +349,8 @@ describe('EyepieceView.vue Monocular Route', () => {
     expect(isHidden(wrapper, '.single-view')).toBe(true)
   })
 
-  it('is monocular on /eyepiece_quality when binoview is off', async () => {
-    setPath('/eyepiece_quality')
+  it('is monocular on /eyepiece when binoview is off', async () => {
+    setPath('/eyepiece')
     await loadEyepieceView()
 
     const wrapper = mountEyepiece({ binoview: false, circular_view: true })
@@ -364,7 +363,7 @@ describe('EyepieceView.vue Monocular Route', () => {
 describe('EyepieceView.vue Fullscreen', () => {
   beforeEach(async () => {
     vi.clearAllMocks()
-    setPath('/eyepiece')
+    setPath('/guest')
     installResizeObserverStub()
     Element.prototype.requestFullscreen = vi.fn().mockResolvedValue(undefined)
     document.exitFullscreen = vi.fn().mockResolvedValue(undefined)
@@ -388,7 +387,7 @@ describe('EyepieceView.vue Fullscreen', () => {
   })
 
   // iPhone Safari implements no Fullscreen API, so the button would be a control
-  // that visibly does nothing on a phone at the eyepiece.
+  // that visibly does nothing on a guest's phone at `/guest`.
   it('hides the button where the browser has no fullscreen', async () => {
     setDocument('fullscreenEnabled', false)
     try {
@@ -480,7 +479,7 @@ describe('EyepieceView.vue Fullscreen', () => {
 describe('EyepieceView.vue Download', () => {
   beforeEach(async () => {
     vi.clearAllMocks()
-    setPath('/eyepiece')
+    setPath('/guest')
     installResizeObserverStub()
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:snapshot')
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
@@ -656,7 +655,7 @@ describe('EyepieceView.vue Download', () => {
 describe('EyepieceView.vue Overlay layout', () => {
   beforeEach(async () => {
     vi.clearAllMocks()
-    setPath('/eyepiece')
+    setPath('/guest')
     installResizeObserverStub()
     mockCapabilities.value = capabilities({ debug_logging: true })
     await loadEyepieceView()
@@ -684,7 +683,7 @@ describe('EyepieceView.vue Overlay auto-hide', () => {
   beforeEach(async () => {
     vi.clearAllMocks()
     vi.useFakeTimers()
-    setPath('/eyepiece')
+    setPath('/guest')
     installResizeObserverStub()
     await loadEyepieceView()
   })
@@ -811,7 +810,7 @@ describe('EyepieceView.vue follows the operator', () => {
     vi.resetModules()
   })
 
-  for (const [route, socket] of [['/eyepiece', '/ws/eyepiece'], ['/eyepiece_quality', '/ws/eyepiece_quality']] as const) {
+  for (const [route, socket] of [['/guest', '/ws/guest'], ['/eyepiece', '/ws/eyepiece']] as const) {
     it(`offers no camera control and names no source on ${route}`, async () => {
       setPath(route)
       await loadEyepieceView()
@@ -826,7 +825,7 @@ describe('EyepieceView.vue follows the operator', () => {
   }
 
   it('notes the guide camera in the readout while it is viewed', async () => {
-    setPath('/eyepiece_quality')
+    setPath('/eyepiece')
     mockCapabilities.value = capabilities({ debug_logging: true })
     await loadEyepieceView()
     const viewedCamera = ref<CameraRole>('main')
@@ -841,7 +840,7 @@ describe('EyepieceView.vue follows the operator', () => {
   })
 
   it("places the arrow against the guide camera's field while it is viewed", async () => {
-    setPath('/eyepiece')
+    setPath('/guest')
     await loadEyepieceView()
     const guideOptics = { focal_length_mm: 120, pixel_size_y_um: 2.9, sensor_height_px: 1080 }
     const imagingOptics = { focal_length_mm: 400, pixel_size_y_um: 3.76, sensor_height_px: 3008 }
@@ -875,7 +874,7 @@ describe('EyepieceView.vue follows the operator', () => {
   // 2026-10-24: the guide's 2712x1538 frame, a 60.1° push 10° off. `/` read 3.4 screens and
   // this page 6.9, counting its circle; both count frames of the camera image now.
   it('counts screens in frames on the circular view, as `/` does', async () => {
-    setPath('/eyepiece_quality')
+    setPath('/eyepiece')
     await loadEyepieceView()
     const wrapper = mountEyepiece({ binoview: false, circular_view: true }, {
       eventStream: {
@@ -897,7 +896,7 @@ describe('EyepieceView.vue follows the operator', () => {
   })
 
   it('keeps the chevron only on the camera whose solve oriented it', async () => {
-    setPath('/eyepiece_quality')
+    setPath('/eyepiece')
     await loadEyepieceView()
     const viewedCamera = ref<CameraRole>('guide')
     const wrapper = mountEyepiece({ binoview: true, circular_view: true }, {
@@ -921,7 +920,7 @@ describe('EyepieceView.vue follows the operator', () => {
   })
 
   it('names no guide camera over the imaging one once the guide has disconnected', async () => {
-    setPath('/eyepiece_quality')
+    setPath('/eyepiece')
     await loadEyepieceView()
     const wrapper = mountEyepiece({ binoview: true, circular_view: true }, {
       eventStream: {
@@ -947,7 +946,7 @@ describe('EyepieceView.vue follows the operator', () => {
    * same size. The eye's ResizeObserver never fires; the arrow must still follow.
    */
   for (const jpeg of [false, true]) it(`re-measures the arrow bounds when a switch changes the frame size (${jpeg ? 'JPEG' : 'LZ4'})`, async () => {
-    setPath('/eyepiece')
+    setPath('/guest')
     await loadEyepieceView()
     // JPEG draws once the bitmap decodes, later than the frame lands.
     vi.stubGlobal('createImageBitmap', async () => {
@@ -1009,7 +1008,7 @@ describe('EyepieceView.vue follows the operator', () => {
 describe('EyepieceView.vue Teardown', () => {
   beforeEach(async () => {
     vi.clearAllMocks()
-    setPath('/eyepiece_quality')
+    setPath('/eyepiece')
     installResizeObserverStub()
     await loadEyepieceView()
   })
@@ -1042,7 +1041,7 @@ describe('EyepieceView.vue Push-To solving', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks()
-    setPath('/eyepiece')
+    setPath('/guest')
     installResizeObserverStub()
     await loadEyepieceView()
   })
@@ -1119,7 +1118,7 @@ describe('EyepieceView.vue Push-To solving', () => {
   })
 
   it('dims the readout as the last fix once a solve failed, in each eye', async () => {
-    setPath('/eyepiece_quality')
+    setPath('/eyepiece')
     await loadEyepieceView()
     const wrapper = mountEyepiece({ binoview: true, circular_view: true }, {
       eventStream: {
@@ -1151,7 +1150,7 @@ describe('EyepieceView.vue Push-To solving', () => {
   })
 
   it('turns a compass in each eye of a binoview', async () => {
-    setPath('/eyepiece_quality')
+    setPath('/eyepiece')
     await loadEyepieceView()
     const wrapper = mountEyepiece({ binoview: true, circular_view: true }, {
       eventStream: { currentTarget: catalogEntry(), plateSolving: SOLVING },
@@ -1165,7 +1164,7 @@ describe('EyepieceView.vue Push-To solving', () => {
 describe('EyepieceView.vue while recovery works on the camera', () => {
   beforeEach(async () => {
     vi.clearAllMocks()
-    setPath('/eyepiece')
+    setPath('/guest')
     await loadEyepieceView()
   })
 
@@ -1224,7 +1223,7 @@ describe('EyepieceView.vue after its renderer is lost for good', () => {
     vi.clearAllMocks()
     // Each reload is counted per tab: one test's would push the next onto Canvas 2D.
     sessionStorage.clear()
-    setPath('/eyepiece_quality')
+    setPath('/eyepiece')
     vi.stubGlobal('location', { ...window.location, reload })
     installResizeObserverStub()
     await loadEyepieceView()
@@ -1267,14 +1266,14 @@ describe('EyepieceView.vue after its renderer is lost for good', () => {
     expect(reload).toHaveBeenCalledTimes(1)
   })
 
-  // `/eyepiece` is also a phone page: a reload while the observer switched apps would
+  // `/guest` is also a phone page: a reload while the observer switched apps would
   // bring them back out of fullscreen and zoom.
   it('waits until the page is shown before reloading', async () => {
     const setVisibility = (state: DocumentVisibilityState) => {
       Object.defineProperty(document, 'visibilityState', { value: state, configurable: true })
       document.dispatchEvent(new Event('visibilitychange'))
     }
-    setPath('/eyepiece')
+    setPath('/guest')
     setVisibility('hidden')
     try {
       mountEyepiece()

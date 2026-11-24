@@ -6,7 +6,7 @@ import type {DecodedFrame} from '../utils/frameDecoder'
 import {useWebSocket} from './useWebSocket'
 import {WS} from '../constants/endpoints'
 
-/** Text the server sends when an eyepiece socket switches to a camera with no frame yet. */
+/** Text the server sends when a viewer socket switches to a camera with no frame yet. */
 export const NO_FRAME = 'no_frame'
 
 /**
@@ -42,8 +42,9 @@ export function useImageStream(options: ImageStreamOptions = {}) {
     const endpointSource = options.endpoint ?? WS.STREAM
     const resolveEndpoint = () => toValue(endpointSource) || WS.STREAM
 
-    // Selects the decoder.
-    const isDynamicJpeg = !resolveEndpoint().startsWith(WS.EYEPIECE_QUALITY)
+    // Selects the decoder: lossless on `/ws/eyepiece` exactly, whatever its query, so a
+    // later `/ws/eyepiece_*` route sharing the prefix is not misread.
+    const isDynamicJpeg = resolveEndpoint().split('?')[0] !== WS.EYEPIECE
 
     // Use shallowRef for large binary data to avoid deep reactivity overhead
     const frameData = shallowRef<FrameData | null>(null)

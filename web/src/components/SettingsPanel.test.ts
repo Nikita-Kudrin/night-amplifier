@@ -339,7 +339,7 @@ describe('SettingsPanel', () => {
             expect(updateSettings).not.toHaveBeenCalledWith(
                 expect.objectContaining({preview_resolution: expect.anything()})
             )
-            // `/eyepiece_quality` has its own setting, inside the eyepiece group.
+            // `/eyepiece` has its own setting, inside the eyepiece group.
             expect(updateSettings).not.toHaveBeenCalledWith(
                 expect.objectContaining({eyepiece: expect.anything()})
             )

@@ -77,8 +77,8 @@ describe('App.vue Routing', () => {
     vi.resetModules()
   })
 
-  it('renders EyepieceView on /eyepiece', async () => {
-    visit('/eyepiece')
+  it('renders EyepieceView on /guest', async () => {
+    visit('/guest')
     const App = (await import('./App.vue')).default
     
     const wrapper = mount(App, {
@@ -99,8 +99,8 @@ describe('App.vue Routing', () => {
     expect(wrapper.findComponent({ name: 'EyepieceView' }).exists()).toBe(true)
   })
 
-  it('renders EyepieceView on /eyepiece_quality', async () => {
-    visit('/eyepiece_quality')
+  it('renders EyepieceView on /eyepiece', async () => {
+    visit('/eyepiece')
     const App = (await import('./App.vue')).default
     
     const wrapper = mount(App, {

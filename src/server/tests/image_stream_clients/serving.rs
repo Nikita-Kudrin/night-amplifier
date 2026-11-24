@@ -9,7 +9,7 @@ use tokio_tungstenite::tungstenite::Message;
 use super::*;
 use crate::session::state::{EyepieceStreamResolution, Resolution, StreamKind};
 
-/// Clients of `/` and `/eyepiece` all receive the very same bytes at Streaming Resolution,
+/// Clients of `/` and `/guest` all receive the very same bytes at Streaming Resolution,
 /// whatever viewport an old frontend still reports.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[parallel(image_stream_log)]
@@ -20,9 +20,9 @@ async fn every_jpeg_client_receives_identical_bytes_at_streaming_resolution() {
         (LIVE_VIEW, Some((1920, 1080))),
         (LIVE_VIEW, Some((3840, 2160))),
         (LIVE_VIEW, None),
-        (EYEPIECE, Some((1280, 720))),
-        (EYEPIECE, Some((2880, 1440))),
-        ("/ws/eyepiece?source=main", None),
+        (GUEST, Some((1280, 720))),
+        (GUEST, Some((2880, 1440))),
+        ("/ws/guest?source=main", None),
     ] {
         let mut client = server.connect_registered(path).await;
         if let Some((w, h)) = viewport {
@@ -40,7 +40,7 @@ async fn every_jpeg_client_receives_identical_bytes_at_streaming_resolution() {
     }
 }
 
-/// `/eyepiece_quality` has its own payload at its own setting; neither family's setting
+/// `/eyepiece` has its own payload at its own setting; neither family's setting
 /// leaks into the other.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[parallel(image_stream_log)]
@@ -69,7 +69,7 @@ async fn lossless_clients_share_their_own_payload_independent_of_jpeg() {
 #[parallel(image_stream_log)]
 async fn many_concurrent_clients_receive_every_frame_identically() {
     let server = start_server().await;
-    let paths = [LIVE_VIEW, EYEPIECE, LOSSLESS, "/ws/stream?source=main"];
+    let paths = [LIVE_VIEW, GUEST, LOSSLESS, "/ws/stream?source=main"];
     let joins = paths.iter().cycle().take(12).map(|path| server.connect_registered(path));
     let mut clients: Vec<_> = futures_util::future::join_all(joins).await;
     // Concurrent `connect_registered` calls all read the count before any joined, so each
@@ -153,14 +153,14 @@ async fn a_native_stream_never_exceeds_3840_a_side() {
         settings.eyepiece.stream_resolution = EyepieceStreamResolution::Native;
     });
     let mut live = server.connect_registered(LIVE_VIEW).await;
-    let mut eyepiece = server.connect_registered(EYEPIECE).await;
+    let mut guest = server.connect_registered(GUEST).await;
     server.render(IMX571, 0.25).await;
 
     assert_jpeg(&next_frame(&mut live).await, (3840, 2566), "live view");
-    assert_jpeg(&next_frame(&mut eyepiece).await, (3840, 2566), "eyepiece");
+    assert_jpeg(&next_frame(&mut guest).await, (3840, 2566), "guest");
     // Nobody watched the lossless family while the frame rendered: encoded on demand.
     let mut lossless = server.connect(LOSSLESS).await;
-    assert_lossless(&next_frame(&mut lossless).await, (3840, 2566), "eyepiece quality, on demand");
+    assert_lossless(&next_frame(&mut lossless).await, (3840, 2566), "eyepiece, on demand");
 }
 
 /// Clients waiting before anything was rendered get nothing, then the first frame.
@@ -168,7 +168,7 @@ async fn a_native_stream_never_exceeds_3840_a_side() {
 #[parallel(image_stream_log)]
 async fn clients_waiting_for_the_first_frame_each_get_it() {
     let server = start_server().await;
-    let mut jpeg = server.connect_registered(EYEPIECE).await;
+    let mut jpeg = server.connect_registered(GUEST).await;
     let mut lossless = server.connect_registered(LOSSLESS).await;
     assert_no_frame(&mut lossless, Duration::from_millis(300), "before any render").await;
 

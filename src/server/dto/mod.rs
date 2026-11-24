@@ -163,7 +163,7 @@ pub struct ConnectCameraRequest {
     pub role: Option<CameraRole>,
 }
 
-/// Body and answer of `PUT /api/view/camera`: the camera the eyepiece pages show.
+/// Body and answer of `PUT /api/view/camera`: the camera the viewer pages show.
 #[derive(Debug, Deserialize, Serialize)]
 #[cfg_attr(feature = "api-schema", derive(schemars::JsonSchema))]
 pub struct ViewedCameraBody {
