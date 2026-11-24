@@ -94,7 +94,7 @@ pub struct AppState {
     /// each camera's frames invalidate the other's payloads. Its client census is
     /// also the guide loop's render gate — see [`FrameStream::has_viewers`].
     pub guide_stream: Arc<FrameStream>,
-    /// The camera the eyepiece pages show, chosen on `/`. See [`ViewedCamera`].
+    /// The camera the viewer pages show, chosen on `/`. See [`ViewedCamera`].
     pub viewed_camera: ViewedCamera,
     /// Every open image-stream connection, for a kiosk's watchdog. See [`StreamClients`].
     pub stream_clients: Arc<StreamClients>,
@@ -645,7 +645,7 @@ impl AppState {
         self.roster.phase(role)
     }
 
-    /// Point the eyepiece pages back at the imaging camera, telling clients if that moved them.
+    /// Point the viewer pages back at the imaging camera, telling clients if that moved them.
     pub fn fall_back_to_main_view(&self) {
         self.viewed_camera.fall_back_to_main();
     }

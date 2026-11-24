@@ -203,7 +203,7 @@ export function useWebSocket<Data extends SocketData = SocketData>(
      * Schedule a reconnection attempt. Never gives up.
      *
      * The attempt count used to be capped: a client unreachable for thirty seconds stayed
-     * dead until reloaded — no keyboard to do that on the kiosk running `/eyepiece_quality`,
+     * dead until reloaded — no keyboard to do that on the kiosk running `/eyepiece`,
      * so a restarted server left it black till morning. The backoff ceiling (not a cap) is
      * what keeps a server down till morning from being polled every second instead.
      */

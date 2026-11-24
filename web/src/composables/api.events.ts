@@ -104,7 +104,7 @@ export interface CameraPhasesEvent {
 }
 
 /**
- * The camera the eyepiece pages show. Also sent when a client connects and after it
+ * The camera the viewer pages show. Also sent when a client connects and after it
  * fell behind, since `/` derives its Guide toggle from it.
  */
 export interface ViewedCameraChangedEvent {

@@ -54,11 +54,11 @@ const arrowCamera = useOtherSolvedCamera(displayedCamera, pushDirection, () => [
 const arrowFrame = useDisplayedFrame(dimensions, displayedCamera)
 
 /**
- * `/eyepiece` is monocular whatever the Binoview setting says — it is the view an
- * observer puts their eye to. `/eyepiece_quality` still honours the setting.
+ * `/guest` is monocular whatever the Binoview setting says — it is the view a guest
+ * holds up on a phone. `/eyepiece` honours the setting.
  */
 const isBinoview = computed(() => {
-  if (routePath === PAGES.EYEPIECE) return false
+  if (routePath === PAGES.GUEST) return false
   return settings.value?.eyepiece.binoview ?? true
 })
 const isCircularView = computed(() => settings.value?.eyepiece.circular_view ?? true)
@@ -138,7 +138,7 @@ watch(eyes, () => {
   updateBounds()
 }, {flush: 'post'})
 
-const isZoomAllowed = computed(() => routePath === PAGES.EYEPIECE)
+const isZoomAllowed = computed(() => routePath === PAGES.GUEST)
 const zoom = useEyepieceZoom(() => isZoomAllowed.value && effectiveHasFrame.value)
 const zoomScale = zoom.scale
 const zoomStyle = zoom.style
@@ -154,7 +154,7 @@ const {isFullscreen, toggleFullscreen: toggleFullscreenBase, handleFullscreenCha
 
 /**
  * iPhone Safari implements no Fullscreen API at all, so the button would be a
- * control that visibly does nothing on a phone at the eyepiece. Hide it there.
+ * control that visibly does nothing on a guest's phone at `/guest`. Hide it there.
  */
 const canFullscreen = computed(() => !!document.fullscreenEnabled)
 

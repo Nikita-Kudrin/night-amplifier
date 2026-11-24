@@ -1,6 +1,6 @@
 //! Eyepiece snapshot download.
 //!
-//! Serves the frame last published for the camera the eyepiece pages show, as a PNG.
+//! Serves the frame last published for the camera the viewer pages show, as a PNG.
 //! Two shapes: the round eyepiece image the view shows, and the uncropped frame behind
 //! it — the same picture the stacked PNG export stores.
 

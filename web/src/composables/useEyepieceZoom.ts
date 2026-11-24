@@ -6,7 +6,7 @@ import type {GestureTouches, TouchGesture} from './usePanZoom'
 const zoomed = (value: number) => clamp(value, 1, EYEPIECE_ZOOM.max)
 
 /**
- * Wheel and pinch zoom for the eyepiece view, panned with one finger while zoomed.
+ * Wheel and pinch zoom for `/guest`, panned with one finger while zoomed.
  *
  * Unlike `usePanZoom` (the live view), the view fills the window: the pan is clamped so
  * no edge of the image moves inside the screen, and 1x is the floor. Gestures do nothing

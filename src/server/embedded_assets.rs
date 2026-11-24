@@ -54,7 +54,7 @@ impl AssetBundle for WebAssets {
 /// Axum handler that serves files from the embedded `web/dist/` bundle.
 ///
 /// Unknown paths fall back to `index.html` so the Vue SPA handles client-side routes
-/// like `/eyepiece_quality` — but only paths that could *be* a route. A request that
+/// like `/eyepiece` — but only paths that could *be* a route. A request that
 /// names a file (`/assets/index-OLD.js`) gets a 404 instead: answering it with HTML at
 /// status 200 makes Chromium's strict MIME check silently refuse the module script,
 /// leaving a black page with nothing in the log. See `spa_fallback_is_not_for_files`.
@@ -108,8 +108,8 @@ fn serve_from<B: AssetBundle>(uri: &Uri, headers: &HeaderMap) -> Response {
 
 /// Whether a request path names a file rather than a client-side route.
 ///
-/// The test is a dot in the last segment: SPA routes are word-shaped (`/eyepiece`,
-/// `/eyepiece_quality`) and static files are not. A dotted directory earlier in the
+/// The test is a dot in the last segment: SPA routes are word-shaped (`/guest`,
+/// `/eyepiece`) and static files are not. A dotted directory earlier in the
 /// path (`/v1.2/settings`) is still a route.
 fn names_a_file(path: &str) -> bool {
     path.rsplit('/').next().is_some_and(|last| last.contains('.'))
@@ -280,7 +280,7 @@ mod tests {
     /// The fallback still has to work for the routes it exists for — the kiosk opens one.
     #[tokio::test]
     async fn spa_routes_still_reach_index_html() {
-        for route in ["/eyepiece_quality", "/eyepiece", "/"] {
+        for route in ["/eyepiece", "/guest", "/"] {
             let (status, headers, body) = get(route, None).await;
             assert_eq!(status, StatusCode::OK, "{route}");
             assert!(header(&headers, header::CONTENT_TYPE).starts_with("text/html"), "{route}");
@@ -364,7 +364,7 @@ mod tests {
                 .await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
 
-        let response = serve_disk_spa_fallback("/eyepiece_quality".parse().unwrap(), index).await;
+        let response = serve_disk_spa_fallback("/eyepiece".parse().unwrap(), index).await;
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(
             response
@@ -377,8 +377,8 @@ mod tests {
 
     #[test]
     fn spa_routes_are_not_files() {
+        assert!(!names_a_file("guest"));
         assert!(!names_a_file("eyepiece"));
-        assert!(!names_a_file("eyepiece_quality"));
         assert!(!names_a_file(""));
         assert!(!names_a_file("v1.2/settings"));
     }

@@ -1,4 +1,4 @@
-//! Image streams: `/ws/stream`, `/ws/eyepiece` (JPEG) and `/ws/eyepiece_quality`
+//! Image streams: `/ws/stream`, `/ws/guest` (JPEG) and `/ws/eyepiece`
 //! (RGB8+LZ4). One handler serves all three; they differ only in the payload family and
 //! in whose camera they show (see [`StreamSource`]).
 //!
@@ -21,7 +21,7 @@ use super::CLOSE_UNRESPONSIVE;
 
 use crate::session::state::{AppState, CameraRole, FrameStream, Resolution, StreamKind, ViewerGuard};
 
-/// Sent as text when an eyepiece socket switches to a camera with no frame yet: drop the
+/// Sent as text when a viewer socket switches to a camera with no frame yet: drop the
 /// picture on screen. On the image socket, not `/ws/events`, so it is ordered with frames.
 pub const NO_FRAME: &str = "no_frame";
 
@@ -30,17 +30,17 @@ pub const NO_FRAME: &str = "no_frame";
 pub enum StreamEndpoint {
     /// `/ws/stream`, the live view page `/`.
     LiveView,
+    /// `/ws/guest`, the page `/guest`.
+    Guest,
     /// `/ws/eyepiece`, the page `/eyepiece`.
     Eyepiece,
-    /// `/ws/eyepiece_quality`, the page `/eyepiece_quality`.
-    EyepieceQuality,
 }
 
 impl StreamEndpoint {
     pub const fn kind(self) -> StreamKind {
         match self {
-            Self::LiveView | Self::Eyepiece => StreamKind::Jpeg,
-            Self::EyepieceQuality => StreamKind::Lossless,
+            Self::LiveView | Self::Guest => StreamKind::Jpeg,
+            Self::Eyepiece => StreamKind::Lossless,
         }
     }
 
@@ -48,16 +48,16 @@ impl StreamEndpoint {
     pub const fn page(self) -> &'static str {
         match self {
             Self::LiveView => "/",
+            Self::Guest => "/guest",
             Self::Eyepiece => "/eyepiece",
-            Self::EyepieceQuality => "/eyepiece_quality",
         }
     }
 
     pub const fn socket_path(self) -> &'static str {
         match self {
             Self::LiveView => "/ws/stream",
+            Self::Guest => "/ws/guest",
             Self::Eyepiece => "/ws/eyepiece",
-            Self::EyepieceQuality => "/ws/eyepiece_quality",
         }
     }
 }
@@ -85,7 +85,7 @@ pub enum StreamSource {
     /// One camera for the connection's whole life: `/ws/stream?source=`, the operator's view.
     Fixed(CameraRole),
     /// Whichever camera the operator views, switched in place on the open socket: the
-    /// eyepiece pages, whose viewers have no control of their own.
+    /// viewer pages, whose viewers have no control of their own.
     Viewed,
 }
 

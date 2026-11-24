@@ -2,7 +2,7 @@
 //!
 //! - `/ws/stream`: dynamic JPEG (SA10) for the operator on `/`, `?source=guide` for the
 //!   guide camera
-//! - `/ws/eyepiece` (JPEG), `/ws/eyepiece_quality` (lossless RGB8+LZ4, SA09): whichever
+//! - `/ws/guest` (JPEG), `/ws/eyepiece` (lossless RGB8+LZ4, SA09): whichever
 //!   camera the operator views, switched on the open socket
 //! - `/ws/events`: JSON event notifications
 
@@ -33,31 +33,31 @@ pub const CLOSE_UNRESPONSIVE: u16 = 4000;
 /// Every WebSocket route, relative to the `/ws` nest.
 pub fn routes() -> Router<Arc<AppState>> {
     Router::new()
-        .route("/eyepiece_quality", get(eyepiece_quality_handler))
         .route("/eyepiece", get(eyepiece_handler))
+        .route("/guest", get(guest_handler))
         .route("/stream", get(stream_handler))
         .route("/events", get(events_handler))
 }
 
-/// Lossless RGB8+LZ4 frames for the eyepiece quality view, at Eyepiece Streaming
+/// Lossless RGB8+LZ4 frames for `/eyepiece`, at Eyepiece Streaming
 /// Resolution, from the camera the operator views. A `?source=` is ignored: the viewers
 /// have no say in it.
-pub async fn eyepiece_quality_handler(
-    ws: WebSocketUpgrade,
-    PeerAddr(peer): PeerAddr,
-    State(state): State<Arc<AppState>>,
-) -> impl IntoResponse {
-    image_stream_socket(ws, StreamEndpoint::EyepieceQuality, StreamSource::Viewed, peer, state)
-}
-
-/// JPEG at Streaming Resolution for the eyepiece overlay page, from the camera the
-/// operator views, like [`eyepiece_quality_handler`].
 pub async fn eyepiece_handler(
     ws: WebSocketUpgrade,
     PeerAddr(peer): PeerAddr,
     State(state): State<Arc<AppState>>,
 ) -> impl IntoResponse {
     image_stream_socket(ws, StreamEndpoint::Eyepiece, StreamSource::Viewed, peer, state)
+}
+
+/// JPEG at Streaming Resolution for `/guest`, from the camera the
+/// operator views, like [`eyepiece_handler`].
+pub async fn guest_handler(
+    ws: WebSocketUpgrade,
+    PeerAddr(peer): PeerAddr,
+    State(state): State<Arc<AppState>>,
+) -> impl IntoResponse {
+    image_stream_socket(ws, StreamEndpoint::Guest, StreamSource::Viewed, peer, state)
 }
 
 /// JPEG at Streaming Resolution for the live view page.

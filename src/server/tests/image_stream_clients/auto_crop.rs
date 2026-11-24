@@ -1,5 +1,5 @@
 //! `auto_crop` at the sockets: a stack the stacking task cut reaches `/ws/stream`, both
-//! eyepiece sockets and the snapshot route cut alike, and `/ws/events` hears the cut. With
+//! viewer sockets and the snapshot route cut alike, and `/ws/events` hears the cut. With
 //! the setting off, every one of them carries the whole stack.
 
 use serial_test::parallel;
@@ -41,7 +41,7 @@ async fn snapshot_size(server: &TestServer) -> (u32, u32) {
 async fn sizes_on_every_socket(server: &TestServer, crop: Option<CropRect>) -> Vec<(u32, u32)> {
     let mut clients = vec![
         server.connect_registered(LIVE_VIEW).await,
-        server.connect_registered(EYEPIECE).await,
+        server.connect_registered(GUEST).await,
         server.connect_registered(LOSSLESS).await,
     ];
     server.render_stack(STACK, 0.25, crop).await;
@@ -61,7 +61,7 @@ async fn every_socket_streams_the_cropped_stack() {
 
     let sizes = sizes_on_every_socket(&server, Some(CROP)).await;
 
-    assert_eq!(sizes, vec![(320, 240); 4], "live view, eyepiece, eyepiece quality, snapshot");
+    assert_eq!(sizes, vec![(320, 240); 4], "live view, guest, eyepiece, snapshot");
 }
 
 /// The stacking task sends no crop while the setting is off; and a crop that arrives under
@@ -76,7 +76,7 @@ async fn with_the_setting_off_every_socket_streams_the_whole_stack() {
     }
 }
 
-/// The guide camera keeps no stack, so the eyepiece showing it shows its frames whole while
+/// The guide camera keeps no stack, so the guest view showing it shows its frames whole while
 /// the main stack is cut.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[parallel(image_stream_log)]
@@ -85,12 +85,12 @@ async fn a_viewed_guide_camera_is_never_cropped() {
     auto_crop(&server, true);
     install_guide(&server.state);
     publish_guide(&server.state, 0.4);
-    let mut eyepiece = server.connect_registered(EYEPIECE).await;
+    let mut guest = server.connect_registered(GUEST).await;
     server.render_stack(STACK, 0.25, Some(CROP)).await;
-    assert_eq!(dimensions(&next_frame(&mut eyepiece).await), (320, 240));
+    assert_eq!(dimensions(&next_frame(&mut guest).await), (320, 240));
 
     view(&server, "guide").await;
-    let switched = next_frame(&mut eyepiece).await;
+    let switched = next_frame(&mut guest).await;
     assert_eq!(dimensions(&switched), (GUIDE.0 as u32, GUIDE.1 as u32));
 }
 

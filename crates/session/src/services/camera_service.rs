@@ -213,7 +213,7 @@ impl CameraService {
         state.recovery_status.dismiss_failure(role)
     }
 
-    /// Show `role`'s camera on the eyepiece pages; a change reaches every client as an event.
+    /// Show `role`'s camera on the viewer pages; a change reaches every client as an event.
     pub fn select_viewed_camera(state: &AppState, role: CameraRole) -> ApiResult<()> {
         match state
             .viewed_camera

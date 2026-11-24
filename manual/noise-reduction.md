@@ -290,8 +290,8 @@ the same view receives exactly the same picture:
 
 | Setting | Where | Sets the size for | Choices |
 |---|---|---|---|
-| **Streaming Resolution** | Settings → Preview | the live view `/` and `/eyepiece` | 1080p, 1440p, 4K, Native |
-| **Eyepiece Streaming Resolution** | Settings → Eyepiece | `/eyepiece_quality` | 1440p, 4K, Native |
+| **Streaming Resolution** | Settings → Preview | the live view `/` and `/guest` | 1080p, 1440p, 4K, Native |
+| **Eyepiece Streaming Resolution** | Settings → Eyepiece | `/eyepiece` | 1440p, 4K, Native |
 
 Both start at **Native**, the best quality: every processed pixel, up to 3840 px a
 side — a larger sensor is fitted to 3840 px on its long edge, so no browser is sent
@@ -305,7 +305,7 @@ Resolution, and a camera smaller than the choice is sent at its own size.
   camera's lossless eyepiece frame is about 15 MB at Native and 3.5 MB at 1440p.
 - **Bigger costs everyone.** Every screen on that view pays for the size in
   bandwidth, and the server in encoding time. A view nobody has open costs nothing.
-- **Noise reduction makes `/` and `/eyepiece` larger.** With it on they are compressed
+- **Noise reduction makes `/` and `/guest` larger.** With it on they are compressed
   at a higher quality, so the smoothed sky keeps its finest brightness steps — 1.5 to 2
   times the data per frame, about 2.5–4 megabits at 1440p and four times that at Native
   on a 9-megapixel camera. On a slow network, lower

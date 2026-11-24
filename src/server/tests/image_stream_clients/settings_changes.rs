@@ -17,7 +17,7 @@ async fn a_streaming_resolution_change_reaches_every_jpeg_client_on_the_next_fra
     let mut jpeg = vec![
         server.connect_registered(LIVE_VIEW).await,
         server.connect_registered(LIVE_VIEW).await,
-        server.connect_registered(EYEPIECE).await,
+        server.connect_registered(GUEST).await,
     ];
     let mut eyepiece = server.connect_registered(LOSSLESS).await;
     server.render(IMX533, 0.25).await;
@@ -39,8 +39,8 @@ async fn a_streaming_resolution_change_reaches_every_jpeg_client_on_the_next_fra
     assert_lossless(&next_frame(&mut eyepiece).await, (1440, 1440), "eyepiece untouched");
 }
 
-/// Changing Eyepiece Streaming Resolution resizes only `/eyepiece_quality`, including to
-/// Native — neither `/` nor `/eyepiece`.
+/// Changing Eyepiece Streaming Resolution resizes only `/eyepiece`, including to
+/// Native — neither `/` nor `/guest`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[parallel(image_stream_log)]
 async fn an_eyepiece_resolution_change_reaches_only_the_lossless_clients() {
@@ -51,7 +51,7 @@ async fn an_eyepiece_resolution_change_reaches_only_the_lossless_clients() {
     ];
     let mut jpeg = vec![
         server.connect_registered(LIVE_VIEW).await,
-        server.connect_registered(EYEPIECE).await,
+        server.connect_registered(GUEST).await,
     ];
 
     let mut eyepiece_settings = serde_json::to_value(&server.state.settings.snapshot().eyepiece).unwrap();

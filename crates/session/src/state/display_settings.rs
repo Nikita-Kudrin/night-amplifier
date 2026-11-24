@@ -16,9 +16,9 @@ pub const MAX_STREAM_EDGE: u32 = 3840;
 ///   derived from clients: re-deriving it per frame moved the tone curve under every viewer
 ///   (**25.7% shadow lift at the 1% input point**) when someone else's tab joined.
 /// - **Streaming Resolution** (`streaming_resolution`): the one JPEG size every `/` and
-///   `/eyepiece` client receives.
+///   `/guest` client receives.
 /// - **Eyepiece Streaming Resolution** ([`EyepieceStreamResolution`]): the one RGB8+LZ4 size
-///   every `/eyepiece_quality` client receives.
+///   every `/eyepiece` client receives.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[cfg_attr(feature = "api-schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
@@ -63,7 +63,7 @@ impl Resolution {
 /// resolution no part of the UI asked for.
 pub const DEFAULT_PREVIEW_RESOLUTION: Resolution = Resolution::Native;
 
-/// The Streaming Resolution default for `/` and `/eyepiece`: every processed pixel, as
+/// The Streaming Resolution default for `/` and `/guest`: every processed pixel, as
 /// Processing Resolution, so a fresh install loses no detail it did not choose to.
 pub const DEFAULT_STREAMING_RESOLUTION: Resolution = Resolution::Native;
 
@@ -75,7 +75,7 @@ pub fn default_streaming_resolution() -> Resolution {
     DEFAULT_STREAMING_RESOLUTION
 }
 
-/// The subset of [`Resolution`] the eyepiece quality stream offers. No 1080p: the eyepiece
+/// The subset of [`Resolution`] the lossless eyepiece stream offers. No 1080p: the eyepiece
 /// screens this view exists for are at least 1440 px on their short edge, and a variant
 /// that cannot be stored cannot be selected by a stale client either — `serde` rejects it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
@@ -147,7 +147,7 @@ pub struct EyepieceSettings {
     /// banding once denoising removes the noise that currently masks the steps.
     #[serde(default = "default_dither")]
     pub dither: bool,
-    /// The RGB8+LZ4 size every `/eyepiece_quality` client receives.
+    /// The RGB8+LZ4 size every `/eyepiece` client receives.
     #[serde(default)]
     pub stream_resolution: EyepieceStreamResolution,
 }

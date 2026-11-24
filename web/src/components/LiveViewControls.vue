@@ -12,7 +12,7 @@ withDefaults(defineProps<{
   isSelectingCometRoi?: boolean
   /** A guide camera is connected, so the source toggle has something to switch to. */
   hasGuideCamera?: boolean
-  /** True while the server views the guide camera — here and on the eyepiece pages. */
+  /** True while the server views the guide camera — here and on the viewer pages. */
   showGuide?: boolean
 }>(), {
   scale: 1.0,
@@ -60,7 +60,7 @@ defineEmits<{
         :class="{ active: showGuide }"
         type="button"
         :aria-pressed="showGuide ? 'true' : 'false'"
-        title="Show the guide camera's view instead of the imaging camera's, here and on the eyepiece pages"
+        title="Show the guide camera's view instead of the imaging camera's, here and on the viewer pages"
         @click="$emit('update:showGuide', !showGuide)"
     >
       Guide camera

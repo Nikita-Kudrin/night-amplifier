@@ -2,7 +2,7 @@
 //! stacking task, which owns the stack's lifecycle and its export.
 //!
 //! The rect then travels with the frame (`StackedFrame::crop`), so the render task, both
-//! eyepiece sockets and the saved FITS/PNG apply the same one and cannot disagree. It is
+//! viewer sockets and the saved FITS/PNG apply the same one and cannot disagree. It is
 //! applied *before* the render pipeline: a thin border inflated the whole-frame sky MAD the
 //! stretch is solved from by 15-20 % on two drifting sessions. Plate solving keeps the
 //! uncropped frame, whose field of view its hint describes.

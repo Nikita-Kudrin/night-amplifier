@@ -58,7 +58,7 @@ describe('useImageStream', () => {
     // socket has nothing to tell it. Reports from older builds are ignored server-side,
     // but none may be sent: not on open, not after a reconnect, on no endpoint.
     describe('no viewport negotiation', () => {
-        for (const endpoint of ['/ws/stream', '/ws/eyepiece', '/ws/eyepiece_quality']) {
+        for (const endpoint of ['/ws/stream', '/ws/guest', '/ws/eyepiece']) {
             it(`sends nothing on open or reconnect to ${endpoint}`, async () => {
                 const stream = useImageStream({endpoint})
                 expect(stream).not.toHaveProperty('sendResolution')
@@ -78,7 +78,7 @@ describe('useImageStream', () => {
     it('keeps a silent socket through a slow frame, and drops it once that is all it does', async () => {
         vi.useFakeTimers()
         try {
-            const {connected} = useImageStream({endpoint: '/ws/eyepiece_quality'})
+            const {connected} = useImageStream({endpoint: '/ws/eyepiece'})
             await openWebSocket()
             const ping = WS_RECONNECT.pingInterval
 
@@ -96,6 +96,21 @@ describe('useImageStream', () => {
         expectTypeOf<ImageStream['frameData']['value']>().toEqualTypeOf<Uint8Array | Blob | null>()
         expectTypeOf<ImageStreamOptions['endpoint']>().toEqualTypeOf<MaybeRefOrGetter<string> | undefined>()
     })
+
+    // The decoder follows the socket path exactly: a `/ws/eyepiece_*` JPEG route added
+    // later must not be read as lossless because it shares the prefix.
+    for (const [endpoint, jpeg] of [
+        ['/ws/stream', true],
+        ['/ws/stream?source=guide', true],
+        ['/ws/guest', true],
+        ['/ws/eyepiece', false],
+        ['/ws/eyepiece?source=guide', false],
+        ['/ws/eyepiece_other', true],
+    ] as const) {
+        it(`decodes ${endpoint} as ${jpeg ? 'JPEG' : 'lossless'}`, () => {
+            expect(useImageStream({endpoint}).isDynamicJpeg).toBe(jpeg)
+        })
+    }
 
     it('connects to /ws/stream', () => {
         useImageStream()
@@ -122,7 +137,7 @@ describe('useImageStream', () => {
 
         // A Blob was read back into an ArrayBuffer: one more copy of every frame.
         it('asks for frames as ArrayBuffers', () => {
-            useImageStream({endpoint: '/ws/eyepiece_quality'})
+            useImageStream({endpoint: '/ws/eyepiece'})
 
             expect(getWebSocket().binaryType).toBe('arraybuffer')
         })
@@ -149,10 +164,10 @@ describe('useImageStream', () => {
             expect(dimensions.value).toEqual({width: 2, height: 2})
         })
 
-        // The eyepiece sockets switch camera in place; with nothing from the new one yet,
+        // The viewer sockets switch camera in place; with nothing from the new one yet,
         // the server says so rather than leave the old camera's picture up as its own.
         it('drops the picture on no_frame', async () => {
-            const {frameData, dimensions} = useImageStream({endpoint: '/ws/eyepiece_quality'})
+            const {frameData, dimensions} = useImageStream({endpoint: '/ws/eyepiece'})
 
             await openWebSocket()
             getWebSocket().simulateMessage(createTestFrame(2, 2))
@@ -167,7 +182,7 @@ describe('useImageStream', () => {
         })
 
         it('does not let a frame waiting to decode land after no_frame', async () => {
-            const {frameData} = useImageStream({endpoint: '/ws/eyepiece_quality'})
+            const {frameData} = useImageStream({endpoint: '/ws/eyepiece'})
 
             await openWebSocket()
             getWebSocket().simulateMessage(createTestFrame(2, 2))
@@ -178,7 +193,7 @@ describe('useImageStream', () => {
         })
 
         it('shows the next camera\'s frame after no_frame', async () => {
-            const {dimensions} = useImageStream({endpoint: '/ws/eyepiece_quality'})
+            const {dimensions} = useImageStream({endpoint: '/ws/eyepiece'})
 
             await openWebSocket()
             getWebSocket().simulateMessage(NO_FRAME)
@@ -191,7 +206,7 @@ describe('useImageStream', () => {
         // Decoding every frame the page fell behind on kept it behind, each one decoded
         // and uploaded only to be replaced.
         it('decodes only the newest of the frames that queued up', async () => {
-            const stream = useImageStream({endpoint: '/ws/eyepiece_quality'})
+            const stream = useImageStream({endpoint: '/ws/eyepiece'})
             await openWebSocket()
 
             getWebSocket().simulateMessage(createTestFrame(2, 2, 10))
@@ -208,12 +223,12 @@ describe('useImageStream', () => {
         // socket closes belongs to what was just left.
         describe('a frame waiting across a clear', () => {
             it('drops a frame of the old source', async () => {
-                const source = ref('/ws/eyepiece_quality')
+                const source = ref('/ws/eyepiece')
                 const {frameData} = useImageStream({endpoint: () => source.value})
                 await openWebSocket()
                 getWebSocket().simulateMessage(createTestFrame(2, 2))
 
-                source.value = '/ws/eyepiece_quality?source=guide'
+                source.value = '/ws/eyepiece?source=guide'
                 await nextTick()
                 await waitForAsyncProcessing()
 
@@ -221,7 +236,7 @@ describe('useImageStream', () => {
             })
 
             it('drops a frame of a socket that closed', async () => {
-                const {frameData} = useImageStream({endpoint: '/ws/eyepiece_quality'})
+                const {frameData} = useImageStream({endpoint: '/ws/eyepiece'})
                 await openWebSocket()
                 getWebSocket().simulateMessage(createTestFrame(2, 2))
 
@@ -256,7 +271,7 @@ describe('useImageStream', () => {
             }
 
             it('decodes into two buffers in turn, never the one on screen', async () => {
-                const stream = useImageStream({endpoint: '/ws/eyepiece_quality'})
+                const stream = useImageStream({endpoint: '/ws/eyepiece'})
                 await openWebSocket()
 
                 const first = await show(stream, createTestFrame(2, 2, 1))
@@ -270,7 +285,7 @@ describe('useImageStream', () => {
             })
 
             it('leaves the frame on screen alone when the next one fails to decode', async () => {
-                const stream = useImageStream({endpoint: '/ws/eyepiece_quality'})
+                const stream = useImageStream({endpoint: '/ws/eyepiece'})
                 const consoleSpy = suppressConsoleErrors()
                 await openWebSocket()
                 const shown = await show(stream, createTestFrame(2, 2, 1))
@@ -286,7 +301,7 @@ describe('useImageStream', () => {
             })
 
             it('takes buffers of the new size when the frame size changes', async () => {
-                const stream = useImageStream({endpoint: '/ws/eyepiece_quality'})
+                const stream = useImageStream({endpoint: '/ws/eyepiece'})
                 await openWebSocket()
                 await show(stream, createTestFrame(2, 2))
 

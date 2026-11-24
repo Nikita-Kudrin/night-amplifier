@@ -58,6 +58,6 @@ export const PREVIEW_RESOLUTION_OPTIONS = [
     {value: 'hd1080', label: '1080p'},
 ] satisfies readonly Option<Resolution>[]
 
-// The one JPEG size every client of `/` and `/eyepiece` receives — see the Rust
+// The one JPEG size every client of `/` and `/guest` receives — see the Rust
 // `Resolution`. Same choices as Processing Resolution.
 export const STREAMING_RESOLUTION_OPTIONS = PREVIEW_RESOLUTION_OPTIONS

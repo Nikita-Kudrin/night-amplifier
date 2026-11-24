@@ -26,9 +26,9 @@ use crate::session::state::AppState;
 
 pub(super) type Client = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
-pub(super) const LOSSLESS: &str = "/ws/eyepiece_quality";
+pub(super) const LOSSLESS: &str = "/ws/eyepiece";
 pub(super) const LIVE_VIEW: &str = "/ws/stream";
-pub(super) const EYEPIECE: &str = "/ws/eyepiece";
+pub(super) const GUEST: &str = "/ws/guest";
 pub(super) const IMX533: (usize, usize) = (3008, 3008);
 pub(super) const IMX464: (usize, usize) = (2712, 1538);
 /// Generous: a debug-build render of a 3008² frame is slow, more so under a full suite.

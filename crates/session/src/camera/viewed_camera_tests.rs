@@ -1,5 +1,5 @@
 //! The viewed camera through the camera lifecycle: what each way of losing, recovering or
-//! replacing a camera does to what the eyepiece pages show.
+//! replacing a camera does to what the viewer pages show.
 
 use std::sync::Arc;
 use std::time::Duration;

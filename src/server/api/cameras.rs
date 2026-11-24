@@ -170,7 +170,7 @@ pub async fn dismiss_recovery_failure(
 
 /// PUT /api/view/camera
 ///
-/// The operator's Guide toggle on `/`: which camera `/eyepiece` and `/eyepiece_quality`
+/// The operator's Guide toggle on `/`: which camera `/guest` and `/eyepiece`
 /// show. Every client hears the change as `viewed_camera_changed`.
 pub async fn select_viewed_camera(
     State(state): State<Arc<AppState>>,

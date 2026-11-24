@@ -116,7 +116,7 @@ pub enum ServerEvent {
     /// changes, and a page that missed one showed "Start guide" for a running loop.
     CameraPhases { cameras: Vec<CameraPhaseEntry> },
 
-    /// The camera the eyepiece pages show. Also sent when a client connects and after it
+    /// The camera the viewer pages show. Also sent when a client connects and after it
     /// fell behind, since `/` derives its Guide toggle from it.
     ViewedCameraChanged { camera: CameraRole },
 
