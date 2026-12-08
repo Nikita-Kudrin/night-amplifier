@@ -1146,3 +1146,61 @@ async fn test_hot_pixel_sigma_is_held_to_its_range() {
         );
     }
 }
+
+/// Reset answers the settings it left: the Settings tab at its defaults, the capture
+/// controls and the camera hardware as they were.
+#[tokio::test]
+async fn test_reset_settings_resets_the_settings_tab_only() {
+    let state = create_test_state();
+    let app = create_test_router(Arc::clone(&state));
+    let (status, _) = post_json(
+        &app,
+        "/api/settings",
+        json!({
+            "exposure_us": 5_000_000,
+            "gain": 150,
+            "cooler_enabled": true,
+            "dew_heater_power": 70,
+            "rejection_sigma": 5.0,
+            "auto_crop": false,
+            "save_stacked_image": true,
+            "streaming_resolution": "hd1080",
+            "eula_accepted": true,
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, json) = post_json(&app, "/api/settings/reset", json!({})).await;
+
+    assert_eq!(status, StatusCode::OK, "{json}");
+    let data = &json["data"];
+    assert_eq!(data["rejection_sigma"], 2.5);
+    assert_eq!(data["auto_crop"], true);
+    assert_eq!(data["save_stacked_image"], false);
+    assert_eq!(data["streaming_resolution"], "native");
+    assert_eq!(data["exposure_us"], 5_000_000);
+    assert_eq!(data["gain"], 150);
+    assert_eq!(data["cooler_enabled"], true);
+    assert_eq!(data["dew_heater_power"], 70);
+    assert_eq!(data["eula_accepted"], true);
+
+    let stored = state.settings.snapshot();
+    assert_eq!(stored.rejection_sigma, 2.5);
+    assert_eq!(stored.gain, 150);
+}
+
+#[tokio::test]
+async fn test_reset_settings_broadcasts_the_change() {
+    let state = create_test_state();
+    let mut events_rx = state.subscribe_events();
+    let app = create_test_router(Arc::clone(&state));
+
+    post_json(&app, "/api/settings/reset", json!({})).await;
+
+    let event = tokio::time::timeout(tokio::time::Duration::from_millis(100), events_rx.recv())
+        .await
+        .expect("Timeout waiting for event")
+        .expect("Failed to receive event");
+    assert!(matches!(event, ServerEvent::SettingsUpdated));
+}

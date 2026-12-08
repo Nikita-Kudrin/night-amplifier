@@ -14,8 +14,9 @@ export type ProvideOverrides = {
     [N in Exclude<keyof AppContext, 'eventStream'>]?: Override<AppContext[N]>
 } & {eventStream?: Parameters<typeof createEventStreamStub>[0]}
 
-/** The context by name; `applySettings` only when a test provides one, else components post directly. */
-export type TestProvides = Omit<AppContext, 'applySettings'> & Partial<Pick<AppContext, 'applySettings'>>
+/** The context by name; the settings writes only when a test provides them, else components post directly. */
+type Writes = 'applySettings' | 'resetSettings'
+export type TestProvides = Omit<AppContext, Writes> & Partial<Pick<AppContext, Writes>>
 
 /**
  * Everything `provideAppContext` provides, as test doubles, by name. `overrides` replaces a

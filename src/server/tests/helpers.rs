@@ -30,6 +30,7 @@ pub fn create_test_router(state: Arc<AppState>) -> axum::Router {
         .route("/api/capture/status", get(get_capture_status))
         .route("/api/settings", get(get_settings))
         .route("/api/settings", post(update_settings))
+        .route("/api/settings/reset", post(reset_settings))
         .route("/api/cameras", get(list_cameras))
         .route("/api/cameras/{camera_id}", get(get_camera_info))
         .route("/api/cameras/{camera_id}/connect", post(connect_camera))
