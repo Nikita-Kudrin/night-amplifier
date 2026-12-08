@@ -38,3 +38,13 @@ pub async fn update_settings(
     let settings = state.settings.snapshot();
     (StatusCode::OK, ApiResponse::ok(SettingsResponse::from(&*settings)))
 }
+
+/// POST /api/settings/reset
+///
+/// Put every Settings-tab value back at its default; the capture controls, camera
+/// hardware, equipment and simulated cameras are kept.
+pub async fn reset_settings(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    SettingsService::reset(&state).await;
+    let settings = state.settings.snapshot();
+    (StatusCode::OK, ApiResponse::ok(SettingsResponse::from(&*settings)))
+}

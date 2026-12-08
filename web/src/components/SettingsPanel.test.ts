@@ -19,7 +19,7 @@ vi.mock('../composables/api', async (importOriginal) =>
         remeasureAiCompute: vi.fn(),
     }))
 
-import {updateSettings} from '../composables/api'
+import {resetSettings, updateSettings} from '../composables/api'
 import {contextProvides} from '../composables/appContext'
 
 describe('SettingsPanel', () => {
@@ -544,6 +544,28 @@ describe('SettingsPanel', () => {
                     darker_sky: true,
                 }),
             })
+        })
+    })
+
+    describe('Reset', () => {
+        it('comes after every other section', () => {
+            const wrapper = mountSettingsPanel()
+
+            const titles = wrapper.findAll('.section-title').map((title) => title.text())
+            expect(titles.at(-1)).toBe('Reset')
+        })
+
+        it('shows a refused reset in the panel’s banner', async () => {
+            document.body.innerHTML = ''
+            vi.mocked(resetSettings).mockRejectedValueOnce(new Error('Reset failed'))
+            const wrapper = mountSettingsPanel()
+
+            await wrapper.find('[data-test="reset-settings"]').trigger('click')
+            document.querySelector<HTMLElement>('[data-test="reset-confirm"]')?.click()
+            await flushPromises()
+
+            expect(resetSettings).toHaveBeenCalledTimes(1)
+            expect(wrapper.find('.alert-error').text()).toContain('Reset failed')
         })
     })
 

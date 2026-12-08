@@ -456,7 +456,11 @@ through that trait, and a carried stack only resumes under its own `kind()`.
 **`CaptureSettings` is the one settings schema**: `settings.json` (in the server working directory, loaded on
 startup, saved on `POST /api/settings`), the `/api/settings` answer (minus the Focus/Finder snapshot) and the
 defaults are all its serde. A new setting is a field there, one in `UpdateSettingsRequest` and a name in
-`SettingsService::apply`'s copy list. A key missing from a file takes `Default`; a key an older build named
+`SettingsService::apply`'s copy list, and is classified in `CaptureSettings::reset_to_defaults` (`state/settings_reset.rs`,
+destructured with no `..`): Settings → Reset puts a field the Settings tab edits back at its default and keeps the
+rest (capture controls, camera hardware, Equipment, the EULA). Some Settings-tab values are kept too: the cooler and
+dew heater controls (camera hardware), the Simulated Camera toggle and the AI compute unit (`denoise.ai_compute`); a
+Pro stage comes back on only while its plugin is licensed. A key missing from a file takes `Default`; a key an older build named
 differently is rewritten by `settings_persistence::migrate`; ranges live in `CaptureSettings::sanitized`, which load,
 update and save all run. `SettingsService` checks a request whole before applying any of it — a refused one changes
 nothing — then runs the reactions its `SettingsDelta` names, outside the write lock.

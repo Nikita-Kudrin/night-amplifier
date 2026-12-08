@@ -14,7 +14,7 @@ import type {Camera, CameraPhase, Settings} from '../api.types'
 import type {CameraStatus} from '../cameraStore'
 import type {EventStream} from '../useEventStream'
 import type {AppState} from '../useAppState'
-import {getCapabilities, getSettings, listCameras, updateSettings} from '../api'
+import {getCapabilities, getSettings, listCameras, resetSettings, updateSettings} from '../api'
 import {camera, proCapabilities, settings} from '../../test/fixtures'
 import {pending} from '../../test/http'
 import {createEventStreamStub, emitEvent, emitSync} from '../../test/eventStream'
@@ -454,6 +454,7 @@ describe('the settings store', () => {
     beforeEach(async () => {
         vi.mocked(getSettings).mockReset()
         vi.mocked(updateSettings).mockReset()
+        vi.mocked(resetSettings).mockReset()
         app = await freshAppState()
     })
 
@@ -467,6 +468,37 @@ describe('the settings store', () => {
         expect(getSettings).not.toHaveBeenCalled()
         expect(app.settings.value?.gain).toBe(250)
         expect(app.simulatorEnabled.value).toBe(true)
+    })
+
+    it('adopts a reset’s answer as it does an edit’s', async () => {
+        vi.mocked(resetSettings).mockResolvedValue(settings({rejection_sigma: 2.5, use_simulated_camera: true}))
+
+        await expect(app.resetSettings()).resolves.toMatchObject({rejection_sigma: 2.5})
+
+        expect(resetSettings).toHaveBeenCalledOnce()
+        expect(getSettings).not.toHaveBeenCalled()
+        expect(app.settings.value?.rejection_sigma).toBe(2.5)
+        expect(app.simulatorEnabled.value).toBe(true)
+    })
+
+    // A reset is a write: a read asked for beside it waits, and an older answer is dropped.
+    it('orders a reset with the reads around it', async () => {
+        const read = pending<Settings>()
+        const reset = pending<Settings>()
+        vi.mocked(getSettings).mockReturnValueOnce(read.promise).mockResolvedValue(settings({gain: 7}))
+        vi.mocked(resetSettings).mockReturnValueOnce(reset.promise)
+
+        const before = app.refreshSettings()
+        const resetting = app.resetSettings()
+        const after = app.refreshSettings()
+        reset.resolve(settings({gain: 7}))
+        await resetting
+        read.resolve(settings({gain: 0}))
+        await before
+
+        expect(app.settings.value?.gain).toBe(7)
+        await expect(after).resolves.toMatchObject({gain: 7})
+        expect(getSettings).toHaveBeenCalledTimes(2)
     })
 
     it('leaves the settings alone when a write is refused', async () => {

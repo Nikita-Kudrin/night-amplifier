@@ -110,6 +110,7 @@ export function createAppState() {
         // Actions
         refreshSettings: settingsStore.refresh,
         applySettings: settingsStore.apply,
+        resetSettings: settingsStore.reset,
         setSimulatorEnabled: settingsStore.setSimulatorEnabled,
         refreshCapabilities,
         initializeState,
