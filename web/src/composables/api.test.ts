@@ -48,6 +48,7 @@ const CALLS: Call[] = [
     call('stopCapture', ['guide'], '/api/capture/stop', 'POST', {role: 'guide'}),
     call('getSettings', [], '/api/settings', 'GET'),
     call('updateSettings', [{gain: 200, bin: 2}], '/api/settings', 'POST', {gain: 200, bin: 2}),
+    call('resetSettings', [], '/api/settings/reset', 'POST'),
     call('getStackingTypes', [], '/api/settings/stacking-types', 'GET'),
     call('listCameras', [], '/api/cameras', 'GET'),
     call('listCameras', [{discover: false}], '/api/cameras?discover=false', 'GET'),

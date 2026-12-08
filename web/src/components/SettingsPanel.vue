@@ -2,7 +2,7 @@
 /**
  * Settings: one section component per group, each mirroring its keys of `localSettings`
  * and emitting `apply(key, value)`. The panel owns the one save path and error banner, and
- * is the one writer of the `eyepiece` group (`applyEyepiece`).
+ * is the one writer of the `eyepiece` group (`applyEyepiece`). `ResetSettings` comes last.
  */
 import {ref, watch, computed} from 'vue'
 import {useError} from '../composables/useError'
@@ -19,6 +19,7 @@ import EyepieceSettings from './EyepieceSettings.vue'
 import ImageQualitySettings from './ImageQualitySettings.vue'
 import ProcessingSettings from './ProcessingSettings.vue'
 import ReconnectSettings from './ReconnectSettings.vue'
+import ResetSettings from './ResetSettings.vue'
 import StackingSettings from './StackingSettings.vue'
 import StorageSettings from './StorageSettings.vue'
 import type {Settings, UpdateSettingsRequest} from '../composables/api.types'
@@ -157,5 +158,7 @@ function applyGroup(...[key, value]: SettingApply) {
         :guard="withErrorHandling"
         @apply="applyGroup"
     />
+
+    <ResetSettings :guard="withErrorHandling"/>
   </BasePanel>
 </template>

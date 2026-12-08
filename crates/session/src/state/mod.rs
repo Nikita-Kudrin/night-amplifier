@@ -29,6 +29,7 @@ mod roster;
 mod stream_viewers;
 mod session;
 mod settings;
+mod settings_reset;
 mod settings_store;
 mod storage_sync;
 mod types;

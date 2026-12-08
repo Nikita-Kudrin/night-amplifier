@@ -352,6 +352,14 @@ export async function updateSettings(patch: UpdateSettingsRequest): Promise<Sett
     return post('/settings', patch)
 }
 
+/**
+ * Put every Settings-tab value back at its default. The capture controls, camera hardware,
+ * equipment and simulated cameras are kept. Answers the settings left in force.
+ */
+export async function resetSettings(): Promise<Settings> {
+    return post('/settings/reset')
+}
+
 /** Get available stacking types */
 export async function getStackingTypes(): Promise<StackingTypeInfo[]> {
     return get('/settings/stacking-types')

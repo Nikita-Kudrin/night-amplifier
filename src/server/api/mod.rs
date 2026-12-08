@@ -51,6 +51,7 @@ pub fn create_router() -> Router<Arc<AppState>> {
             "/settings",
             get(settings::get_settings).post(settings::update_settings),
         )
+        .route("/settings/reset", post(settings::reset_settings))
         .route(
             "/settings/stacking-types",
             get(settings::get_stacking_types),

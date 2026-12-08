@@ -320,6 +320,31 @@ impl SettingsService {
         Ok(applied)
     }
 
+    /// Puts every Settings-tab value back at its default
+    /// ([`CaptureSettings::reset_to_defaults`]) and persists it. Returns the settings it
+    /// left in force.
+    ///
+    /// The delta is empty: the reset keeps the exposure, the camera hardware and the
+    /// optics, which are what the reactions after an update serve. What still has to
+    /// follow — the storage session, the resume plan, the broadcast, the save — `react`
+    /// does for every update.
+    pub async fn reset(state: &Arc<AppState>) -> CaptureSettings {
+        let target = UpdateTarget {
+            role: CameraRole::Main,
+            profile_key: None,
+            capture_state: state.capture_state(),
+            solver: state.solver_camera(),
+        };
+        let reset = state.settings.update(|settings| {
+            *settings = settings.reset_to_defaults(&state.plugins);
+            settings.clone()
+        });
+        info!("Settings reset to their defaults");
+
+        Self::react(state, &target, SettingsDelta::default()).await;
+        reset
+    }
+
     async fn react(
         state: &Arc<AppState>,
         target: &UpdateTarget,

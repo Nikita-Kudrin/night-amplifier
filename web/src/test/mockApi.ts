@@ -29,6 +29,7 @@ type Defaults = {[K in Endpoint]?: () => Awaited<ReturnType<ApiModule[K]>>}
 const DEFAULTS: Defaults = {
     getSettings: () => settings(),
     updateSettings: () => settings(),
+    resetSettings: () => settings(),
     getCapabilities: () => capabilities(),
     listCameras: () => [],
     getStackingTypes: () => stackingTypes(),

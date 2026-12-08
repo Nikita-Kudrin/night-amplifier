@@ -1,6 +1,6 @@
 import {computed, inject, provide, readonly, ref} from 'vue'
 import type {ComputedRef, InjectionKey, Ref} from 'vue'
-import {updateSettings} from './api'
+import {resetSettings, updateSettings} from './api'
 import {DEFAULT_CAPABILITIES} from '../constants'
 import type {Camera} from './api.types'
 import type {AppState} from './useAppState'
@@ -27,6 +27,7 @@ const EVENT_STREAM: InjectionKey<EventStream> = key('eventStream')
 const SIMULATOR_ENABLED: InjectionKey<Ref<boolean>> = key('simulatorEnabled')
 const REFRESH_SETTINGS: InjectionKey<AppState['refreshSettings']> = key('refreshSettings')
 const APPLY_SETTINGS: InjectionKey<AppState['applySettings']> = key('applySettings')
+const RESET_SETTINGS: InjectionKey<AppState['resetSettings']> = key('resetSettings')
 const REFRESH_CAMERAS: InjectionKey<AppState['refreshCameras']> = key('refreshCameras')
 const CAPABILITIES: InjectionKey<AppState['capabilities']> = key('capabilities')
 const CAMERA_STATUS: InjectionKey<AppState['cameraStatus']> = key('cameraStatus')
@@ -47,6 +48,7 @@ const APP_CONTEXT = {
     simulatorEnabled: SIMULATOR_ENABLED,
     refreshSettings: REFRESH_SETTINGS,
     applySettings: APPLY_SETTINGS,
+    resetSettings: RESET_SETTINGS,
     refreshCameras: REFRESH_CAMERAS,
     capabilities: CAPABILITIES,
     cameraStatus: CAMERA_STATUS,
@@ -78,6 +80,7 @@ export function provideAppContext(appState: AppState, eventStream: EventStream) 
         simulatorEnabled: appState.simulatorEnabled,
         refreshSettings: appState.refreshSettings,
         applySettings: appState.applySettings,
+        resetSettings: appState.resetSettings,
         refreshCameras: appState.refreshCameras,
         capabilities: appState.capabilities,
         cameraStatus: appState.cameraStatus,
@@ -140,6 +143,11 @@ export function useCapabilities() {
  */
 export function useApplySettings() {
     return inject(APPLY_SETTINGS, updateSettings)
+}
+
+/** Resets the Settings tab to its defaults, adopted like `useApplySettings`'s answer. */
+export function useResetSettings() {
+    return inject(RESET_SETTINGS, resetSettings)
 }
 
 /** The camera list's entry for the selected camera, or `null`. */

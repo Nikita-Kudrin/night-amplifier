@@ -1,5 +1,5 @@
 import {readonly, ref} from 'vue'
-import {getSettings, updateSettings} from './api'
+import {getSettings, resetSettings, updateSettings} from './api'
 import type {Settings, UpdateSettingsRequest} from './api.types'
 import type {EventHandlers} from './events/handlers'
 
@@ -15,6 +15,7 @@ interface Queued {
  *
  * - `apply(patch)` posts and adopts the answer, which *is* the settings: an edit used to
  *   cost a POST and two or three GETs (the caller's refresh, then the broadcast's).
+ *   `reset()` is a write like it, ordered and adopted the same way.
  * - `refresh()` never runs beside a write, whose answer it could predate, and never
  *   twice at once: asked again while a GET (or a write) is in flight, it runs once more
  *   after it, and every caller waits for that one.
@@ -43,17 +44,26 @@ export function createSettingsStore() {
         simulatorEnabled.value = value.use_simulated_camera
     }
 
-    async function apply(patch: UpdateSettingsRequest): Promise<Settings> {
+    async function write(request: () => Promise<Settings>): Promise<Settings> {
         const at = ++sent
         writes++
         try {
-            const answer = await updateSettings(patch)
+            const answer = await request()
             adopt(at, answer)
             return answer
         } finally {
             writes--
             runQueued()
         }
+    }
+
+    function apply(patch: UpdateSettingsRequest): Promise<Settings> {
+        return write(() => updateSettings(patch))
+    }
+
+    /** Every Settings-tab value back at its default; see `resetSettings`. */
+    function reset(): Promise<Settings> {
+        return write(resetSettings)
     }
 
     function fetchNow(): Promise<Settings | null> {
@@ -103,6 +113,7 @@ export function createSettingsStore() {
         settings: readonly(settings),
         simulatorEnabled,
         apply,
+        reset,
         refresh,
         setSimulatorEnabled,
         handlers: {
