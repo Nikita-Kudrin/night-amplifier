@@ -4,7 +4,9 @@
 
 use std::sync::Arc;
 
+use night_amplifier_core::camera::SensorType;
 use night_amplifier_core::indi::testing::{FakeCcd, FAKE_CCD, FAKE_CCD_WIDTH};
+use night_amplifier_core::CfaPattern;
 
 use super::recovery_tests::teardown;
 use crate::error::ApiError;
@@ -34,6 +36,19 @@ async fn an_indi_camera_connects_at_the_server_the_settings_name() {
     assert_eq!(connected.info.max_width, FAKE_CCD_WIDTH as u32, "read once the device is on");
     assert_eq!(driver.count("newSwitchVector CONNECTION CONNECT"), 1);
     assert_eq!(state.camera_in_role(CameraRole::Main).map(|c| c.id), Some("indi_0".to_string()));
+    teardown(&state).await;
+}
+
+/// A colour INDI camera connects as colour, so its frames are debayered.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_colour_indi_camera_connects_with_its_pattern() {
+    let driver = Arc::new(FakeCcd::default().unconnected().colour("BGGR"));
+    let state = rig(IndiServerMode::Manual, driver.serve().await);
+
+    let connected = CameraService::connect_camera(&state, "indi_0", CameraRole::Main).await.unwrap();
+
+    assert_eq!(connected.info.sensor_type, SensorType::Color);
+    assert_eq!(connected.info.bayer_pattern, Some(CfaPattern::Bggr));
     teardown(&state).await;
 }
 

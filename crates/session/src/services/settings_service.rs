@@ -20,8 +20,8 @@ use super::UpdateSettingsRequest;
 use crate::error::{ApiError, ApiResult};
 use crate::events::ServerEvent;
 use crate::state::{
-    focus_mode, AppState, CameraRole, CaptureMode, CaptureSettings, CaptureState, IndiServerMode,
-    Resolution, SolverCamera,
+    focus_mode, is_valid_indi_host, AppState, INVALID_INDI_HOST, CameraRole, CaptureMode, CaptureSettings, CaptureState,
+    IndiServerMode, Resolution, SolverCamera,
 };
 
 /// Which Push-To-relevant inputs a settings update actually changes.
@@ -186,9 +186,12 @@ pub(crate) fn check(
     if request.indi_server_port == Some(0) {
         return Err(ApiError::InvalidIndiServer("the port must be 1-65535"));
     }
-    let host = request.indi_server_host.as_deref().unwrap_or(&current.indi_server_host);
-    if resulting_indi_mode(request, current) == IndiServerMode::Manual && host.trim().is_empty() {
+    let host = request.indi_server_host.as_deref().unwrap_or(&current.indi_server_host).trim();
+    if resulting_indi_mode(request, current) == IndiServerMode::Manual && host.is_empty() {
         return Err(ApiError::InvalidIndiServer("a manual server needs a host"));
+    }
+    if request.indi_server_host.is_some() && !host.is_empty() && !is_valid_indi_host(host) {
+        return Err(ApiError::InvalidIndiServer(INVALID_INDI_HOST));
     }
     Ok(())
 }

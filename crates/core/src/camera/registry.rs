@@ -1,6 +1,7 @@
 //! Camera registry for managing multiple providers
 
 use super::error::{CameraError, CameraResult};
+use super::identity::DeviceIdentity;
 use super::traits::{Camera, CameraProvider};
 use super::types::CameraInfo;
 
@@ -145,6 +146,14 @@ impl CameraRegistry {
             .get_provider(provider)
             .ok_or_else(|| CameraError::ProviderNotFound(provider.to_string()))?;
         provider.open(index)
+    }
+
+    /// [`CameraProvider::open_listed`] on `provider`.
+    pub fn open_listed(&self, provider: &str, index: usize, listed: &DeviceIdentity) -> CameraResult<Box<dyn Camera>> {
+        let provider = self
+            .get_provider(provider)
+            .ok_or_else(|| CameraError::ProviderNotFound(provider.to_string()))?;
+        provider.open_listed(index, listed)
     }
 
     /// Open a camera by unique identifier

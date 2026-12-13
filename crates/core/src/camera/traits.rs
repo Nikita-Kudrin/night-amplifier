@@ -155,6 +155,14 @@ pub trait CameraProvider: Send + Sync {
     /// Open a camera by index
     fn open(&self, index: usize) -> CameraResult<Box<dyn Camera>>;
 
+    /// Open the device [`Self::identities`] listed as `listed` at `index`. A provider whose
+    /// list can change between listing and opening, as INDI's server can, finds it by its
+    /// identity; the rest open `index`.
+    fn open_listed(&self, index: usize, listed: &super::identity::DeviceIdentity) -> CameraResult<Box<dyn Camera>> {
+        let _ = listed;
+        self.open(index)
+    }
+
     /// Open a camera by name (partial match)
     fn open_by_name(&self, name: &str) -> CameraResult<Box<dyn Camera>> {
         let cameras = self.list_cameras()?;

@@ -266,4 +266,5 @@ async fn the_test_button_reports_what_the_server_proves() {
 
     assert!(matches!(IndiService::test(&state, " ".into(), 7624).await, Err(ApiError::InvalidIndiServer(_))));
     assert!(matches!(IndiService::test(&state, "pi".into(), 0).await, Err(ApiError::InvalidIndiServer(_))));
+    assert!(matches!(IndiService::test(&state, "indi://pi".into(), 7624).await, Err(ApiError::InvalidIndiServer(_))));
 }

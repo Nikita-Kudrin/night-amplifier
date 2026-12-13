@@ -134,6 +134,9 @@ pub struct SetSwitchVector {
     pub name: String,
     #[serde(rename = "@state", default)]
     pub state: PropertyState,
+    /// Why the driver changed it, e.g. a failed `CONNECTION`'s reason.
+    #[serde(rename = "@message", default)]
+    pub message: Option<String>,
     #[serde(rename = "oneSwitch", default)]
     pub elements: Vec<SetSwitch>,
 }
@@ -144,7 +147,9 @@ pub struct DefText {
     pub name: String,
     #[serde(rename = "@label", default)]
     pub label: String,
-    #[serde(rename = "$value")]
+    /// Empty for a text a driver has not filled in: without the default, the whole
+    /// vector failed to parse and the property was never defined.
+    #[serde(rename = "$value", default)]
     pub value: String,
 }
 

@@ -80,9 +80,9 @@ Messages appear only if recovery takes > 10 s:
 
 **Detect** lists the servers found without changing anything; pick one to use it. **Scan local network** also asks every address of your network, only when you press Detect.
 
-A server counts only when a driver answers. An INDI Web Manager with no driver started shows as *no driver running*: start the camera driver first. `--indi-host`/`--indi-port` on the command line choose the server by hand.
+A server counts only when a driver answers. An INDI Web Manager with no driver started shows as *no driver running*: start the camera driver first. `--indi-host`/`--indi-port` on the command line choose the server by hand and save it, as typing it would: choose **Automatic** again to go back to detection.
 
-The server's cameras appear in the camera list a few seconds later, and connect like any other. A camera no other program has connected yet is switched on by Night Amplifier.
+The server's cameras appear in the camera list a few seconds later, and connect like any other, colour cameras debayered with the pattern their driver names. A camera no other program has connected yet is switched on by Night Amplifier; if its driver cannot open it, Connect says why at once.
 
 ## Logs
 

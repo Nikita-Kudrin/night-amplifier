@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use tokio::runtime::Handle;
 
+use super::handshake::connect_device;
 use super::provider::{camera_info, ccd_devices};
 use crate::camera::exposure::{Acquisition, ExposureLoop, Poll, Progress, SdkExposure};
 use crate::camera::{
@@ -13,16 +14,14 @@ use crate::camera::{
     IndiEndpoint, RawFrame,
 };
 use crate::indi::client::{BlobWatch, IndiClient};
-use crate::indi::device::{IndiDevice, CONNECTION};
+use crate::indi::device::IndiDevice;
 use crate::indi::error::IndiError;
 use crate::indi::fits_decoder::FitsDecoder;
 use crate::indi::xml::{BlobEnable, SwitchState};
 
+
 /// The BLOB property an INDI CCD sends its frames on.
 const FRAME_BLOB: &str = "CCD1";
-
-/// How long a driver may take to open its device and define the CCD's properties.
-const DEVICE_CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// How long one poll waits for a BLOB before checking for a cancel.
 const POLL_WAIT: Duration = Duration::from_millis(5);
@@ -56,30 +55,57 @@ impl IndiCamera {
         (exposure, sdk)
     }
 
+    /// The CCD at `index` of the server's CCDs by name. Only as good as the moment the
+    /// list was read: [`Self::connect_named`] is what Connect and recovery open.
     pub async fn connect(endpoint: &IndiEndpoint, index: usize) -> CameraResult<Self> {
-        let mut client = IndiClient::new();
-        client
-            .connect(&endpoint.host, endpoint.port, Duration::from_secs(3))
-            .await
-            .map_err(|e| CameraError::OpenFailed(e.to_string()))?;
-
+        let client = Self::open_client(endpoint).await?;
         tokio::time::sleep(endpoint.definitions_wait).await;
-
         let mut ccds = ccd_devices(client.list_devices().await);
         if index >= ccds.len() {
             return Err(CameraError::InvalidCameraIndex { index, count: ccds.len() });
         }
         let listed = ccds.swap_remove(index);
+        Self::open_device(client, listed, index).await
+    }
+
+    /// The CCD named `name`, listed at `index`. Each listing is a connection of its own,
+    /// read after a wait, so a driver answering late or restarting between listing and
+    /// opening moved every index after it: opened by index, Connect could install the
+    /// guide camera as Main. Waits for the device itself, at most `named_device_wait`.
+    pub async fn connect_named(endpoint: &IndiEndpoint, name: &str, index: usize) -> CameraResult<Self> {
+        let client = Self::open_client(endpoint).await?;
+        let deadline = tokio::time::Instant::now() + endpoint.named_device_wait;
+        loop {
+            let found = client.get_device(name).await.filter(IndiDevice::is_ccd);
+            if let Some(listed) = found {
+                return Self::open_device(client, listed, index).await;
+            }
+            if tokio::time::Instant::now() >= deadline {
+                return Err(CameraError::OpenFailed(format!("'{name}' is not on the INDI server")));
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+    }
+
+    async fn open_client(endpoint: &IndiEndpoint) -> CameraResult<IndiClient> {
+        let mut client = IndiClient::new();
+        client
+            .connect(&endpoint.host, endpoint.port, Duration::from_secs(3))
+            .await
+            .map_err(|e| CameraError::OpenFailed(e.to_string()))?;
+        Ok(client)
+    }
+
+    async fn open_device(client: IndiClient, listed: IndiDevice, index: usize) -> CameraResult<Self> {
         let device_name = listed.name.clone();
         let device = connect_device(&client, &listed).await?;
-
-        // Ensure BLOBs are enabled for this connection
         client
             .enable_blob(&device_name, Some(FRAME_BLOB), BlobEnable::Also)
             .await
             .map_err(|e| CameraError::OpenFailed(e.to_string()))?;
 
         let info = camera_info(&device, index);
+        client.fit_frame(info.max_width, info.max_height, u32::from(info.bit_depth));
         Ok(Self {
             client,
             runtime: Handle::current(),
@@ -101,31 +127,6 @@ impl IndiCamera {
         } else {
             Ok(())
         }
-    }
-}
-
-/// The device as it reads once its driver holds it open. A CCD driver defines `CCD_INFO`,
-/// `CCD_EXPOSURE` and the frame BLOB only after `CONNECTION.CONNECT`, so a device nothing
-/// has connected yet (no Ekos session before ours) is switched on here and waited for.
-async fn connect_device(client: &IndiClient, device: &IndiDevice) -> CameraResult<IndiDevice> {
-    if device.is_connected() || !device.properties.contains_key(CONNECTION) {
-        return Ok(device.clone());
-    }
-    let switches = vec![("CONNECT", SwitchState::On), ("DISCONNECT", SwitchState::Off)];
-    client
-        .set_switch(&device.name, CONNECTION, switches)
-        .await
-        .map_err(|e| CameraError::OpenFailed(e.to_string()))?;
-    let deadline = tokio::time::Instant::now() + DEVICE_CONNECT_TIMEOUT;
-    loop {
-        let ready = client.get_device(&device.name).await.filter(|d| d.properties.contains_key("CCD_INFO"));
-        if let Some(ready) = ready {
-            return Ok(ready);
-        }
-        if tokio::time::Instant::now() >= deadline {
-            return Err(CameraError::OpenFailed(format!("{} did not connect", device.name)));
-        }
-        tokio::time::sleep(Duration::from_millis(25)).await;
     }
 }
 

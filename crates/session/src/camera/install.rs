@@ -101,26 +101,27 @@ pub(super) async fn refuse_device_of_other_role(
     })
 }
 
-/// Open `provider`'s device at `index` and prove it answers. A serial locator is checked
-/// again on the opened handle, since the list can reorder between listing and opening.
+/// Open the device `locate` listed at `index` and prove it answers. A serial locator is
+/// checked again on the opened handle, since the list can reorder between listing and
+/// opening; a provider that can, opens `listed` by identity instead of index (INDI).
 pub(super) async fn open_verified(
     state: &Arc<AppState>,
     role: CameraRole,
     camera_id: &str,
     provider: &str,
-    index: usize,
+    (index, listed): (usize, &DeviceIdentity),
     locator: &CameraLocator,
     scope: CatalogScope,
 ) -> ApiResult<OpenedCamera> {
     let catalog = Arc::clone(&state.device_catalog);
-    let (camera_id, provider, locator) =
-        (camera_id.to_string(), provider.to_string(), locator.clone());
+    let (camera_id, provider, locator, listed) =
+        (camera_id.to_string(), provider.to_string(), locator.clone(), listed.clone());
     state
         .slot(role)
         .pending_opens
         .run_bounded(OPEN_TIMEOUT, move || {
             let mut opened = catalog
-                .open(&provider, index, &scope)
+                .open_listed(&provider, index, &listed, &scope)
                 .map_err(|e| ApiError::CameraOpenFailed(e.to_string()))?;
             if let CameraLocator::Serial(serial) = &locator {
                 let found = opened.camera.info();

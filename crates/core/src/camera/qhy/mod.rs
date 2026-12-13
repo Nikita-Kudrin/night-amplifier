@@ -133,13 +133,7 @@ fn build_camera_info(camera: &QhyHandle, id: &str, index: i32) -> CameraResult<C
 
     info.has_cooler = camera.is_control_available(ControlId::Cooler);
     info.supported_bins = camera.supported_bins();
-    info.bayer_pattern = match chip.bayer.as_str() {
-        "GBRG" => Some(CfaPattern::Gbrg),
-        "GRBG" => Some(CfaPattern::Grbg),
-        "BGGR" => Some(CfaPattern::Bggr),
-        "RGGB" => Some(CfaPattern::Rggb),
-        _ => None,
-    };
+    info.bayer_pattern = CfaPattern::from_name(&chip.bayer);
     info.bit_depth = chip.bpp as u8;
     info.supported_formats = if chip.bpp > 8 {
         vec![ImageFormat::Raw16, ImageFormat::Raw8]

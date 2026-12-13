@@ -4,7 +4,7 @@
  * typed `host:port`. Mode, host and port go out in one save (`save`), so the server never
  * holds a manual mode with the old port, and a typed server is sent as `manual` explicitly.
  */
-import {computed, ref} from 'vue'
+import {computed, ref, watch} from 'vue'
 import {BaseComboBox, BaseInfoIcon} from './ui'
 import type {ComboOption} from './ui/BaseComboBox.vue'
 import {detectIndiServers, testIndiServer} from '../composables/api'
@@ -83,9 +83,27 @@ const options = computed<ComboOption[]>(() => [
   })),
 ])
 
+const selected = computed(() => {
+  if (mode.value !== 'manual') return mode.value === 'off' ? OFF : AUTO
+  const {indi_server_host: host, indi_server_port: port} = props.settings
+  const index = detected.value.findIndex((found) => found.host === host && found.port === port)
+  return index < 0 ? undefined : `${SERVER}${index}`
+})
+
+/** Bumped whenever the server changes: a Test answer from an older run is dropped, not shown under the new one. */
+let testRun = 0
+
+function forgetTest() {
+  testRun++
+  testing.value = false
+  testNote.value = null
+}
+
+watch([mode, server], forgetTest)
+
 function choose(id: string) {
   inputError.value = null
-  testNote.value = null
+  forgetTest()
   if (id === AUTO || id === OFF) return props.save({indi_server_mode: id})
   const found = detected.value[Number(id.slice(SERVER.length))]
   if (!found) return
@@ -93,7 +111,7 @@ function choose(id: string) {
 }
 
 function typed(text: string) {
-  testNote.value = null
+  forgetTest()
   const parsed = parseHostPort(text)
   if ('error' in parsed) {
     inputError.value = parsed.error
@@ -135,16 +153,19 @@ function proved(outcome: IndiProbeOutcome): string {
 }
 
 async function test() {
+  const run = ++testRun
   testing.value = true
   testNote.value = null
+  let note: string
   try {
     const probe = await testIndiServer(props.settings.indi_server_host, props.settings.indi_server_port)
-    testNote.value = proved(probe.outcome)
+    note = proved(probe.outcome)
   } catch (e) {
-    testNote.value = `Test failed: ${failure(e)}`
-  } finally {
-    testing.value = false
+    note = `Test failed: ${failure(e)}`
   }
+  if (run !== testRun) return
+  testNote.value = note
+  testing.value = false
 }
 </script>
 
@@ -162,6 +183,7 @@ async function test() {
             :display="display"
             :edit-value="mode === 'manual' ? server : ''"
             :options="options"
+            :selected="selected"
             placeholder="Type host or host:port…"
             @select="choose"
             @submit="typed"
@@ -174,8 +196,10 @@ async function test() {
         </button>
       </div>
       <p v-if="inputError" class="indi-note indi-error" role="alert">{{ inputError }}</p>
-      <p v-if="testNote" class="indi-note indi-test">{{ testNote }}</p>
-      <p v-if="detectNote" class="indi-note indi-detect">{{ detectNote }}</p>
+      <div role="status">
+        <p v-if="testNote" class="indi-note indi-test">{{ testNote }}</p>
+        <p v-if="detectNote" class="indi-note indi-detect">{{ detectNote }}</p>
+      </div>
       <label class="indi-scan">
         <input v-model="scanNetwork" type="checkbox"/>
         Scan local network

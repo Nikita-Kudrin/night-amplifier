@@ -25,7 +25,7 @@ Live stacking Web application for Electronically Assisted Astronomy - https://sk
 Player One, ZWO, ToupTek, QHYCCD, SVBony and INDI cameras, plus a simulator. Camera SDKs are optional and loaded at
 runtime; install the ones you need as described in [System dependencies](system-dependencies.md), which also lists what
 AI denoising needs to use a GPU or an NPU. The INDI server is detected at start (this machine and the usual astro-Pi
-hostnames) or set under **Settings → INDI server**; `--indi-host`/`--indi-port` set it by hand.
+hostnames) or set under **Settings → INDI server**; `--indi-host`/`--indi-port` set it by hand (and save it).
 
 ## Features
 

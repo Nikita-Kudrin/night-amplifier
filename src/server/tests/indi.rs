@@ -70,8 +70,10 @@ async fn test_reports_each_outcome() {
         assert_eq!(body["data"]["port"], port);
     }
 
-    let (status, body) = post_json(&app, "/api/indi/test", json!({"host": " ", "port": 7624})).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    for refused in [json!({"host": " ", "port": 7624}), json!({"host": "pi", "port": 0}), json!({"host": "indi://pi", "port": 7624})] {
+        let (status, body) = post_json(&app, "/api/indi/test", refused.clone()).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}: {body}");
+    }
 }
 
 #[cfg(not(feature = "indi"))]
@@ -97,9 +99,11 @@ async fn a_typed_server_is_manual_and_an_empty_manual_host_is_refused() {
         (&json!("manual"), &json!("pi.lan"), &json!(7625))
     );
 
-    let (status, body) = post_json(&app, "/api/settings", json!({"indi_server_host": ""})).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
-    assert_eq!(state.settings.snapshot().indi_server_host, "pi.lan");
+    for refused in [json!({"indi_server_host": ""}), json!({"indi_server_host": "indi://pi.lan:7624"})] {
+        let (status, body) = post_json(&app, "/api/settings", refused.clone()).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}: {body}");
+        assert_eq!(state.settings.snapshot().indi_server_host, "pi.lan");
+    }
 
     let (status, body) = post_json(&app, "/api/settings", json!({"indi_server_mode": "off"})).await;
     assert_eq!(status, StatusCode::OK, "{body}");
