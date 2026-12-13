@@ -56,7 +56,9 @@ mod touptek;
 mod touptek_stub;
 
 // Re-export everything
-pub use catalog::{DeviceCatalog, OpenedCamera, RegistryCatalog};
+pub use catalog::{
+    CatalogScope, DeviceCatalog, IndiEndpoint, OpenedCamera, RegistryCatalog, INDI_DEFINITIONS_WAIT,
+};
 pub use device_lease::DeviceLease;
 pub use device_lost::{is_marked as is_device_lost_message, mark as mark_device_lost};
 pub use error::{CameraError, CameraResult};

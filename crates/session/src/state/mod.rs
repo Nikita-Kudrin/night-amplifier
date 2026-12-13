@@ -280,6 +280,11 @@ impl AppState {
     /// Whether the server runs with debug logging: the UI's diagnostics and guide-frame
     /// saving are offered only then.
     ///
+    /// What camera listing and opening reach under the current settings.
+    pub fn catalog_scope(&self) -> night_amplifier_core::camera::CatalogScope {
+        self.settings.snapshot().catalog_scope(self.indi_config.definitions_wait)
+    }
+
     /// Decided once, by the server, rather than by each crate asking `tracing`: the answer
     /// is per call site, so `RUST_LOG=night_amplifier_session=debug` would save guide
     /// frames behind a UI that hid the switch.

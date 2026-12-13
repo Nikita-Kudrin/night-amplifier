@@ -54,8 +54,9 @@ pub enum IndiServerSource {
     Network,
 }
 
-/// How detection runs. `Default` is production's; tests shrink the times and leave out
-/// the default candidates, so no test probes a real server on the developer's machine.
+/// How detection, and listing and opening INDI cameras, run. `Default` is production's;
+/// tests shrink the times and leave out the default candidates, so no test probes a real
+/// server on the developer's machine.
 #[derive(Debug, Clone)]
 pub struct IndiDetectionConfig {
     pub startup_delay: Duration,
@@ -65,6 +66,8 @@ pub struct IndiDetectionConfig {
     pub reply_window: Duration,
     /// Asked besides the saved server: this machine, then the well-known hostnames.
     pub defaults: Vec<(String, u16, IndiServerSource)>,
+    /// How long listing and opening INDI cameras wait for the server's definitions.
+    pub definitions_wait: Duration,
 }
 
 pub const STARTUP_DETECTION_DELAY: Duration = Duration::from_secs(3);
@@ -77,6 +80,7 @@ impl Default for IndiDetectionConfig {
             deadline: DETECTION_TIMEOUT,
             reply_window: Duration::from_secs(3),
             defaults: default_candidates(),
+            definitions_wait: night_amplifier_core::camera::INDI_DEFINITIONS_WAIT,
         }
     }
 }
@@ -126,6 +130,7 @@ impl IndiDetectionConfig {
             deadline: Duration::from_secs(2),
             reply_window: Duration::from_millis(300),
             defaults: Vec::new(),
+            definitions_wait: Duration::from_millis(50),
         }
     }
 }

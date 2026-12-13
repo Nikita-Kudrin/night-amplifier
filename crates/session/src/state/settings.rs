@@ -9,7 +9,7 @@ use super::focus_mode::FocusModeSnapshot;
 use super::indi_server::IndiServerMode;
 use super::StreamKind;
 use night_amplifier_core::background::BackgroundExtractionAlgorithm;
-use night_amplifier_core::camera::{CaptureConfig, DualSamplingMode};
+use night_amplifier_core::camera::{CaptureConfig, CatalogScope, DualSamplingMode, IndiEndpoint};
 use night_amplifier_core::cfa::SensorCorrectionSettings;
 use night_amplifier_core::planetary::AlignmentRoi;
 use night_amplifier_core::render::planetary::{DaylightBalance, DaylightBalanceSource};
@@ -244,6 +244,17 @@ impl Default for CaptureSettings {
 }
 
 impl CaptureSettings {
+    /// What camera listing and opening reach: the simulator when switched on, and the INDI
+    /// server unless it is off or unnamed (Automatic before its first detection).
+    pub fn catalog_scope(&self, definitions_wait: std::time::Duration) -> CatalogScope {
+        let indi = (self.indi_server_mode != IndiServerMode::Off && !self.indi_server_host.is_empty())
+            .then(|| IndiEndpoint {
+                definitions_wait,
+                ..IndiEndpoint::new(self.indi_server_host.clone(), self.indi_server_port)
+            });
+        CatalogScope { simulator: self.use_simulated_camera, indi }
+    }
+
     /// Every value inside the range the rest of the server assumes, however it arrived:
     /// a request, or an older or hand-edited file. Idempotent, so every path runs it.
     pub fn sanitized(mut self) -> Self {
@@ -502,6 +513,26 @@ mod tests {
         settings.eyepiece.stream_resolution = EyepieceStreamResolution::Uhd2160;
         assert_eq!(settings.stream_resolution(StreamKind::Jpeg), Resolution::Hd1080);
         assert_eq!(settings.stream_resolution(StreamKind::Lossless), Resolution::Uhd2160);
+    }
+
+    /// Connect and recovery reach the INDI server the settings name, and none when it is
+    /// off or, in Automatic, not yet found.
+    #[test]
+    fn the_catalog_reaches_the_indi_server_unless_it_is_off_or_unnamed() {
+        let mut settings = CaptureSettings { use_simulated_camera: true, ..CaptureSettings::default() };
+        settings.indi_server_host = "astro.local".into();
+        settings.indi_server_port = 7625;
+        let wait = std::time::Duration::from_millis(700);
+        let endpoint = IndiEndpoint { definitions_wait: wait, ..IndiEndpoint::new("astro.local", 7625) };
+        for mode in [IndiServerMode::Auto, IndiServerMode::Manual] {
+            settings.indi_server_mode = mode;
+            assert_eq!(settings.catalog_scope(wait), CatalogScope { simulator: true, indi: Some(endpoint.clone()) });
+        }
+        settings.indi_server_mode = IndiServerMode::Off;
+        assert_eq!(settings.catalog_scope(wait), CatalogScope::vendors(true));
+        settings.indi_server_mode = IndiServerMode::Auto;
+        settings.indi_server_host.clear();
+        assert_eq!(settings.catalog_scope(wait).indi, None);
     }
 
     #[test]

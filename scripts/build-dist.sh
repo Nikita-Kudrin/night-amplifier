@@ -28,8 +28,9 @@ TARGET_CPU=""
 USE_CROSS="${CROSS:-0}"
 BUILD_FRONTEND=true
 BUILD_APPIMAGE=false
-# Default features for distribution: camera providers whose SDKs are dlopen'd at runtime
-EXTRA_FEATURES="playerone,zwo,qhy,touptek,svbony"
+# Default features for distribution: camera providers whose SDKs are dlopen'd at runtime,
+# and INDI (network only). Every default feature (tests/distribution_features.rs).
+EXTRA_FEATURES="playerone,zwo,qhy,touptek,svbony,indi"
 OVERRIDE_VERSION=""
 
 # ── Parse arguments ──────────────────────────────────────────────────

@@ -147,13 +147,13 @@ pub async fn connect(
             role.label()
         )));
     }
-    let use_simulated = state.settings.snapshot().use_simulated_camera;
+    let scope = state.catalog_scope();
 
-    let (index, listed) = install::locate(state, role, provider, &locator, use_simulated).await?;
+    let (index, listed) = install::locate(state, role, provider, &locator, &scope).await?;
     install::refuse_device_of_other_role(state, role, provider, index, &listed).await?;
     vacate_role(state, role).await?;
 
-    let opened = install::open_verified(state, role, camera_id, provider, index, &locator, use_simulated)
+    let opened = install::open_verified(state, role, camera_id, provider, index, &locator, scope)
         .await
         .inspect_err(|e| error!(camera_id = %camera_id, error = %e, "Failed to open camera"))?;
     crate::camera::health::forget_restart_history(state, role, &opened.camera.info().name);

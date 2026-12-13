@@ -5,6 +5,8 @@
 //! gives them the same view of the hardware — and gives tests a seam to script a USB
 //! bus that reorders itself, which is the failure recovery has to survive.
 
+use std::time::Duration;
+
 use super::error::{CameraError, CameraResult};
 use super::identity::DeviceIdentity;
 use super::registry::{CameraEntry, CameraRegistry};
@@ -16,26 +18,61 @@ pub struct OpenedCamera {
     pub provider: String,
 }
 
+/// What a catalog call reaches besides the vendor SDKs, read from the settings at the time
+/// of the call: a scope fixed when the catalog was built missed every later settings change.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CatalogScope {
+    /// The simulated camera is switched on.
+    pub simulator: bool,
+    /// The INDI server cameras open through, when one is set.
+    pub indi: Option<IndiEndpoint>,
+}
+
+/// How long listing and opening wait for a server's definitions before reading its
+/// devices: INDI marks no end to them.
+pub const INDI_DEFINITIONS_WAIT: Duration = Duration::from_secs(2);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IndiEndpoint {
+    pub host: String,
+    pub port: u16,
+    pub definitions_wait: Duration,
+}
+
+impl IndiEndpoint {
+    pub fn new(host: impl Into<String>, port: u16) -> Self {
+        Self { host: host.into(), port, definitions_wait: INDI_DEFINITIONS_WAIT }
+    }
+}
+
+impl CatalogScope {
+    /// The vendor SDKs alone, plus the simulator when `simulator`.
+    pub fn vendors(simulator: bool) -> Self {
+        Self { simulator, indi: None }
+    }
+}
+
 /// Blocking: every method may call into a vendor SDK, so async callers go through
 /// `spawn_blocking`.
 pub trait DeviceCatalog: Send + Sync {
-    /// Every provider discovery asks, in the order it lists their cameras.
-    fn provider_names(&self, use_simulated: bool) -> Vec<String>;
+    /// Every provider discovery asks, in the order it lists their cameras. Never INDI: its
+    /// server takes seconds to answer, so it is listed by its own task as it answers.
+    fn provider_names(&self, scope: &CatalogScope) -> Vec<String>;
 
     /// One provider's cameras, empty when its SDK is not installed. Discovery bounds each
     /// provider's call on its own, so one hung SDK neither holds up nor hides the others.
-    fn list(&self, provider: &str, use_simulated: bool) -> CameraResult<Vec<CameraEntry>>;
+    fn list(&self, provider: &str, scope: &CatalogScope) -> CameraResult<Vec<CameraEntry>>;
 
     /// One provider's devices, in the order [`Self::open`] indexes them, without
     /// opening any. `provider` is matched case-insensitively.
-    fn identities(&self, provider: &str, use_simulated: bool) -> CameraResult<Vec<DeviceIdentity>>;
+    fn identities(&self, provider: &str, scope: &CatalogScope) -> CameraResult<Vec<DeviceIdentity>>;
 
     /// Open `provider`'s device at `index`.
-    fn open(&self, provider: &str, index: usize, use_simulated: bool) -> CameraResult<OpenedCamera>;
+    fn open(&self, provider: &str, index: usize, scope: &CatalogScope) -> CameraResult<OpenedCamera>;
 }
 
-/// The production catalog: every vendor provider, plus the simulator when it is switched on.
-/// INDI is not here — it discovers through its own server connection and is not connectable.
+/// The production catalog: every vendor provider, plus the simulator and the INDI server
+/// when the scope names them.
 #[derive(Debug, Clone, Copy)]
 pub struct RegistryCatalog {
     vendors: bool,
@@ -53,13 +90,16 @@ impl RegistryCatalog {
         Self { vendors: false }
     }
 
-    fn registry(&self, use_simulated: bool) -> CameraRegistry {
+    fn registry(&self, scope: &CatalogScope) -> CameraRegistry {
         let mut registry = CameraRegistry::new();
         if self.vendors {
             registry.register_vendors();
         }
-        if use_simulated {
+        if scope.simulator {
             let _ = registry.register(super::SimulatedProvider::new());
+        }
+        if let Some(endpoint) = &scope.indi {
+            let _ = registry.register(super::IndiProvider::at(endpoint.clone()));
         }
         registry
     }
@@ -81,16 +121,16 @@ impl Default for RegistryCatalog {
 }
 
 impl DeviceCatalog for RegistryCatalog {
-    fn provider_names(&self, use_simulated: bool) -> Vec<String> {
-        self.registry(use_simulated)
+    fn provider_names(&self, scope: &CatalogScope) -> Vec<String> {
+        self.registry(&CatalogScope::vendors(scope.simulator))
             .providers()
             .into_iter()
             .map(str::to_string)
             .collect()
     }
 
-    fn list(&self, provider: &str, use_simulated: bool) -> CameraResult<Vec<CameraEntry>> {
-        let registry = self.registry(use_simulated);
+    fn list(&self, provider: &str, scope: &CatalogScope) -> CameraResult<Vec<CameraEntry>> {
+        let registry = self.registry(scope);
         let name = Self::canonical_name(&registry, provider)?;
         let found = registry
             .get_provider(&name)
@@ -110,8 +150,8 @@ impl DeviceCatalog for RegistryCatalog {
             .collect())
     }
 
-    fn identities(&self, provider: &str, use_simulated: bool) -> CameraResult<Vec<DeviceIdentity>> {
-        let registry = self.registry(use_simulated);
+    fn identities(&self, provider: &str, scope: &CatalogScope) -> CameraResult<Vec<DeviceIdentity>> {
+        let registry = self.registry(scope);
         let name = Self::canonical_name(&registry, provider)?;
         registry
             .get_provider(&name)
@@ -119,8 +159,8 @@ impl DeviceCatalog for RegistryCatalog {
             .identities()
     }
 
-    fn open(&self, provider: &str, index: usize, use_simulated: bool) -> CameraResult<OpenedCamera> {
-        let registry = self.registry(use_simulated);
+    fn open(&self, provider: &str, index: usize, scope: &CatalogScope) -> CameraResult<OpenedCamera> {
+        let registry = self.registry(scope);
         let name = Self::canonical_name(&registry, provider)?;
         let camera = registry.open_camera(&name, index)?;
         Ok(OpenedCamera {
@@ -134,8 +174,8 @@ impl DeviceCatalog for RegistryCatalog {
 mod tests {
     use super::*;
 
-    fn provider_names(catalog: RegistryCatalog, use_simulated: bool) -> Vec<String> {
-        let mut names = catalog.provider_names(use_simulated);
+    fn provider_names(catalog: RegistryCatalog, simulator: bool) -> Vec<String> {
+        let mut names = catalog.provider_names(&CatalogScope::vendors(simulator));
         names.sort();
         names
     }
@@ -164,26 +204,63 @@ mod tests {
     /// that depends on the registry instance reshuffles the camera list on each refresh.
     #[test]
     fn providers_enumerate_in_the_same_order_every_time() {
-        let first = RegistryCatalog::new().provider_names(true);
+        let scope = CatalogScope::vendors(true);
+        let first = RegistryCatalog::new().provider_names(&scope);
         for _ in 0..20 {
-            assert_eq!(RegistryCatalog::new().provider_names(true), first);
+            assert_eq!(RegistryCatalog::new().provider_names(&scope), first);
         }
     }
 
     /// Camera ids carry the provider lower-cased (`qhy_sn-…`).
     #[test]
     fn provider_names_from_camera_ids_resolve() {
-        let registry = RegistryCatalog::new().registry(false);
+        let registry = RegistryCatalog::new().registry(&CatalogScope::vendors(false));
         for (from_id, canonical) in [("qhy", "QHY"), ("touptek", "ToupTek"), ("svbony", "SVBony")] {
             assert_eq!(RegistryCatalog::canonical_name(&registry, from_id).unwrap(), canonical);
         }
     }
 
+    /// Connect and recovery open INDI cameras through the catalog, at the server the
+    /// settings name; discovery lists them on its own task, so never through here too.
+    #[test]
+    fn indi_opens_at_the_scope_s_server_and_is_never_offered_to_discovery() {
+        let catalog = RegistryCatalog::simulator_only();
+        let endpoint = IndiEndpoint::new("127.0.0.1", 1);
+        let scope = CatalogScope { simulator: false, indi: Some(endpoint) };
+        assert!(catalog.provider_names(&scope).is_empty());
+        assert_eq!(RegistryCatalog::canonical_name(&catalog.registry(&scope), "indi").unwrap(), "indi");
+        assert!(matches!(
+            RegistryCatalog::canonical_name(&catalog.registry(&CatalogScope::vendors(true)), "indi"),
+            Err(CameraError::ProviderNotFound(_))
+        ));
+    }
+
     #[test]
     fn listing_an_unknown_provider_is_an_error() {
         assert!(matches!(
-            RegistryCatalog::new().list("NoSuchVendor", false),
+            RegistryCatalog::new().list("NoSuchVendor", &CatalogScope::vendors(false)),
             Err(CameraError::ProviderNotFound(_))
         ));
+    }
+
+    /// The path Connect takes: the device listed, then opened, each on a blocking thread as
+    /// the session runs them, at the server the scope names.
+    #[cfg(feature = "indi")]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn an_indi_camera_lists_and_opens_at_the_scope_s_server() {
+        use crate::indi::testing::{FakeCcd, FAKE_CCD};
+        let port = std::sync::Arc::new(FakeCcd::default().unconnected()).serve().await;
+        let endpoint = IndiEndpoint { definitions_wait: Duration::from_millis(100), ..IndiEndpoint::new("127.0.0.1", port) };
+        let scope = CatalogScope { simulator: false, indi: Some(endpoint) };
+        let catalog = RegistryCatalog::simulator_only();
+
+        let (listed, opened) = tokio::task::spawn_blocking(move || {
+            let listed = catalog.identities("INDI", &scope).unwrap();
+            (listed, catalog.open("indi", 0, &scope).unwrap())
+        })
+        .await
+        .unwrap();
+        assert_eq!(listed.iter().map(|d| d.name.as_str()).collect::<Vec<_>>(), [FAKE_CCD]);
+        assert_eq!((opened.provider.as_str(), opened.camera.info().name.as_str()), ("indi", FAKE_CCD));
     }
 }

@@ -3,17 +3,23 @@
 use std::time::Duration;
 use tracing::debug;
 
-use crate::camera::{Camera, CameraInfo, CameraProvider, CameraResult, ImageFormat, SensorType};
+use crate::camera::{
+    Camera, CameraInfo, CameraProvider, CameraResult, ImageFormat, IndiEndpoint, SensorType,
+};
 use crate::indi::client::IndiClient;
+use crate::indi::device::IndiDevice;
 
 pub struct IndiProvider {
-    pub host: String,
-    pub port: u16,
+    endpoint: IndiEndpoint,
 }
 
 impl IndiProvider {
     pub fn new(host: String, port: u16) -> Self {
-        Self { host, port }
+        Self::at(IndiEndpoint::new(host, port))
+    }
+
+    pub fn at(endpoint: IndiEndpoint) -> Self {
+        Self { endpoint }
     }
 
     pub fn slugify_device_name(name: &str) -> String {
@@ -33,118 +39,72 @@ impl IndiProvider {
     }
 
     pub async fn list_cameras_async(&self) -> CameraResult<Vec<CameraInfo>> {
+        let IndiEndpoint { host, port, definitions_wait } = &self.endpoint;
         let mut client = IndiClient::new();
-        if let Err(e) = client
-            .connect(&self.host, self.port, Duration::from_secs(3))
-            .await
-        {
+        if let Err(e) = client.connect(host, *port, Duration::from_secs(3)).await {
             debug!("INDI provider failed to connect: {}", e);
             return Ok(vec![]);
         }
+        tokio::time::sleep(*definitions_wait).await;
 
-        // Wait a bit for properties to stream in
-        tokio::time::sleep(Duration::from_secs(2)).await;
-
-        let mut entries = Vec::new();
-        let devices = client.list_devices().await;
-
-        for (idx, device) in devices.iter().enumerate() {
-            if !device.is_ccd() {
-                continue;
-            }
-
-            let name = device.name.clone();
-
-            let mut max_width = 0;
-            let mut max_height = 0;
-            let mut pixel_size_x_um = 0.0;
-            let mut pixel_size_y_um = 0.0;
-            let mut bit_depth = 16;
-
-            if let Some(num) = device.get_number("CCD_INFO", "CCD_MAX_X") {
-                max_width = num.value as u32;
-            }
-            if let Some(num) = device.get_number("CCD_INFO", "CCD_MAX_Y") {
-                max_height = num.value as u32;
-            }
-            if let Some(num) = device.get_number("CCD_INFO", "CCD_PIXEL_SIZE_X") {
-                pixel_size_x_um = num.value;
-            }
-            if let Some(num) = device.get_number("CCD_INFO", "CCD_PIXEL_SIZE_Y") {
-                pixel_size_y_um = num.value;
-            }
-            if let Some(num) = device.get_number("CCD_INFO", "CCD_BITSPERPIXEL") {
-                bit_depth = num.value as u8;
-            }
-
-            let mut supported_bins = vec![1];
-            if let Some(num) = device.get_number("CCD_BINNING", "HOR_BIN") {
-                let max_bin = num.max as u8;
-                supported_bins = (1..=max_bin).collect();
-            }
-
-            let has_cooler = device.properties.contains_key("CCD_TEMPERATURE");
-
-            let mut min_gain = 0.0;
-            let mut max_gain = 100.0;
-            if let Some(num) = device.get_number("CCD_GAIN", "GAIN") {
-                min_gain = num.min;
-                max_gain = num.max;
-            }
-
-            let mut min_exposure_us = 1.0;
-            let mut max_exposure_us = 3_600_000_000.0;
-            if let Some(num) = device.get_number("CCD_EXPOSURE", "CCD_EXPOSURE_VALUE") {
-                min_exposure_us = num.min * 1_000_000.0;
-                max_exposure_us = num.max * 1_000_000.0;
-            }
-
-            // Attempt to determine color or mono
-            let bayer_pattern = None;
-            let sensor_type = SensorType::Mono;
-            // INDI doesn't always expose Bayer pattern clearly until a frame is taken,
-            // but we might check CfaPattern text or format
-            // if device.properties.contains_key("CCD_CFA") || device.properties.contains_key("BAYERPAT") {
-            //    sensor_type = SensorType::Color;
-            // }
-
-            let info = CameraInfo {
-                id: idx as i32,
-                name: name.clone(),
-                max_width,
-                max_height,
-                pixel_size_x_um,
-                pixel_size_y_um,
-                supported_bins,
-                has_cooler,
-                sensor_type,
-                bayer_pattern,
-                min_gain: min_gain as i32,
-                max_gain: max_gain as i32,
-                min_exposure_us: min_exposure_us as u64,
-                max_exposure_us: max_exposure_us as u64,
-                supported_formats: vec![ImageFormat::Raw16, ImageFormat::Raw8],
-                bit_depth,
-                min_temp_c: device
-                    .get_number("CCD_TEMPERATURE", "CCD_TEMPERATURE_VALUE")
-                    .map(|n| n.min),
-                max_temp_c: device
-                    .get_number("CCD_TEMPERATURE", "CCD_TEMPERATURE_VALUE")
-                    .map(|n| n.max),
-                has_shutter: false,
-                is_usb3: false,
-                unity_gain: 0,
-                hcg_gain: 0,
-                sensor_modes: Vec::new(),
-                has_dew_heater: false,
-                serial: None,
-            };
-
-            entries.push(info);
-        }
-
+        let cameras = ccd_devices(client.list_devices().await)
+            .iter()
+            .enumerate()
+            .map(|(index, device)| camera_info(device, index))
+            .collect();
         client.disconnect().await;
-        Ok(entries)
+        Ok(cameras)
+    }
+}
+
+/// The server's CCDs in the order both listing and [`IndiCamera::connect`] index them: by
+/// name, since the client keeps its devices in a map whose order changes per connection,
+/// and CCDs only, or a mount listed between two cameras moved the second one's index.
+///
+/// [`IndiCamera::connect`]: super::IndiCamera::connect
+pub(super) fn ccd_devices(devices: Vec<IndiDevice>) -> Vec<IndiDevice> {
+    let mut ccds: Vec<_> = devices.into_iter().filter(IndiDevice::is_ccd).collect();
+    ccds.sort_by(|a, b| a.name.cmp(&b.name));
+    ccds
+}
+
+/// What a device's properties say about its sensor. A CCD defines `CCD_INFO` only once
+/// connected, so a listing taken before reads zero for its size.
+pub(super) fn camera_info(device: &IndiDevice, index: usize) -> CameraInfo {
+    let number = |property: &str, element: &str| device.get_number(property, element);
+    let value = |property: &str, element: &str| number(property, element).map(|n| n.value);
+    let temperature = number("CCD_TEMPERATURE", "CCD_TEMPERATURE_VALUE");
+    let gain = number("CCD_GAIN", "GAIN");
+    let exposure = number("CCD_EXPOSURE", "CCD_EXPOSURE_VALUE");
+    let supported_bins = number("CCD_BINNING", "HOR_BIN")
+        .map_or_else(|| vec![1], |bin| (1..=bin.max as u8).collect());
+    CameraInfo {
+        id: index as i32,
+        name: device.name.clone(),
+        max_width: value("CCD_INFO", "CCD_MAX_X").unwrap_or(0.0) as u32,
+        max_height: value("CCD_INFO", "CCD_MAX_Y").unwrap_or(0.0) as u32,
+        pixel_size_x_um: value("CCD_INFO", "CCD_PIXEL_SIZE_X").unwrap_or(0.0),
+        pixel_size_y_um: value("CCD_INFO", "CCD_PIXEL_SIZE_Y").unwrap_or(0.0),
+        supported_bins,
+        has_cooler: device.properties.contains_key("CCD_TEMPERATURE"),
+        // INDI names a Bayer pattern only in a frame's header, not in a property.
+        sensor_type: SensorType::Mono,
+        bayer_pattern: None,
+        min_gain: gain.map_or(0, |g| g.min as i32),
+        max_gain: gain.map_or(100, |g| g.max as i32),
+        min_exposure_us: exposure.map_or(1, |e| (e.min * 1_000_000.0) as u64),
+        max_exposure_us: exposure.map_or(3_600_000_000, |e| (e.max * 1_000_000.0) as u64),
+        supported_formats: vec![ImageFormat::Raw16, ImageFormat::Raw8],
+        bit_depth: value("CCD_INFO", "CCD_BITSPERPIXEL").map_or(16, |bits| bits as u8),
+        min_temp_c: temperature.map(|t| t.min),
+        max_temp_c: temperature.map(|t| t.max),
+        has_shutter: false,
+        is_usb3: false,
+        unity_gain: 0,
+        hcg_gain: 0,
+        sensor_modes: Vec::new(),
+        has_dew_heater: false,
+        serial: None,
     }
 }
 
@@ -170,16 +130,28 @@ impl CameraProvider for IndiProvider {
     }
 
     fn open(&self, index: usize) -> CameraResult<Box<dyn Camera>> {
-        // This blocks in the caller, but will use tokio internally inside IndiCamera
-        let host = self.host.clone();
-        let port = self.port;
-
         let camera = tokio::task::block_in_place(|| {
-            tokio::runtime::Handle::current().block_on(async {
-                crate::camera::indi::camera::IndiCamera::connect(host, port, index).await
-            })
+            tokio::runtime::Handle::current().block_on(super::IndiCamera::connect(&self.endpoint, index))
         })?;
 
         Ok(Box::new(camera))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::indi::testing::{FakeIndiServer, FakeReply};
+
+    /// Listing and opening index the same list: CCDs only, by name, whatever order the
+    /// server defined them in.
+    #[tokio::test]
+    async fn cameras_are_the_ccds_by_name_numbered_as_they_open() {
+        let drivers = vec![("Zeta CCD", 22), ("Telescope Simulator", 5), ("Alpha CCD", 22)];
+        let server = FakeIndiServer::start(FakeReply::Drivers(drivers)).await;
+        let endpoint = IndiEndpoint { definitions_wait: Duration::from_millis(200), ..IndiEndpoint::new("127.0.0.1", server.port) };
+        let cameras = IndiProvider::at(endpoint).list_cameras_async().await.unwrap();
+        let listed: Vec<_> = cameras.iter().map(|c| (c.id, c.name.as_str())).collect();
+        assert_eq!(listed, [(0, "Alpha CCD"), (1, "Zeta CCD")]);
     }
 }

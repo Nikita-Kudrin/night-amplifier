@@ -27,6 +27,8 @@ mod viewed_camera_tests;
 mod capture_stop_tests;
 #[cfg(test)]
 mod parked_camera_tests;
+#[cfg(all(test, feature = "indi"))]
+mod indi_camera_tests;
 
 /// Cadence for polling cooled-camera status from the monitor thread.
 pub const PHASE_POLL_INTERVAL: Duration = Duration::from_secs(2);
