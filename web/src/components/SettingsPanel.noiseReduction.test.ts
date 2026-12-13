@@ -24,7 +24,7 @@ describe('SettingsPanel noise reduction', () => {
 
     describe('Noise Reduction Section', () => {
         const WITH_DENOISE = {
-            capabilities: {deep_sky: {advanced_rejection: false, rbf_background: false, denoise: true}},
+            capabilities: {deep_sky: {advanced_rejection: false, background_subtraction: false, denoise: true}},
         }
 
         const denoiseControls = (wrapper: VueWrapper) => [
@@ -226,7 +226,7 @@ describe('SettingsPanel noise reduction', () => {
     describe('AI Denoising', () => {
         const WITH_AI = {
             capabilities: {
-                deep_sky: {advanced_rejection: false, rbf_background: false, denoise: true, ai_denoise: true},
+                deep_sky: {advanced_rejection: false, background_subtraction: false, denoise: true, ai_denoise: true},
             },
         }
 
@@ -283,7 +283,7 @@ describe('SettingsPanel noise reduction', () => {
 
         it('replaces nothing on a build without the network', async () => {
             const wrapper = mountSettingsPanel({
-                capabilities: {deep_sky: {advanced_rejection: false, rbf_background: false, denoise: true}},
+                capabilities: {deep_sky: {advanced_rejection: false, background_subtraction: false, denoise: true}},
                 settings: {denoise: {ai: true}},
             })
             await flushPromises()
@@ -346,13 +346,14 @@ describe('SettingsPanel noise reduction', () => {
             expect(findToggleByLabel(wrapper, label).attributes('disabled')).toBeDefined()
         })
 
+        // With every plugin the mode manages: a Pro-locked toggle is disabled either way.
         it.each(MANAGED)('leaves "%s" editable while the mode is off', (label) => {
             const wrapper = mountSettingsPanel({
                 settings: {focus_mode: false},
                 capabilities: {
                     deep_sky: {
                         advanced_rejection: false,
-                        rbf_background: false,
+                        background_subtraction: true,
                         saturation_boost: true,
                         denoise: true,
                     },
@@ -393,7 +394,9 @@ describe('SettingsPanel noise reduction', () => {
         })
 
         it('treats a server payload without the field as mode off', () => {
-            const wrapper = mountSettingsPanel()
+            const wrapper = mountSettingsPanel({
+                capabilities: {deep_sky: {background_subtraction: true}},
+            })
 
             expect(
                 findToggleByLabel(wrapper, 'Background Subtraction').attributes('disabled')

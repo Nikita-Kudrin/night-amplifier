@@ -191,3 +191,46 @@ pub fn fast_median(values: &mut [f32]) -> f32 {
         (values[mid - 1] + values[mid]) / 2.0
     }
 }
+
+/// Median of a mutable slice by O(N) selection, the mean of the two middle elements for
+/// an even length.
+///
+/// Distinct from [`fast_median`], which orders NaN differently and switches to a sort above
+/// 4096 elements. The background model's node sampling (Pro) and Push-To's settling have
+/// always used this one; the two are not interchangeable.
+pub fn median(values: &mut [f32]) -> f32 {
+    if values.is_empty() {
+        return 0.0;
+    }
+    let mid = values.len() / 2;
+    let cmp = |a: &f32, b: &f32| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal);
+    values.select_nth_unstable_by(mid, cmp);
+    let median_val = values[mid];
+    if values.len().is_multiple_of(2) {
+        // The element at mid-1 is the max of the lower partition
+        let max_lower = values[..mid]
+            .iter()
+            .max_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal))
+            .copied()
+            .unwrap_or(median_val);
+        (median_val + max_lower) / 2.0
+    } else {
+        median_val
+    }
+}
+
+/// Median Absolute Deviation about `median_value`, reusing `deviations` as scratch.
+pub fn mad_with_scratch(values: &[f32], median_value: f32, deviations: &mut Vec<f32>) -> f32 {
+    if values.is_empty() {
+        return 0.0;
+    }
+    deviations.clear();
+    deviations.extend(values.iter().map(|&v| (v - median_value).abs()));
+    median(deviations)
+}
+
+/// Median Absolute Deviation about `median_value`, allocating its own scratch.
+pub fn mad(values: &[f32], median_value: f32) -> f32 {
+    let mut deviations = Vec::new();
+    mad_with_scratch(values, median_value, &mut deviations)
+}

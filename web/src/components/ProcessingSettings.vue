@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * Settings → Processing: colour intensity, the eyepiece group's tone fields, background
- * subtraction and the shadow saturation boost.
+ * subtraction and the shadow saturation boost (both Pro, locked without their plugin).
  *
  * Mirrors those keys of the panel's settings and emits `apply(key, value)`. The tone fields
  * belong to the `eyepiece` group, which Eyepiece edits too, so only the changed field goes
@@ -31,12 +31,12 @@ const props = withDefaults(defineProps<{
    *  subtraction, the boost and Darker sky do nothing there, so they are held rather than
    *  hidden. Black floor stays, since its lifting half still applies. */
   planetary?: boolean
-  rbfBackgroundAvailable?: boolean
+  backgroundSubtractionAvailable?: boolean
   saturationBoostAvailable?: boolean
 }>(), {
   focusMode: false,
   planetary: false,
-  rbfBackgroundAvailable: false,
+  backgroundSubtractionAvailable: false,
   saturationBoostAvailable: false,
 })
 
@@ -49,6 +49,7 @@ const local = useSectionMirror(() => props.settings, [
   'eyepiece',
   'background_subtraction',
   'background_extraction_algorithm',
+  'background_neutralization',
   'saturation_boost',
   'saturation_boost_strength',
 ])
@@ -141,9 +142,13 @@ function applyTone(field: ToneField) {
           v-model="local.background_subtraction"
           label="Background Subtraction"
           :help="HELP.background_subtraction"
-          :disabled="focusMode || planetary"
+          :disabled="!backgroundSubtractionAvailable || focusMode || planetary"
           @update:model-value="apply('background_subtraction')"
-      />
+      >
+        <template #label-extra>
+          <BaseProLock v-if="!backgroundSubtractionAvailable" feature="Background Subtraction"/>
+        </template>
+      </BaseToggle>
     </div>
 
     <div v-if="local.background_subtraction" class="control-group">
@@ -154,9 +159,17 @@ function applyTone(field: ToneField) {
           :help="HELP.background_extraction_algorithm"
           :options="BACKGROUND_ALGORITHM_OPTIONS"
           :disabled="planetary"
-          :locked="!rbfBackgroundAvailable"
-          pro-feature="RBF Background"
           @change="apply('background_extraction_algorithm')"
+      />
+    </div>
+
+    <div class="control-group">
+      <BaseToggle
+          v-model="local.background_neutralization"
+          label="Background Neutralisation"
+          :help="HELP.background_neutralization"
+          :disabled="planetary"
+          @update:model-value="apply('background_neutralization')"
       />
     </div>
 

@@ -8,11 +8,13 @@ use night_amplifier_core::planetary::AlignmentRoi;
 use night_amplifier_core::stacking::StackingType;
 
 const NO_PRO: ProFeatures = ProFeatures {
+    background_subtraction: false,
     saturation_boost: false,
     multi_point_planetary: false,
 };
 
 const ALL_PRO: ProFeatures = ProFeatures {
+    background_subtraction: true,
     saturation_boost: true,
     multi_point_planetary: true,
 };
@@ -89,6 +91,10 @@ fn pro_features_need_their_plugin() {
     let current = CaptureSettings::default();
     for request in [
         UpdateSettingsRequest {
+            background_subtraction: Some(true),
+            ..Default::default()
+        },
+        UpdateSettingsRequest {
             saturation_boost: Some(true),
             ..Default::default()
         },
@@ -104,11 +110,25 @@ fn pro_features_need_their_plugin() {
     }
 
     let switching_off = UpdateSettingsRequest {
+        background_subtraction: Some(false),
         saturation_boost: Some(false),
         planetary_multi_point_alignment: Some(false),
         ..Default::default()
     };
     assert!(check(&switching_off, &current, CaptureState::Idle, NO_PRO).is_ok());
+}
+
+/// Neutralisation is Community's: switching it either way needs no plugin.
+#[test]
+fn background_neutralisation_is_not_pro_gated() {
+    let current = CaptureSettings::default();
+    for on in [true, false] {
+        let request = UpdateSettingsRequest {
+            background_neutralization: Some(on),
+            ..Default::default()
+        };
+        assert!(check(&request, &current, CaptureState::Idle, NO_PRO).is_ok(), "{on}");
+    }
 }
 
 /// The fields before a refused Pro switch used to stay applied in memory, unsaved, so a

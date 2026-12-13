@@ -20,6 +20,17 @@ fn passthrough_settings() -> CaptureSettings {
     }
 }
 
+/// `frame` as the deep-sky preview hands it on with every stage `passthrough_settings`
+/// can hold off held off: the sky's colour neutralised and SCNR'd, the two linear stages
+/// Community runs on every deep-sky frame.
+fn neutralised(mut frame: Frame) -> Frame {
+    use night_amplifier_core::render::{compute_white_balance_grid_with_config, neutralize_background, WhiteBalanceConfig};
+    let multipliers = compute_white_balance_grid_with_config(&frame, 16, 25.0, WhiteBalanceConfig::preview()).unwrap();
+    neutralize_background(&mut frame, &multipliers).unwrap();
+    night_amplifier_core::render::scnr::apply_scnr(&mut frame, 1.0).unwrap();
+    frame
+}
+
 /// Every sample names its own position, so a crop from the wrong origin shows.
 fn labelled(width: usize, height: usize) -> Frame {
     let mut frame = Frame::zeros(width, height, 3).unwrap();
@@ -78,9 +89,12 @@ async fn a_cropped_stack_is_published_at_its_crop() {
 
     let frame = &published(&state).linear_frame;
     assert_eq!((frame.width(), frame.height()), (200, 136));
+    let mut expected = whole.clone();
+    expected.crop_in_place(&CROP).unwrap();
+    let expected = neutralised(expected);
     for c in 0..3 {
-        assert_eq!(frame.get_pixel(0, 0, c), whole.get_pixel(16, 8, c), "channel {c} lost its origin");
-        assert_eq!(frame.get_pixel(199, 135, c), whole.get_pixel(215, 143, c), "channel {c} lost its far corner");
+        assert_eq!(frame.get_pixel(0, 0, c), expected.get_pixel(0, 0, c), "channel {c} lost its origin");
+        assert_eq!(frame.get_pixel(199, 135, c), expected.get_pixel(199, 135, c), "channel {c} lost its far corner");
     }
     assert_eq!(
         state.stream_crop.get(),
@@ -100,7 +114,7 @@ async fn without_a_crop_the_stack_is_published_whole() {
 
     let frame = &published(&state).linear_frame;
     assert_eq!((frame.width(), frame.height()), (256, 192));
-    assert!(frame.data() == whole.data(), "an uncropped stack changed");
+    assert!(frame.data() == neutralised(whole).data(), "an uncropped stack changed");
     assert_eq!(state.stream_crop.get(), None);
     while let Ok(event) = events.try_recv() {
         assert!(!matches!(event, ServerEvent::StackCropChanged { .. }), "announced {event:?}");
@@ -151,7 +165,7 @@ async fn a_stack_shared_with_a_solve_is_cut_for_the_view_alone() {
     assert_eq!((frame.width(), frame.height()), (1000, 1000));
     let mut expected = labelled(2400, 2400);
     expected.crop_in_place(&crop).unwrap();
-    let expected = expected.downsample(2).unwrap();
+    let expected = neutralised(expected.downsample(2).unwrap());
     for c in 0..3 {
         assert_eq!(frame.get_pixel(0, 0, c), expected.get_pixel(0, 0, c), "channel {c} lost its origin");
         assert_eq!(frame.get_pixel(999, 999, c), expected.get_pixel(999, 999, c), "channel {c} lost its corner");

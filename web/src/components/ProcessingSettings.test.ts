@@ -12,7 +12,7 @@ type Props = ComponentMountingOptions<typeof ProcessingSettings>['props']
 
 function mountSection(props: Partial<Props> = {}, server: SettingsOverrides = {}) {
     return mount(ProcessingSettings, {
-        props: {settings: settings(server), rbfBackgroundAvailable: true, saturationBoostAvailable: true, ...props},
+        props: {settings: settings(server), backgroundSubtractionAvailable: true, saturationBoostAvailable: true, ...props},
         global: {stubs: {BaseProLock: true}},
     })
 }
@@ -68,11 +68,49 @@ describe('ProcessingSettings', () => {
         expect(mirror.eyepiece.intensity).not.toBe(0.9)
     })
 
-    it('locks the RBF algorithm without the capability', () => {
-        const wrapper = mountSection({rbfBackgroundAvailable: false}, {background_subtraction: true})
-        const rbf = wrapper.findAll<HTMLOptionElement>('#bg-algorithm-select option').find((o) => o.element.disabled)
+    // Background removal is Pro's: the toggle locks without the capability, and a locked
+    // toggle cannot be switched off, so a Community server's defaults never show it on.
+    it('locks Background Subtraction without the capability, never showing it on', () => {
+        const wrapper = mountSection({backgroundSubtractionAvailable: false})
 
-        expect(rbf?.text()).toContain('🔒')
+        expect(findToggleByLabel(wrapper, 'Background Subtraction').element.disabled).toBe(true)
+        expect(findToggleByLabel(wrapper, 'Background Subtraction').element.checked).toBe(false)
+        expect(wrapper.find('#bg-algorithm-select').exists()).toBe(false)
+    })
+
+    it('offers both algorithms unlocked with the capability', () => {
+        const wrapper = mountSection({}, {background_subtraction: true})
+        const options = wrapper.findAll<HTMLOptionElement>('#bg-algorithm-select option')
+
+        expect(options.map((o) => o.element.disabled)).toEqual([false, false])
+    })
+
+    // Neutralisation is Community's: on by the server's defaults, never locked, and its own
+    // switch, with Background Subtraction locked off beside it.
+    it('offers Background Neutralisation on, unlocked, without the background capability', async () => {
+        const wrapper = mountSection({backgroundSubtractionAvailable: false})
+        const toggle = findToggleByLabel(wrapper, 'Background Neutralisation')
+
+        expect(toggle.element.checked).toBe(true)
+        expect(toggle.element.disabled).toBe(false)
+        expect(wrapper.findAll('[feature="Background Neutralisation"]')).toHaveLength(0)
+
+        await toggle.setValue(false)
+
+        expect(wrapper.emitted<SettingApply>('apply')).toEqual([['background_neutralization', false]])
+    })
+
+    it('sits after Background Subtraction and its algorithm', () => {
+        const wrapper = mountSection({}, {background_subtraction: true})
+        const labels = wrapper.findAll('label').map((l) => l.text())
+        const after = (a: string, b: string) => {
+            const [i, j] = [labels.findIndex((l) => l.includes(a)), labels.findIndex((l) => l.includes(b))]
+            expect(i, a).toBeGreaterThanOrEqual(0)
+            expect(j, b).toBeGreaterThan(i)
+        }
+        after('Background Subtraction', 'Background Neutralisation')
+        after('Algorithm', 'Background Neutralisation')
+        after('Background Neutralisation', 'Shadow Saturation Boost')
     })
 
     // A locked toggle cannot be switched off, so a build without the boost must never show
@@ -89,7 +127,7 @@ describe('ProcessingSettings', () => {
         const wrapper = mountSection({planetary: true}, {background_subtraction: true, saturation_boost: true})
 
         expect(wrapper.text()).toContain(HELP_TEXTS.planetary_held)
-        for (const label of ['Background Subtraction', 'Shadow Saturation Boost']) {
+        for (const label of ['Background Subtraction', 'Background Neutralisation', 'Shadow Saturation Boost']) {
             expect(findToggleByLabel(wrapper, label).element.disabled, label).toBe(true)
             expect(findToggleByLabel(wrapper, label).element.checked, label).toBe(true)
         }
@@ -107,6 +145,7 @@ describe('ProcessingSettings', () => {
 
         expect(wrapper.text()).not.toContain(HELP_TEXTS.planetary_held)
         expect(findToggleByLabel(wrapper, 'Background Subtraction').element.disabled).toBe(false)
+        expect(findToggleByLabel(wrapper, 'Background Neutralisation').element.disabled).toBe(false)
         expect(slider(wrapper, 'Color Intensity').props('disabled')).toBeFalsy()
         expect(findToggleByLabel(wrapper, 'Darker sky').element.disabled).toBe(false)
     })
@@ -127,5 +166,7 @@ describe('ProcessingSettings', () => {
         for (const label of ['Dithering', 'Background Subtraction', 'Shadow Saturation Boost']) {
             expect(findToggleByLabel(wrapper, label).element.disabled, label).toBe(true)
         }
+        // Not one of the settings the mode manages, so it stays the observer's to switch.
+        expect(findToggleByLabel(wrapper, 'Background Neutralisation').element.disabled).toBe(false)
     })
 })

@@ -157,11 +157,14 @@ impl FieldSolve {
     }
 }
 
-/// Offer the stack at `depth` to the field solve if it is due one: Pro, background
-/// subtraction on and no Push-To solve running. Runs on its own thread off the stacking
-/// task; returns at once.
+/// Offer the stack at `depth` to the field solve if it is due one: Pro (the field-objects
+/// port and the background plugin to use its answer), background subtraction on and no
+/// Push-To solve running. Runs on its own thread off the stacking task; returns at once.
 pub fn offer(state: &Arc<AppState>, rt: &tokio::runtime::Handle, stack: &Arc<Frame>, depth: usize) {
-    if state.plugins.field_objects().is_none() || state.push_to.as_ref().is_some_and(|pt| pt.is_solving()) {
+    if state.plugins.field_objects().is_none()
+        || state.plugins.background().is_none()
+        || state.push_to.as_ref().is_some_and(|pt| pt.is_solving())
+    {
         return;
     }
     let Some(ticket) = state.field_solve.claim(depth) else {

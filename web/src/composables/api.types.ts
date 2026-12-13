@@ -30,13 +30,22 @@ export interface Settings {
      * [`RejectionMethod::best_available`].
      */
     rejection_method: RejectionMethod
-    /** Enable background subtraction */
+    /**
+     * Enable background subtraction. On by default only in a build that ships it
+     * ([`Plugins::ships_background`]): Community's API refuses it.
+     */
     background_subtraction: boolean
     /**
      * Algorithm for background extraction. A fresh install and a file without the key both
      * start on [`BackgroundExtractionAlgorithm::best_available`].
      */
     background_extraction_algorithm: BackgroundExtractionAlgorithm
+    /**
+     * Neutralise the sky's colour cast (per-channel medians aligned) before the stretch.
+     * Community's, so never Pro-gated; on by default. Deep-sky only, as the gradient
+     * model is: a planetary frame's black sky has no cast to take.
+     */
+    background_neutralization: boolean
     /** Which capture modes write their raw frames to disk (FITS format) */
     raw_frame_saving: RawFrameSaving
     /** Enable saving stacked image to disk (FITS + PNG) */
@@ -509,7 +518,8 @@ export type DaylightBalanceSource = (typeof DAYLIGHT_BALANCE_SOURCE_VALUES)[numb
 
 export interface DeepSkyCapabilities {
     advanced_rejection: boolean
-    rbf_background: boolean
+    /** Background removal, both algorithms; locked without it, as the boost is. */
+    background_subtraction: boolean
     saturation_boost: boolean
     /**
      * The spatial denoisers and every control over them — Denoise, Colour Mottle,
@@ -909,6 +919,8 @@ export interface UpdateSettingsRequest {
     background_subtraction?: boolean | null
     /** Algorithm for background extraction */
     background_extraction_algorithm?: BackgroundExtractionAlgorithm | null
+    /** Neutralise the sky's colour cast before the stretch */
+    background_neutralization?: boolean | null
     /** Which capture modes write their raw frames to disk */
     raw_frame_saving?: RawFrameSavingInput | null
     save_stacked_image?: boolean | null

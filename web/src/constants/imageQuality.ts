@@ -15,9 +15,10 @@ export const STRETCH_AGGRESSIVENESS_OPTIONS = [
     {value: 'low', label: 'Star Fields'},
 ] satisfies readonly Option<StretchAggressiveness>[]
 
+/** Both are Pro: the Background Subtraction toggle above them carries the lock. */
 export const BACKGROUND_ALGORITHM_OPTIONS = [
     {value: 'grid_bilinear', label: 'Grid (Fast)'},
-    {value: 'rbf', label: 'RBF (Quality)', pro: true},
+    {value: 'rbf', label: 'RBF (Quality)'},
 ] satisfies readonly Option<BackgroundExtractionAlgorithm>[]
 
 /** Shadow saturation boost strength; the slider starts at 10%. */

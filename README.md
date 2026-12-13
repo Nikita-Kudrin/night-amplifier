@@ -29,8 +29,7 @@ AI denoising needs to use a GPU or an NPU.
 ## Features
 
 - **Stacking modes** - Deep Sky, Planetary (![Testing](https://img.shields.io/badge/🚀_Testing-green)).
-- **Background subtraction** - grid-based model removing light-pollution gradients.
-- **Auto stretching** - colour-preserving stretch with automatic background neutralization.
+- **Auto stretching** - colour-preserving stretch, with neutralisation of the sky's colour cast (switchable).
 - **Cooled camera control** - target-temperature setpoint, pre-cooling/warm-up.
 - **Guide camera** - a second camera on a guide scope free-runs, plate-solves from its own optics and can be previewed
   instead of the main image. Start/Stop act on the selected camera, so each runs independently.
@@ -45,7 +44,7 @@ AI denoising needs to use a GPU or an NPU.
 > - **Push-To Navigation** (via ASTAP) - real-time directions for centering objects by hand ![Testing](https://img.shields.io/badge/🚀_Testing-green)
 > - **Comet Stacking** - aligns frames on the comet's nucleus ![Testing](https://img.shields.io/badge/🚀_Testing-green)
 > - **Advanced Outlier Rejection** - removes satellites, planes and hot pixels (Sigma clipping, Winsorized, Min-Max)
-> - **Advanced Background Extraction** - Radial Basis Function background model
+> - **Background removal** - the gradient model (light pollution, moon, vignetting), Grid or RBF, with catalog protection
 > - **AI Denoising** - a neural network on the fastest NPU or GPU found by a one-time hardware benchmark
 
 ## Frame Storage

@@ -396,10 +396,10 @@ pub fn save_stacked_result(
     if let Some(stacked_frame) = last_processed_frame {
         let mut fits_frame = stacked_frame.clone();
 
-        // Background subtraction where the render config runs it: the setting alone would
-        // run it on a planetary FITS too, which takes none.
+        // Neutralisation and background subtraction where the render config runs them:
+        // the setting alone would run them on a planetary FITS too, which takes none.
         let pipeline_config = super::pipeline::get_render_pipeline_config(&settings, &state.plugins, true);
-        if pipeline_config.background_subtraction {
+        if pipeline_config.background_subtraction || pipeline_config.neutralize_background {
             use night_amplifier_core::render::RenderPipeline;
 
             let pipeline = RenderPipeline::new(pipeline_config);
@@ -831,21 +831,22 @@ mod tests {
     /// Both tests above switch background subtraction off, so nothing guarded that the
     /// saved PNG loses the gradient the live view removes. Stretch stays off so the
     /// ramp is compared in linear bytes (~35 levels edge to edge without removal). The
-    /// default profile's preset has `aggressiveness: 0.7`, so ~30 % of the ramp is meant
-    /// to stay: 12.2 levels measured, against 34.6 with removal off.
+    /// model is Pro's plugin; a plane through the fixture's own ramp stands in for it.
     #[test]
     fn render_stacked_png_removes_the_background_gradient() {
+        use night_amplifier_core::plugins::testing::FakeBackground;
         let mut settings = CaptureSettings {
             auto_stretch: false,
             ..Default::default()
         };
         settings.denoise.chroma = false;
         settings.denoise.luma_strength = 0.0;
+        let plugins = Plugins::none().with_background(std::sync::Arc::new(FakeBackground::sloped(0.0, 0.15, 0.0))).always_licensed();
 
         settings.background_subtraction = false;
-        let (kept, w, h) = render_stacked_png(gradient_frame(), &settings, &Plugins::none(), 1, None, 1.0).unwrap();
+        let (kept, w, h) = render_stacked_png(gradient_frame(), &settings, &plugins, 1, None, 1.0).unwrap();
         settings.background_subtraction = true;
-        let (removed, _, _) = render_stacked_png(gradient_frame(), &settings, &Plugins::none(), 1, None, 1.0).unwrap();
+        let (removed, _, _) = render_stacked_png(gradient_frame(), &settings, &plugins, 1, None, 1.0).unwrap();
 
         let kept = edge_difference(&kept, w as usize, h as usize).abs();
         let removed = edge_difference(&removed, w as usize, h as usize).abs();

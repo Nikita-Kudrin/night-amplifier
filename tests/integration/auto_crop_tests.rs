@@ -389,8 +389,10 @@ fn a_crop_change_does_not_step_the_tone() {
 /// The noise window a held analysis carries through every crop move, each measured two-sided
 /// through the render task's own cut. Measured when the probe was made two-sided: where the
 /// crop only trims sky the window stays at 1, and the dumbbell's moves cut its structure's
-/// share by 13 %. Measured against the trend instead, the dumbbell read 0.81, its last two
-/// moves (-3.4 %, -1.5 %) the trend's own error; a change that moves these is a decision.
+/// share by 13 % with the gradient model under the probe, 16 % without it (Community's own
+/// build since the model moved to Pro, 2026-12-13). Measured against the trend instead, the
+/// dumbbell read 0.81, its last two moves (-3.4 %, -1.5 %) the trend's own error; a change
+/// that moves these is a decision.
 #[test]
 #[ignore]
 #[serial]
@@ -401,7 +403,7 @@ fn crop_moves_hold_the_noise_window_measured_on_real_sessions() {
     let plugins = night_amplifier::plugins::Plugins::installed();
     let settings = CaptureSettings::default();
     let mut failures = Vec::new();
-    for (name, expected) in [(HEAVY, 0.995), (M33, 0.997), (DRIFTING, 1.002), ("deep-stack-dumbbell-106", 0.868)] {
+    for (name, expected) in [(HEAVY, 0.995), (M33, 0.997), (DRIFTING, 1.002), ("deep-stack-dumbbell-106", 0.840)] {
         let files = managed_session(name);
         let depths: Vec<usize> = (1..=files.len()).collect();
         let (mut analysis, mut crop, mut last, mut moves) = (PreviewAnalysis::new(), StackCrop::new(), None, 0);

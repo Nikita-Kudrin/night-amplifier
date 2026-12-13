@@ -16,7 +16,7 @@ mod ops;
 pub use channel::ChannelStats;
 pub use config::StatsConfig;
 pub use image::ImageStats;
-pub use ops::{fast_median, select_median, select_nth, MAD_TO_SIGMA};
+pub use ops::{fast_median, mad, mad_with_scratch, median, select_median, select_nth, MAD_TO_SIGMA};
 
 use compute::compute_channel_stats;
 use ops::{compute_mad_in_place_simd, min_max_simd};

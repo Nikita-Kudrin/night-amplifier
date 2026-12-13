@@ -1,53 +1,40 @@
-//! Background extraction and light pollution subtraction
+//! Background removal's boundary; the gradient model itself is Pro's `plugins::background`.
 //!
-//! This module estimates and removes the sky background gradient (light pollution, moon,
-//! horizon glow, vignetting):
-//! 1. Lays sample nodes over the frame, both edges and an inset line included
-//! 2. Takes a star-rejected median per node via iterative sigma clipping
-//! 3. Classifies nodes as sky or target ([`classify`]): robust polynomial ladder, glow
-//!    readmitted by where it peaks, catalog objects ([`FieldProtection`]) kept out
-//! 4. Interpolates the completed grid (monotone cubic here, thin-plate spline in Pro)
-//! 5. Adds what the grid could not follow along the frame's edges ([`EdgeProfiles`])
-//! 6. Subtracts it from the image
+//! Community owns the settings' wire types ([`BackgroundExtractionAlgorithm`]), what the
+//! session hands the plugin ([`BackgroundConfig`]: the algorithm, the catalog footprints
+//! of the stack's plate solve, whether to profile the edges), the handle the pipeline
+//! subtracts and the analysis cache carries ([`BackgroundModel`]), and the gate: without a
+//! licensed plugin the stage is skipped, never an error, as the saturation boost is.
 
-pub mod classify;
 mod config;
-mod edges;
-mod extractor;
-pub mod grid;
-mod model;
-mod pchip;
-mod poly;
 pub mod protection;
 
-pub use classify::{classify, Classified, NodeLayout};
 pub use config::{BackgroundConfig, BackgroundExtractionAlgorithm};
-pub use edges::EdgeProfiles;
-pub use extractor::BackgroundExtractor;
-pub use grid::{
-    compute_box_size, extract_node_value, layout_nodes, mad, mad_with_scratch, median, node_axis,
-    sample_nodes, GridNode,
-};
-pub use model::BackgroundModel;
 pub use protection::{FieldProtection, ProtectedRegion};
+
+use std::fmt;
 
 use crate::error::Result;
 use crate::frame::Frame;
 
-/// Plugin trait for advanced background algorithms (implemented in Pro version)
-pub trait BackgroundAlgorithmPlugin: Send + Sync {
-    fn estimate_rbf(&self, frame: &Frame, config: &BackgroundConfig) -> Result<BackgroundModel>;
+/// A fitted background: what the pipeline subtracts from a frame and the analysis cache
+/// keeps across frames of one stack. The windowing serves a moved crop's probe
+/// (`PreviewAnalysis::carry`): the same model read on another part of its image.
+pub trait BackgroundModel: Send + Sync + fmt::Debug {
+    /// Subtract the model from `frame`, which has the shape the model was fitted on (or
+    /// its window's); a mismatch is skipped with a warning, never a panic.
+    fn subtract_from(&self, frame: &mut Frame);
+
+    /// The model as a `width x height` frame at `(x, y)` of its window sees it: `None` if
+    /// it reaches too far past the image the model was fitted on.
+    fn windowed(&self, x: isize, y: isize, width: usize, height: usize) -> Option<Box<dyn BackgroundModel>>;
+
+    /// The model as a frame of every `step`-th row of its window sees it (rows 0, `step`, ...).
+    fn every_nth_row(&self, step: usize) -> Box<dyn BackgroundModel>;
 }
 
-/// Convenience function for background subtraction
-pub fn subtract_background(frame: &mut Frame) -> Result<()> {
-    BackgroundExtractor::with_defaults().subtract(frame)
+/// Plugin trait for background removal (implemented in Pro): fit `frame`'s sky under
+/// `config`, both algorithms included.
+pub trait BackgroundPlugin: Send + Sync {
+    fn estimate(&self, frame: &Frame, config: &BackgroundConfig) -> Result<Box<dyn BackgroundModel>>;
 }
-
-/// Convenience function for background subtraction with custom config
-pub fn subtract_background_with_config(frame: &mut Frame, config: BackgroundConfig) -> Result<()> {
-    BackgroundExtractor::new(config).subtract(frame)
-}
-
-#[cfg(test)]
-mod tests;

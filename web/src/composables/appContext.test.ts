@@ -25,7 +25,7 @@ const PRO = {
 }
 
 const FLAGS = [
-    'advancedRejection', 'rbfBackground', 'saturationBoost', 'denoise', 'aiDenoise',
+    'advancedRejection', 'backgroundSubtraction', 'saturationBoost', 'denoise', 'aiDenoise',
     'advancedPlanetary', 'astapSolver', 'cometPro', 'debugLogging',
 ] as const
 
