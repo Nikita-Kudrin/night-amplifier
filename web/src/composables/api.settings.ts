@@ -15,8 +15,9 @@ export const SERVER_DEFAULT_SETTINGS = {
   "stacking": true,
   "rejection_sigma": 2.5,
   "rejection_method": "None",
-  "background_subtraction": true,
+  "background_subtraction": false,
   "background_extraction_algorithm": "grid_bilinear",
+  "background_neutralization": true,
   "raw_frame_saving": {
     "live_view": false,
     "wanderer": false,

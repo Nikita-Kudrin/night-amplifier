@@ -130,11 +130,12 @@ sky away used to make a bright nebula read as noisier and dim it a little at eac
 the saved PNG, which is cut to the crop the live view last showed. Changing a setting or the
 Processing Resolution mid-session keeps that too. With the setting off nothing is ever cut.
 
-## Background removal
+## Background removal (Pro)
 
-**Settings → Processing → Background Subtraction** (on by default) removes the glow light pollution, the
-moon, the horizon and uncorrected vignetting lay over the sky, including a glow creeping in from
-one edge or a corner. The galaxy, nebula or cluster you are looking at is kept out of the
+**Settings → Processing → Background Subtraction** is a **Pro** feature: without Pro the switch is
+shown locked and the sky keeps its gradient (its colour cast is still neutralised, see below). With Pro it is on
+by default, and removes the glow light pollution, the moon, the horizon and uncorrected vignetting
+lay over the sky, including a glow creeping in from one edge or a corner. The galaxy, nebula or cluster you are looking at is kept out of the
 background model: anything that brightens *inside* the frame is treated as a target, anything
 that brightens *towards an edge* as glow. The whole gradient is removed in every stretch mode.
 Planetary takes none: a lunar disc filling the frame would be read as a gradient and removed.
@@ -142,16 +143,21 @@ Planetary takes none: a lunar disc filling the frame would be read as a gradient
 Narrow bands along an edge — stray light inside the tube, the edge of an uncorrected vignette —
 are removed from the stacked picture too: they run the whole length of the edge, which a target
 touching that edge does not. Live view, showing single frames, leaves them in. Two things along
-an edge are left alone: an object the plate solve found there (Pro), even when it runs the edge's
+an edge are left alone: an object the plate solve found there, even when it runs the edge's
 whole length, and the thin border a young stack has where the frames have drifted, until
 **Auto crop** cuts it at 20 subs.
 
-**Algorithm** picks how the sky samples are joined: Grid, or RBF (Pro), a smooth spline with no
-seams between samples. Pro starts on RBF; if the licence lapses, the picture falls back to Grid
-until it is renewed, and your choice is kept. Pro also starts with **Shadow Saturation Boost**
+**Background Neutralisation**, beneath it, takes the colour cast light pollution or the moon lays
+over the sky, so the background reads neutral grey rather than orange or green. It is on by default
+and not a Pro feature. Switch it off to keep the sky's own tint, or to save a stacked image with its
+colours untouched. Planetary takes none, its black sky having no cast.
+
+**Algorithm** picks how the sky samples are joined: Grid, or RBF, a smooth spline with no
+seams between samples. Pro starts on RBF; if the licence lapses, background removal is held off
+until it is renewed, and your choices are kept. Pro also starts with **Shadow Saturation Boost**
 on, at 10 %.
 
-With Pro and plate solving installed, the stack is also plate solved once, in the background,
+With plate solving installed, the stack is also plate solved once, in the background,
 after its first few frames: every catalogued object in the field is then protected by its
 catalogued size, even a faint nebula that a glow from the same edge would otherwise hide. The
 picture never waits for it, and Push-To always comes first: a Push-To solve pauses it until a

@@ -19,6 +19,17 @@ pub fn create_test_state() -> Arc<AppState> {
     Arc::new(state)
 }
 
+/// [`create_test_state`] with a licensed background plugin, for what only a build with
+/// background removal can switch on.
+pub fn create_test_state_with_background() -> Arc<AppState> {
+    use crate::plugins::testing::FakeBackground;
+    let (mut state, _disk_writer) = AppState::new_for_testing();
+    state.plugins = crate::plugins::Plugins::none()
+        .with_background(Arc::new(FakeBackground::flat(0.0)))
+        .always_licensed();
+    Arc::new(state)
+}
+
 /// Create a test router with the given state
 pub fn create_test_router(state: Arc<AppState>) -> axum::Router {
     use axum::routing::{get, post};

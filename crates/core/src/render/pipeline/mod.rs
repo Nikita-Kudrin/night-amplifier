@@ -1,10 +1,9 @@
 //! Unified Render Pipeline orchestration
 //!
 //! This module provides the central RenderPipeline which coordinates the sequence
-//! of processing stages: background subtraction, autostretching, saturation boosting,
-//! and contrast adjustment.
+//! of processing stages: background neutralisation, background subtraction (Pro's
+//! plugin), autostretching, saturation boosting, and contrast adjustment.
 
-use crate::background::BackgroundExtractor;
 use crate::error::{Result, StackError};
 use crate::frame::Frame;
 use tracing::{debug, field, instrument, warn, Span};
@@ -92,7 +91,7 @@ impl RenderPipeline {
         };
 
         // Stage 0: Background Neutralization (Pre-subtraction)
-        if self.config.background_subtraction && channels == 3 {
+        if self.config.neutralize_background && channels == 3 {
             let _span = tracing::info_span!("background_neutralization").entered();
             match compute_white_balance_grid(frame, 16, 25.0) {
                 Ok(multipliers) => {
@@ -107,16 +106,18 @@ impl RenderPipeline {
             }
         }
 
-        // Stage 1: Background subtraction
+        // Stage 1: Background subtraction, the plugin's; skipped without a licensed one
         if self.config.background_subtraction {
-            let _span = tracing::info_span!("background_subtraction").entered();
-            let extractor = BackgroundExtractor::new(self.config.background_config.clone())
-                .with_plugins(self.config.plugins.clone());
-            if let Err(e) = extractor.subtract(frame) {
-                warn!(error = %e, "Background subtraction failed");
-            } else {
-                result.background_subtracted = true;
-                debug!(algorithm = %self.config.background_config.algorithm, "Background subtraction applied");
+            if let Some(plugin) = self.config.plugins.background() {
+                let _span = tracing::info_span!("background_subtraction").entered();
+                match plugin.estimate(frame, &self.config.background_config) {
+                    Ok(model) => {
+                        model.subtract_from(frame);
+                        result.background_subtracted = true;
+                        debug!(algorithm = %self.config.background_config.algorithm, "Background subtraction applied");
+                    }
+                    Err(e) => warn!(error = %e, "Background subtraction failed"),
+                }
             }
         }
 
@@ -253,8 +254,67 @@ mod tests {
         let config = RenderPipelineConfig::deep_sky();
         let pipeline = RenderPipeline::new(config);
         let result = pipeline.process(&mut frame).unwrap();
-        assert!(result.background_subtracted);
+        assert!(result.background_neutralized);
+        assert_eq!(result.background_subtracted, Plugins::installed().background().is_some());
         assert!(result.stretch_result.is_some());
         assert_eq!(result.saturation_boosted, Plugins::installed().saturation().is_some());
+    }
+
+    /// A horizontal ramp, so what the subtraction stage did (or did not do) is visible.
+    fn ramp() -> Frame {
+        let mut frame = Frame::zeros(64, 64, 1).unwrap();
+        for y in 0..64 {
+            for x in 0..64 {
+                frame.set_pixel(x, y, 0, 0.1 + x as f32 / 63.0 * 0.4);
+            }
+        }
+        frame
+    }
+
+    /// Background removal is the plugin's: the stage runs through the slot and is skipped
+    /// without one, never failing the frame, as the saturation boost is.
+    #[test]
+    fn background_subtraction_runs_only_through_the_plugin() {
+        use crate::plugins::testing::FakeBackground;
+        use std::sync::Arc;
+
+        let config = |plugins: Plugins| {
+            RenderPipelineConfig::new()
+                .with_plugins(plugins)
+                .with_background_subtraction(true)
+                .with_auto_stretch(false)
+                .with_contrast(false)
+        };
+        let mut without = ramp();
+        let result = RenderPipeline::new(config(Plugins::none())).process(&mut without).unwrap();
+        assert!(!result.background_subtracted);
+        assert_eq!(without.data(), ramp().data(), "without a plugin the frame is left as it is");
+
+        let plugins = Plugins::none().with_background(Arc::new(FakeBackground::flat(0.05))).always_licensed();
+        let mut with = ramp();
+        let result = RenderPipeline::new(config(plugins)).process(&mut with).unwrap();
+        assert!(result.background_subtracted);
+        assert!(with.data().iter().zip(ramp().data()).all(|(a, b)| (a - (b - 0.05)).abs() < 1e-6));
+    }
+
+    /// The colour cast is Community's to take: neutralisation has its own switch and runs
+    /// with background subtraction off, or without the plugin to run it.
+    #[test]
+    fn neutralisation_does_not_depend_on_background_subtraction() {
+        let mut frame = Frame::zeros(32, 32, 3).unwrap();
+        for c in 0..3 {
+            frame.channel_data_mut(c).fill(0.1 * (c + 1) as f32);
+        }
+        let config = RenderPipelineConfig::new()
+            .with_plugins(Plugins::none())
+            .with_background_neutralization(true)
+            .with_background_subtraction(false)
+            .with_auto_stretch(false)
+            .with_contrast(false);
+        let result = RenderPipeline::new(config).process(&mut frame).unwrap();
+        assert!(result.background_neutralized);
+        assert!(!result.background_subtracted);
+        let medians: Vec<f32> = (0..3).map(|c| frame.channel_data(c)[0]).collect();
+        assert!(medians.iter().all(|m| (m - medians[0]).abs() < 1e-3), "{medians:?}");
     }
 }

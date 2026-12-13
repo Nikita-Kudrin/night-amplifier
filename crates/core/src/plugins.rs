@@ -12,7 +12,7 @@
 use std::fmt;
 use std::sync::{Arc, RwLock};
 
-use crate::background::BackgroundAlgorithmPlugin;
+use crate::background::BackgroundPlugin;
 use crate::planetary::PlanetaryStackerPlugin;
 use crate::push_to::{FieldObjectsPlugin, PushToCatalogPlugin, PushToInstallerPlugin, PushToSolverPlugin};
 use crate::render::denoise::ai::AiDenoisePlugin;
@@ -35,7 +35,7 @@ impl<P: ?Sized> Clone for Filled<P> {
 #[derive(Clone, Default)]
 struct Slots {
     rejection: Option<Filled<dyn RejectionPlugin>>,
-    background: Option<Filled<dyn BackgroundAlgorithmPlugin>>,
+    background: Option<Filled<dyn BackgroundPlugin>>,
     planetary: Option<Filled<dyn PlanetaryStackerPlugin>>,
     saturation: Option<Filled<dyn SaturationPlugin>>,
     denoise: Option<Filled<dyn DenoisePlugin>>,
@@ -105,7 +105,7 @@ macro_rules! slots {
 
 slots! {
     rejection: with_rejection, RejectionPlugin;
-    background: with_background, BackgroundAlgorithmPlugin;
+    background: with_background, BackgroundPlugin;
     planetary: with_planetary, PlanetaryStackerPlugin;
     saturation: with_saturation, SaturationPlugin;
     denoise: with_denoise, DenoisePlugin;
@@ -160,8 +160,9 @@ impl Plugins {
         self.0.rejection.is_some()
     }
 
-    /// Whether the build ships RBF background extraction, licence aside — what a session
-    /// asks for by default ([`crate::background::BackgroundExtractionAlgorithm::best_available`]).
+    /// Whether the build ships background removal, licence aside — whether a session starts
+    /// with it on, and on RBF ([`crate::background::BackgroundExtractionAlgorithm::best_available`]).
+    /// Community's API refuses it, so its default cannot be on.
     pub fn ships_background(&self) -> bool {
         self.0.background.is_some()
     }
@@ -202,6 +203,10 @@ impl fmt::Debug for Plugins {
             .finish()
     }
 }
+
+#[cfg(any(test, feature = "test-support"))]
+#[path = "plugins_testing.rs"]
+pub mod testing;
 
 #[cfg(test)]
 #[path = "plugins_tests.rs"]

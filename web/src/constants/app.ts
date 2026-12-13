@@ -19,7 +19,7 @@ export const DEFAULT_CAPABILITIES = Object.freeze({
     has_pro: false,
     deep_sky: Object.freeze({
         advanced_rejection: false,
-        rbf_background: false,
+        background_subtraction: false,
         saturation_boost: false,
         denoise: false,
         ai_denoise: false,

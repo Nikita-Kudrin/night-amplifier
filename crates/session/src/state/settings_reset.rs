@@ -58,6 +58,7 @@ impl CaptureSettings {
             auto_stretch_intensity: _,
             background_subtraction: _,
             background_extraction_algorithm: _,
+            background_neutralization: _,
             saturation_boost: _,
             saturation_boost_strength: _,
             raw_frame_saving: _,
@@ -114,6 +115,7 @@ impl CaptureSettings {
             // The default is what the build ships, licence aside. A reset is not a request
             // the Pro check saw, so a lapsed licence must not get the stage back on through
             // it (as `FocusModeSnapshot::restore_into` holds for leaving the mode).
+            background_subtraction: defaults.background_subtraction && plugins.background().is_some(),
             saturation_boost: defaults.saturation_boost && plugins.saturation().is_some(),
             ..defaults
         };

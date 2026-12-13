@@ -239,8 +239,8 @@ fn probe_window_noise(
 ) -> Option<(f32, f32)> {
     use night_amplifier_core::statistics::{compute_image_stats_with_config, StatsConfig};
     let _span = tracing::info_span!("window_probe").entered();
-    let measure = |mut rows: Frame, model: Option<&night_amplifier_core::background::BackgroundModel>| {
-        if config.background_subtraction && rows.channels() == 3 {
+    let measure = |mut rows: Frame, model: Option<&dyn night_amplifier_core::background::BackgroundModel>| {
+        if config.neutralize_background && rows.channels() == 3 {
             night_amplifier_core::render::neutralize_background(&mut rows, &probe.white_balance?).ok()?;
         }
         if config.background_subtraction {
@@ -255,8 +255,8 @@ fn probe_window_noise(
     let ProbeRows { first, stride } = probe.entered;
     let rows = night_amplifier_core::stacking::CropRect { x: 0, y: first, width: frame.width(), height: frame.height().checked_sub(first)? };
     let entered = super::stack_crop::cut_rows(frame, &rows, 1, stride).ok()?;
-    let left = measure(probe.left, probe.left_background.as_ref())?;
-    Some((left, measure(entered, probe.entered_background.as_ref())?))
+    let left = measure(probe.left, probe.left_background.as_deref())?;
+    Some((left, measure(entered, probe.entered_background.as_deref())?))
 }
 
 /// Process a frame for preview display using the unified render pipeline.
@@ -293,7 +293,6 @@ pub fn process_preview_frame_with_analysis(
     ctx: AnalysisContext,
     analysis: &mut PreviewAnalysis,
 ) -> night_amplifier_core::error::Result<PreviewRender> {
-    use night_amplifier_core::background::BackgroundExtractor;
     use night_amplifier_core::render::autostretch::prepare_auto_stretch_frame_with_stats;
 
     // `analysis_reused` is declared here, not just recorded below: `Span::record` on a
@@ -319,6 +318,7 @@ pub fn process_preview_frame_with_analysis(
     let reused = analysis.begin_frame(
         ctx,
         (frame.width(), frame.height(), frame.channels()),
+        pipeline_config.neutralize_background,
         pipeline_config.background_subtraction,
         &pipeline_config.background_config,
         pipeline_config.scnr,
@@ -337,7 +337,7 @@ pub fn process_preview_frame_with_analysis(
     // scale with different things and only one of them is expensive: the grid reads the
     // frame to produce three numbers, the apply is one pass over every sample. A single
     // span here reported 97 ms with no way to tell which half owned it.
-    if pipeline_config.background_subtraction && frame.channels() == 3 {
+    if pipeline_config.neutralize_background && frame.channels() == 3 {
         let _span0 = tracing::info_span!("background_neutralization").entered();
         let multipliers = analysis.white_balance(|| {
             let _span = tracing::info_span!("wb_grid").entered();
@@ -359,19 +359,14 @@ pub fn process_preview_frame_with_analysis(
         }
     }
 
-    // Stage 1: Background subtraction (modifies linear data)
-    //
-    // The estimate and the subtraction are separated here, rather than going through
-    // `subtract_background_with_config`, because only the estimate is reusable — the
-    // model still has to be subtracted from every frame.
-    if pipeline_config.background_subtraction {
+    // Stage 1: Background subtraction (modifies linear data), Pro's plugin. The config
+    // already says whether a licensed one is there (`get_render_pipeline_config`). The
+    // estimate and the subtraction are separate because only the estimate is reusable —
+    // the model still has to be subtracted from every frame.
+    if let Some(plugin) = plugins.background().filter(|_| pipeline_config.background_subtraction) {
         let _span1 = tracing::info_span!("background_subtraction").entered();
-        let config = pipeline_config.background_config.clone();
-        match analysis.background(|| {
-            BackgroundExtractor::new(config)
-                .with_plugins(plugins.clone())
-                .estimate(frame)
-        }) {
+        let config = &pipeline_config.background_config;
+        match analysis.background(|| plugin.estimate(frame, config)) {
             Ok(model) => {
                 let _span = tracing::info_span!("subtract_model").entered();
                 model.subtract_from(frame);
@@ -824,6 +819,43 @@ mod tests {
         assert!(outcome.display_frame.is_some(), "the raw sub is still shown");
     }
 
+    /// The sky's colour cast is taken only while its switch is on: the per-channel medians
+    /// of a red-cast flat sky meet with it, and stay apart without it. No plugin involved,
+    /// and background subtraction's own switch does not move it.
+    #[test]
+    fn background_neutralisation_follows_its_switch_on_the_frame() {
+        let cast = |frame: &Frame| -> f32 {
+            let median = |c: usize| {
+                let mut v = frame.channel_data(c).to_vec();
+                night_amplifier_core::statistics::median(&mut v)
+            };
+            let m = [median(0), median(1), median(2)];
+            m.iter().cloned().fold(f32::MIN, f32::max) - m.iter().cloned().fold(f32::MAX, f32::min)
+        };
+        // Red high, green and blue level: SCNR, which only ever lowers green, leaves it be.
+        let mut frame = Frame::zeros(32, 32, 3).unwrap();
+        for (c, level) in [0.2, 0.1, 0.1].into_iter().enumerate() {
+            frame.channel_data_mut(c).fill(level);
+        }
+        assert!((cast(&frame) - 0.1).abs() < 1e-6);
+
+        for background_subtraction in [false, true] {
+            let render = |neutralization: bool| {
+                let settings = CaptureSettings {
+                    auto_stretch: false,
+                    background_subtraction,
+                    background_neutralization: neutralization,
+                    ..Default::default()
+                };
+                let mut out = frame.clone();
+                process_preview_frame(&mut out, &settings, &Plugins::none()).unwrap();
+                cast(&out)
+            };
+            assert!(render(true) < 1e-3, "on: the cast is taken (subtraction {background_subtraction})");
+            assert!((render(false) - 0.1).abs() < 1e-3, "off: the cast stays (subtraction {background_subtraction})");
+        }
+    }
+
     #[test]
     fn test_process_preview_frame_background_subtraction_flag() {
         let settings = CaptureSettings {
@@ -840,14 +872,17 @@ mod tests {
         }
         let frame = Frame::from_f32_vec(data, 64, 64, 1).unwrap();
 
-        // Process with background subtraction enabled
+        // Process with background subtraction enabled, with a plugin to run it
+        let plugins = Plugins::none()
+            .with_background(std::sync::Arc::new(night_amplifier_core::plugins::testing::FakeBackground::flat(0.0)))
+            .always_licensed();
         let mut frame_bg = frame.clone();
-        process_preview_frame(&mut frame_bg, &settings, &Plugins::none()).unwrap();
+        process_preview_frame(&mut frame_bg, &settings, &plugins).unwrap();
 
         // Check if the RenderPipeline used background subtraction
         // Since we reordered the calls, get_render_pipeline_config will now correctly
         // return a config with background_subtraction = true if settings say so.
-        let config = get_render_pipeline_config(&settings, &Plugins::none(), false);
+        let config = get_render_pipeline_config(&settings, &plugins, false);
         assert!(config.background_subtraction);
     }
 
@@ -858,11 +893,15 @@ mod tests {
         (column(w - 1) - column(0)).abs()
     }
 
-    /// Pro's default is RBF, keyed on the build; a lapsed licence answers `None` from the
-    /// background slot, as Community does. The gradient must still come out (Grid), as an
-    /// unlicensed sigma clip still stacks as a mean, rather than every frame failing.
+    /// Background removal is the plugin's. Without a licensed one (Community, a lapsed
+    /// licence) the frame renders without the stage and nothing fails; with one, the
+    /// plugin sees the config the settings built and its model comes off the frame.
     #[test]
-    fn an_rbf_request_without_a_usable_plugin_still_removes_the_gradient() {
+    fn background_removal_runs_only_through_the_plugin() {
+        use night_amplifier_core::background::{BackgroundConfig, BackgroundModel, BackgroundPlugin};
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::{Arc, Mutex};
+
         let mut data = vec![0.0f32; 64 * 64];
         for y in 0..64 {
             for x in 0..64 {
@@ -870,22 +909,38 @@ mod tests {
             }
         }
         let frame = Frame::from_f32_vec(data, 64, 64, 1).unwrap();
-        let render = |algorithm| {
-            let settings = CaptureSettings {
-                auto_stretch: false,
-                background_subtraction: true,
-                background_extraction_algorithm: algorithm,
-                ..Default::default()
-            };
-            let mut out = frame.clone();
-            process_preview_frame(&mut out, &settings, &Plugins::none()).unwrap();
-            gradient_span(&out)
+        let settings = CaptureSettings {
+            auto_stretch: false,
+            background_subtraction: true,
+            background_extraction_algorithm: BackgroundExtractionAlgorithm::Rbf,
+            ..Default::default()
         };
 
-        let grid = render(BackgroundExtractionAlgorithm::GridBilinear);
-        let rbf = render(BackgroundExtractionAlgorithm::Rbf);
-        assert!(grid < 0.05, "grid left {grid}");
-        assert!(rbf <= grid + 1e-3, "an unlicensed RBF left the gradient: {rbf} against grid's {grid}");
+        let mut without = frame.clone();
+        process_preview_frame(&mut without, &settings, &Plugins::none()).expect("no plugin is not an error");
+        assert!((gradient_span(&without) - gradient_span(&frame)).abs() < 1e-3, "the gradient is left as it is");
+
+        /// Records what it was asked, and answers with the exact ramp.
+        struct Ramp {
+            calls: AtomicUsize,
+            seen: Mutex<Option<BackgroundConfig>>,
+        }
+        impl BackgroundPlugin for Ramp {
+            fn estimate(&self, _: &Frame, config: &BackgroundConfig) -> night_amplifier_core::error::Result<Box<dyn BackgroundModel>> {
+                self.calls.fetch_add(1, Ordering::SeqCst);
+                *self.seen.lock().unwrap() = Some(config.clone());
+                Ok(Box::new(night_amplifier_core::plugins::testing::FakeBackground::sloped(0.1, 0.4 * 64.0 / 63.0, 0.0).model(64, 64, 1)))
+            }
+        }
+        let ramp = Arc::new(Ramp { calls: AtomicUsize::new(0), seen: Mutex::new(None) });
+        let plugins = Plugins::none().with_background(ramp.clone()).always_licensed();
+        let mut with = frame.clone();
+        process_preview_frame(&mut with, &settings, &plugins).unwrap();
+        assert_eq!(ramp.calls.load(Ordering::SeqCst), 1);
+        let seen = ramp.seen.lock().unwrap().clone().expect("the plugin was asked");
+        assert_eq!(seen.algorithm, BackgroundExtractionAlgorithm::Rbf, "the observer's choice reaches the plugin");
+        assert!(!seen.edge_profiles, "a one-shot render is a single frame: no edge profiles");
+        assert!(gradient_span(&with) < 1e-3, "the plugin's model left {}", gradient_span(&with));
     }
 
     /// The shipped settings in a build without the saturation plugin must render as one

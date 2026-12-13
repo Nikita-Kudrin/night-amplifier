@@ -51,7 +51,7 @@ vi.mock('./composables/useAppState', () => ({
         warmupEndsAt: ref({}),
         capabilities: ref({
             has_pro: true,
-            deep_sky: {advanced_rejection: true, rbf_background: true, denoise: false, ai_denoise: false},
+            deep_sky: {advanced_rejection: true, background_subtraction: true, denoise: false, ai_denoise: false},
             planetary: {advanced_stacking: true},
             push_to: {astap_solver: false},
         }),

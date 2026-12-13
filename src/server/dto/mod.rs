@@ -45,7 +45,8 @@ pub struct CapabilitiesResponse {
 #[cfg_attr(feature = "api-schema", derive(schemars::JsonSchema))]
 pub struct DeepSkyCapabilities {
     pub advanced_rejection: bool,
-    pub rbf_background: bool,
+    /// Background removal, both algorithms; locked without it, as the boost is.
+    pub background_subtraction: bool,
     pub saturation_boost: bool,
     /// The spatial denoisers and every control over them — Denoise, Colour Mottle,
     /// Background Grain, Structure strength. Without them the Noise Reduction section is
@@ -295,7 +296,7 @@ mod tests {
     fn the_settings_answer_keeps_its_wire_shape() {
         const ALWAYS: &[&str] = &[
             "auto_crop", "auto_reconnect", "auto_resume_capture", "auto_stretch", "auto_stretch_intensity",
-            "background_extraction_algorithm", "background_subtraction", "bin",
+            "background_extraction_algorithm", "background_neutralization", "background_subtraction", "bin",
             "cooler_enabled", "cooler_fast_mode", "daylight_balance", "daylight_balance_source", "denoise", "dew_heater_enabled",
             "dew_heater_power", "eula_accepted", "exposure_us", "eyepiece", "focus_mode",
             "force_focus_image_now", "gain", "guide_camera", "indi_server_host",

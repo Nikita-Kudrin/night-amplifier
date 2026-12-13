@@ -39,7 +39,7 @@ pub async fn get_capabilities(State(state): State<Arc<AppState>>) -> impl IntoRe
         has_pro,
         deep_sky: DeepSkyCapabilities {
             advanced_rejection: has_rejection,
-            rbf_background: has_background,
+            background_subtraction: has_background,
             saturation_boost: has_saturation,
             denoise: has_denoise,
             ai_denoise: has_ai_denoise,

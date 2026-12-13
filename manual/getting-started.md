@@ -86,8 +86,8 @@ Focusing and hunting for a target want frame rate, not a clean picture. The
 other: it holds off the six stages that cost time on every frame and buy nothing at a
 focus mask.
 
-- Background Subtraction
-- Shadow Saturation Boost
+- Background Subtraction *(Pro)*
+- Shadow Saturation Boost *(Pro)*
 - Row/Column Pattern Removal
 - Colour Mottle *(Pro)*
 - Structure strength — the brightness denoiser *(Pro)*

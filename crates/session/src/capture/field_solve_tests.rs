@@ -123,11 +123,17 @@ impl FieldObjectsPlugin for FakeField {
     }
 }
 
+/// A state with the field-objects port `plugin` and the background plugin that uses its
+/// answer; Community (`None`) has neither.
 fn state_with(plugin: Option<Arc<FakeField>>) -> Arc<AppState> {
+    use night_amplifier_core::plugins::testing::FakeBackground;
     let (mut state, _writer) = AppState::new_for_testing();
     state.push_to = Some(PushToState::default());
     state.plugins = match plugin {
-        Some(p) => Plugins::none().with_field_objects(p).always_licensed(),
+        Some(p) => Plugins::none()
+            .with_field_objects(p)
+            .with_background(Arc::new(FakeBackground::flat(0.0)))
+            .always_licensed(),
         None => Plugins::none().always_licensed(),
     };
     Arc::new(state)
@@ -190,6 +196,22 @@ fn community_never_claims_a_solve() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let state = state_with(None);
     offer(&state, rt.handle(), &stack(), FIRST_DEPTH);
+    assert!(state.field_solve.claim(FIRST_DEPTH).is_some(), "the job must still be waiting");
+}
+
+/// The solve serves the background model: without a licensed plugin to use its answer
+/// (a lapsed licence) the stack is not solved, and a solve is not wasted on nothing.
+#[test]
+fn a_solve_is_not_claimed_without_the_background_plugin() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let plugin = Arc::new(FakeField::default());
+    let (mut state, _writer) = AppState::new_for_testing();
+    state.push_to = Some(PushToState::default());
+    state.plugins = Plugins::none().with_field_objects(Arc::clone(&plugin)).always_licensed();
+    let state = Arc::new(state);
+    offer(&state, rt.handle(), &stack(), FIRST_DEPTH);
+    std::thread::sleep(Duration::from_millis(50));
+    assert_eq!(plugin.calls.load(Ordering::SeqCst), 0, "solved for a model that cannot run");
     assert!(state.field_solve.claim(FIRST_DEPTH).is_some(), "the job must still be waiting");
 }
 

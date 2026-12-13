@@ -58,11 +58,10 @@ impl Scene {
                 }
             }
         }
-        // A lattice of patches midway between the background model's node lines, so no
-        // node's box touches one: this is a test of the cache, and a patch straddling a
-        // node puts it on the classifier's 3 sigma edge, where it flips with depth.
-        let config = night_amplifier_core::background::BackgroundConfig::default();
-        let lines = night_amplifier_core::background::node_axis(SIZE, config.grid_width, config.edge_inset);
+        // A lattice of patches on every other interval of a 12-line grid over the frame,
+        // the layout the background model (Pro) once sampled here: kept where the
+        // measurements were taken, since the bounds below were set on it.
+        let lines: Vec<usize> = (0..12).map(|i| i * (SIZE - 1) / 11).collect();
         let mids: Vec<usize> = lines
             .windows(2)
             .filter(|w| w[1] - w[0] > 2 * PATCH_SIDE)

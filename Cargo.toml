@@ -50,7 +50,6 @@ image = { version = "0.25.10", default-features = false, features = ["jpeg"] }
 libc = "0.2"
 lz4_flex = "0.14.0"
 mime_guess = "2.0.5"
-nalgebra = "0.35.0"
 opentelemetry = "0.32.0"
 opentelemetry-otlp = { version = "0.32.0", features = ["grpc-tonic"] }
 opentelemetry_sdk = { version = "0.32.1", features = ["rt-tokio"] }
@@ -192,10 +191,6 @@ harness = false
 
 [[bench]]
 name = "warp_benchmark"
-harness = false
-
-[[bench]]
-name = "background_benchmark"
 harness = false
 
 [[bench]]

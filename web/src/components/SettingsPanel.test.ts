@@ -82,8 +82,10 @@ describe('SettingsPanel', () => {
 
     describe('Processing Settings Section', () => {
         it('updates background_subtraction when toggled', async () => {
+            // Background removal is Pro's: without the capability the toggle is locked.
             const wrapper = mountSettingsPanel({
                 settings: {background_subtraction: true},
+                capabilities: {deep_sky: {background_subtraction: true}},
             })
 
             // Selected by label, not by index: a positional lookup breaks every
@@ -95,6 +97,18 @@ describe('SettingsPanel', () => {
             await flushPromises()
 
             expect(updateSettings).toHaveBeenCalledWith({background_subtraction: false})
+        })
+
+        it('updates background_neutralization when toggled, without any capability', async () => {
+            const wrapper = mountSettingsPanel()
+            const toggle = findToggleByLabel(wrapper, 'Background Neutralisation')
+            expect(toggle.element.checked).toBe(true)
+
+            await toggle.setValue(false)
+            await toggle.trigger('change')
+            await flushPromises()
+
+            expect(updateSettings).toHaveBeenCalledWith({background_neutralization: false})
         })
 
         it('has an Color Intensity slider', () => {

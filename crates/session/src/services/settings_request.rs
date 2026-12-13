@@ -48,6 +48,9 @@ pub struct UpdateSettingsRequest {
     /// Algorithm for background extraction
     #[serde(default)]
     pub background_extraction_algorithm: Option<BackgroundExtractionAlgorithm>,
+    /// Neutralise the sky's colour cast before the stretch
+    #[serde(default)]
+    pub background_neutralization: Option<bool>,
     /// Which capture modes write their raw frames to disk
     #[serde(default)]
     pub raw_frame_saving: Option<RawFrameSaving>,
