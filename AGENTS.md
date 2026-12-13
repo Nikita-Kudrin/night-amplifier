@@ -327,15 +327,21 @@ the server sends no display text the UI does not show.
   (apply, start, abort, poll, plus its quirks) and the loop owns re-apply, stream/single switching, cancel and stall.
   The stall clock starts on entering `capture`, re-apply included (`CaptureConfig::stall_budget` says why). A stream
   is always stopped *before* a config is applied — SVBony's header demands it for the ROI, ToupTek's for the
-  resolution, and both INDI drivers do it — and when a loop hands its handle back (`Camera::end_stream`, bounded in
+  resolution — and when a loop hands its handle back (`Camera::end_stream`, bounded in
   `return_from_capture`, never on a superseded handle): 2026-11-03's Ares-C PRO, parked streaming, read -300 °C. INDI frames arrive as self-describing FITS BLOBs (`Poll::Delivered`),
-  watched from before the exposure is triggered; its XML speaks the protocol's spelling (`Idle`, `On`, `Also`).
+  watched from before the exposure is triggered; its XML speaks the protocol's spelling (`Idle`, `On`, `Also`). INDI
+  never streams: a driver's video stream is 8-bit `.stream` BLOBs on `STREAMING_EXPOSURE`, which failed every frame
+  after the first, so each frame is an exposure, and another client's stream frames are passed over.
 - **INDI server**: `indi_server_mode` is `auto` (detected 3 s after start, 10 s deadline), `manual` (a request naming
   a host or port without a mode makes it manual; never detected over) or `off`. Only a *verified* server is adopted
   (`indi::probe`): a device defining `CONNECTION` or `DRIVER_INFO`, which libindi drivers do before connecting; an
   idle indiserver answers 0 bytes. Adoption is a compare-and-set, so a server typed mid-run wins. A CCD defines
   `CCD_EXPOSURE` only once connected, so cameras are counted by `DRIVER_INTERFACE`, and `IndiCamera` switches
   `CONNECTION` on itself. Tests run `IndiDetectionConfig::isolated`: never this machine's 7624 or `.local` names.
+  Connect and recovery open INDI through the catalog at `AppState::catalog_scope()` (read per call; INDI was missing
+  and every `indi_*` Connect failed), discovery lists it on its own task. CCDs are indexed by name, as the client's
+  device map reorders, and `IndiCamera` blocks on the runtime it opened on: capture threads have none.
+  `build-dist.sh` and Pro's defaults ship every Community default feature (both repos test it); INDI shipped in none.
 - **Fault detection**: one detector with a per-role+name streak serves all watchdogs, so alternating faults still
   escalate. Recovery is a ladder (stream restart → quiet suspend → supervisor retry → give-up), silent before 10 s;
   a failed hand-off always resumes the monitor. A reopen is not a recovery until a **frame** arrives: opens that

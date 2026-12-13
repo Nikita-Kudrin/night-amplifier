@@ -6,10 +6,11 @@ use std::time::Duration;
 
 use tokio::runtime::Handle;
 
+use super::provider::{camera_info, ccd_devices};
 use crate::camera::exposure::{Acquisition, ExposureLoop, Poll, Progress, SdkExposure};
 use crate::camera::{
     BufferPool, Camera, CameraError, CameraInfo, CameraResult, CameraStatus, CaptureConfig,
-    RawFrame,
+    IndiEndpoint, RawFrame,
 };
 use crate::indi::client::{BlobWatch, IndiClient};
 use crate::indi::device::{IndiDevice, CONNECTION};
@@ -28,6 +29,9 @@ const POLL_WAIT: Duration = Duration::from_millis(5);
 
 pub struct IndiCamera {
     client: IndiClient,
+    /// The runtime the camera was opened on. Capture and monitor threads are plain
+    /// threads, where `Handle::current()` panics, so every call blocks on this one.
+    runtime: Handle,
     device_name: String,
     info: CameraInfo,
     exposure: ExposureLoop,
@@ -37,14 +41,13 @@ pub struct IndiCamera {
 
 impl IndiCamera {
     /// The exposure loop and the INDI calls it drives, borrowed from this camera at once.
-    fn adapter(&mut self, runtime: Handle, supports_video: bool, exposure_s: f64) -> (&mut ExposureLoop, IndiExposure<'_>) {
-        let Self { client, device_name, info, exposure, decode_buffer, pool } = self;
+    fn adapter(&mut self, runtime: Handle, exposure_s: f64) -> (&mut ExposureLoop, IndiExposure<'_>) {
+        let Self { client, device_name, info, exposure, decode_buffer, pool, .. } = self;
         let sdk = IndiExposure {
             client,
             device: device_name,
             info,
             runtime,
-            supports_video,
             exposure_s,
             decode_buffer,
             pool,
@@ -53,26 +56,22 @@ impl IndiCamera {
         (exposure, sdk)
     }
 
-    pub async fn connect(host: String, port: u16, index: usize) -> CameraResult<Self> {
+    pub async fn connect(endpoint: &IndiEndpoint, index: usize) -> CameraResult<Self> {
         let mut client = IndiClient::new();
         client
-            .connect(&host, port, Duration::from_secs(3))
+            .connect(&endpoint.host, endpoint.port, Duration::from_secs(3))
             .await
             .map_err(|e| CameraError::OpenFailed(e.to_string()))?;
 
-        tokio::time::sleep(Duration::from_secs(2)).await;
+        tokio::time::sleep(endpoint.definitions_wait).await;
 
-        let devices = client.list_devices().await;
-        let ccd_devices: Vec<_> = devices.into_iter().filter(|d| d.is_ccd()).collect();
-
-        if index >= ccd_devices.len() {
-            return Err(CameraError::OpenFailed(
-                "Camera index out of bounds".to_string(),
-            ));
+        let mut ccds = ccd_devices(client.list_devices().await);
+        if index >= ccds.len() {
+            return Err(CameraError::InvalidCameraIndex { index, count: ccds.len() });
         }
-
-        let device_name = ccd_devices[index].name.clone();
-        let device = &connect_device(&client, &ccd_devices[index]).await?;
+        let listed = ccds.swap_remove(index);
+        let device_name = listed.name.clone();
+        let device = connect_device(&client, &listed).await?;
 
         // Ensure BLOBs are enabled for this connection
         client
@@ -80,68 +79,20 @@ impl IndiCamera {
             .await
             .map_err(|e| CameraError::OpenFailed(e.to_string()))?;
 
-        // Extract some basic CameraInfo from device
-        let info = CameraInfo {
-            id: index as i32,
-            name: device_name.clone(),
-            max_width: device
-                .get_number("CCD_INFO", "CCD_MAX_X")
-                .map(|n| n.value as u32)
-                .unwrap_or(0),
-            max_height: device
-                .get_number("CCD_INFO", "CCD_MAX_Y")
-                .map(|n| n.value as u32)
-                .unwrap_or(0),
-            pixel_size_x_um: device
-                .get_number("CCD_INFO", "CCD_PIXEL_SIZE_X")
-                .map(|n| n.value)
-                .unwrap_or(0.0),
-            pixel_size_y_um: device
-                .get_number("CCD_INFO", "CCD_PIXEL_SIZE_Y")
-                .map(|n| n.value)
-                .unwrap_or(0.0),
-            supported_bins: vec![1, 2, 3, 4],
-            has_cooler: device.properties.contains_key("CCD_TEMPERATURE"),
-            sensor_type: crate::camera::SensorType::Mono, // simplified
-            bayer_pattern: None,
-            min_gain: device
-                .get_number("CCD_GAIN", "GAIN")
-                .map(|n| n.min as i32)
-                .unwrap_or(0),
-            max_gain: device
-                .get_number("CCD_GAIN", "GAIN")
-                .map(|n| n.max as i32)
-                .unwrap_or(100),
-            min_exposure_us: 1,
-            max_exposure_us: 3_600_000_000,
-            supported_formats: vec![
-                crate::camera::ImageFormat::Raw16,
-                crate::camera::ImageFormat::Raw8,
-            ],
-            bit_depth: 16,
-            min_temp_c: device
-                .get_number("CCD_TEMPERATURE", "CCD_TEMPERATURE_VALUE")
-                .map(|n| n.min),
-            max_temp_c: device
-                .get_number("CCD_TEMPERATURE", "CCD_TEMPERATURE_VALUE")
-                .map(|n| n.max),
-            has_shutter: false,
-            is_usb3: false,
-            unity_gain: 0,
-            hcg_gain: 0,
-            sensor_modes: Vec::new(),
-            has_dew_heater: false,
-            serial: None,
-        };
-
+        let info = camera_info(&device, index);
         Ok(Self {
             client,
+            runtime: Handle::current(),
             device_name,
             info,
             exposure: ExposureLoop::new(),
             decode_buffer: Vec::new(),
             pool: BufferPool::new(),
         })
+    }
+
+    fn block_on<F: std::future::Future>(&self, future: F) -> F::Output {
+        tokio::task::block_in_place(|| self.runtime.block_on(future))
     }
 
     async fn check_connection(&self) -> CameraResult<()> {
@@ -174,7 +125,7 @@ async fn connect_device(client: &IndiClient, device: &IndiDevice) -> CameraResul
         if tokio::time::Instant::now() >= deadline {
             return Err(CameraError::OpenFailed(format!("{} did not connect", device.name)));
         }
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        tokio::time::sleep(Duration::from_millis(25)).await;
     }
 }
 
@@ -188,63 +139,48 @@ impl Camera for IndiCamera {
     }
 
     fn status(&self) -> CameraResult<CameraStatus> {
-        tokio::task::block_in_place(|| {
-            tokio::runtime::Handle::current().block_on(async {
-                self.check_connection().await?;
+        self.block_on(async {
+            self.check_connection().await?;
 
-                let mut status = CameraStatus {
-                    temperature_c: 0.0,
-                    cooler_on: false,
-                    cooler_power: None,
-                    dew_heater_on: false,
-                    is_exposing: false,
-                    current_gain: 0,
-                    current_offset: 0,
-                    current_exposure_us: 0,
-                };
+            let mut status = CameraStatus {
+                temperature_c: 0.0,
+                cooler_on: false,
+                cooler_power: None,
+                dew_heater_on: false,
+                is_exposing: false,
+                current_gain: 0,
+                current_offset: 0,
+                current_exposure_us: 0,
+            };
 
-                if let Some(dev) = self.client.get_device(&self.device_name).await {
-                    if let Some(num) = dev.get_number("CCD_TEMPERATURE", "CCD_TEMPERATURE_VALUE") {
-                        status.temperature_c = num.value;
-                    }
-                    if let Some(sw) = dev.get_switch("CCD_COOLER", "COOLER_ON") {
-                        status.cooler_on = sw.value == SwitchState::On;
-                    }
-                    if let Some(num) = dev.get_number("CCD_COOLER_POWER", "CCD_COOLER_VALUE") {
-                        status.cooler_power = Some(num.value);
-                    }
+            if let Some(dev) = self.client.get_device(&self.device_name).await {
+                if let Some(num) = dev.get_number("CCD_TEMPERATURE", "CCD_TEMPERATURE_VALUE") {
+                    status.temperature_c = num.value;
                 }
+                if let Some(sw) = dev.get_switch("CCD_COOLER", "COOLER_ON") {
+                    status.cooler_on = sw.value == SwitchState::On;
+                }
+                if let Some(num) = dev.get_number("CCD_COOLER_POWER", "CCD_COOLER_VALUE") {
+                    status.cooler_power = Some(num.value);
+                }
+            }
 
-                Ok(status)
-            })
+            Ok(status)
         })
     }
 
     fn capture(&mut self, config: &CaptureConfig) -> CameraResult<RawFrame> {
+        let runtime = self.runtime.clone();
         tokio::task::block_in_place(|| {
-            let runtime = Handle::current();
             runtime.block_on(self.check_connection())?;
-            let supports_video = runtime
-                .block_on(self.client.get_device(&self.device_name))
-                .is_some_and(|device| device.properties.contains_key("CCD_VIDEO_STREAM"));
             let exposure_s = config.exposure_us as f64 / 1_000_000.0;
-            let (exposure, mut sdk) = self.adapter(runtime, supports_video, exposure_s);
+            let (exposure, mut sdk) = self.adapter(runtime, exposure_s);
             exposure.capture(&mut sdk, config)
         })
     }
 
     fn invalidate_config_cache(&mut self) {
         self.exposure.invalidate();
-    }
-
-    fn end_stream(&mut self) {
-        if !self.exposure.is_streaming() {
-            return;
-        }
-        tokio::task::block_in_place(|| {
-            let (exposure, mut sdk) = self.adapter(Handle::current(), true, 0.0);
-            exposure.end_stream(&mut sdk);
-        })
     }
 
     fn cancel(&self) {
@@ -257,11 +193,7 @@ impl Camera for IndiCamera {
 
     fn close(&mut self) -> CameraResult<()> {
         let mut client = self.client.clone();
-        tokio::task::block_in_place(|| {
-            tokio::runtime::Handle::current().block_on(async move {
-                client.disconnect().await;
-            });
-        });
+        self.block_on(async move { client.disconnect().await });
         Ok(())
     }
 
@@ -270,42 +202,38 @@ impl Camera for IndiCamera {
     }
 
     fn set_target_temperature(&mut self, temp_c: f64) -> CameraResult<()> {
-        tokio::task::block_in_place(|| {
-            tokio::runtime::Handle::current().block_on(async {
-                self.client
-                    .set_number(
-                        &self.device_name,
-                        "CCD_TEMPERATURE",
-                        vec![("CCD_TEMPERATURE_VALUE", temp_c)],
-                    )
-                    .await
-                    .map_err(|e| CameraError::CoolingFailed(e.to_string()))
-            })
+        self.block_on(async {
+            self.client
+                .set_number(
+                    &self.device_name,
+                    "CCD_TEMPERATURE",
+                    vec![("CCD_TEMPERATURE_VALUE", temp_c)],
+                )
+                .await
+                .map_err(|e| CameraError::CoolingFailed(e.to_string()))
         })
     }
 
     fn set_cooler(&mut self, on: bool) -> CameraResult<()> {
-        tokio::task::block_in_place(|| {
-            tokio::runtime::Handle::current().block_on(async {
-                let state = if on {
-                    SwitchState::On
-                } else {
-                    SwitchState::Off
-                };
-                let other = if on {
-                    SwitchState::Off
-                } else {
-                    SwitchState::On
-                };
-                self.client
-                    .set_switch(
-                        &self.device_name,
-                        "CCD_COOLER",
-                        vec![("COOLER_ON", state), ("COOLER_OFF", other)],
-                    )
-                    .await
-                    .map_err(|e| CameraError::CoolingFailed(e.to_string()))
-            })
+        self.block_on(async {
+            let state = if on {
+                SwitchState::On
+            } else {
+                SwitchState::Off
+            };
+            let other = if on {
+                SwitchState::Off
+            } else {
+                SwitchState::On
+            };
+            self.client
+                .set_switch(
+                    &self.device_name,
+                    "CCD_COOLER",
+                    vec![("COOLER_ON", state), ("COOLER_OFF", other)],
+                )
+                .await
+                .map_err(|e| CameraError::CoolingFailed(e.to_string()))
         })
     }
 
@@ -323,19 +251,19 @@ struct IndiExposure<'a> {
     device: &'a str,
     info: &'a CameraInfo,
     runtime: Handle,
-    supports_video: bool,
     /// `CCD_EXPOSURE` both sets the length and triggers, so it is sent at start.
     exposure_s: f64,
     decode_buffer: &'a mut Vec<u8>,
     pool: &'a mut BufferPool,
-    /// Taken before an exposure is triggered and dropped with the adapter, so a
-    /// stream's frames never queue up between captures — only one in flight is read.
+    /// Taken before an exposure is triggered and dropped with the adapter, so nothing
+    /// sent between captures queues up — only the exposure in flight is read.
     blobs: Option<BlobWatch>,
 }
 
 impl IndiExposure<'_> {
-    fn set_switch(&self, property: &str, on: &str, off: &str) {
-        let elements = vec![(on, SwitchState::On), (off, SwitchState::Off)];
+    /// Turns `on` on in a one-of-many switch, which turns its siblings off.
+    fn set_switch(&self, property: &str, on: &str) {
+        let elements = vec![(on, SwitchState::On)];
         let _ = self
             .runtime
             .block_on(self.client.set_switch(self.device, property, elements));
@@ -359,15 +287,18 @@ impl SdkExposure for IndiExposure<'_> {
         self.info
     }
 
-    fn acquisition(&self, config: &CaptureConfig) -> Acquisition {
-        if config.is_continuous() && self.supports_video {
-            Acquisition::Stream
-        } else {
-            Acquisition::Single
-        }
+    /// Every frame is an exposure of its own, a stream's too. A driver's video stream sends
+    /// 8-bit `.stream` BLOBs exposed by `STREAMING_EXPOSURE`, not FITS: a stream once
+    /// delivered one frame, then failed every other as "FITS END keyword not found".
+    fn acquisition(&self, _config: &CaptureConfig) -> Acquisition {
+        Acquisition::Single
     }
 
+    /// Asks for uncompressed FITS, the only frames `decode` reads, whatever an earlier
+    /// client (Ekos) chose.
     fn apply(&mut self, config: &CaptureConfig) -> CameraResult<()> {
+        self.set_switch("CCD_TRANSFER_FORMAT", "FORMAT_FITS");
+        self.set_switch("CCD_COMPRESSION", "INDI_DISABLED");
         let frame_type = vec![
             ("FRAME_LIGHT", SwitchState::On),
             ("FRAME_BIAS", SwitchState::Off),
@@ -400,11 +331,8 @@ impl SdkExposure for IndiExposure<'_> {
     }
 
     /// Watches for the BLOB before anything can send one.
-    fn start(&mut self, acquisition: Acquisition) -> CameraResult<()> {
+    fn start(&mut self, _acquisition: Acquisition) -> CameraResult<()> {
         self.blobs = Some(self.client.watch_blobs(self.device, FRAME_BLOB));
-        if acquisition == Acquisition::Stream {
-            self.set_switch("CCD_VIDEO_STREAM", "STREAM_ON", "STREAM_OFF");
-        }
         self.runtime
             .block_on(self.client.set_number(
                 self.device,
@@ -414,21 +342,8 @@ impl SdkExposure for IndiExposure<'_> {
             .map_err(|e| CameraError::ExposureFailed(e.to_string()))
     }
 
-    /// Stops the stream only: reconfiguring or switching to single exposures never
-    /// aborted an exposure.
-    fn end_stream(&mut self) {
-        self.set_switch("CCD_VIDEO_STREAM", "STREAM_OFF", "STREAM_ON");
-    }
-
-    fn abort(&mut self, acquisition: Acquisition) {
-        if acquisition == Acquisition::Stream {
-            self.end_stream();
-        }
-        let _ = self.runtime.block_on(self.client.set_switch(
-            self.device,
-            "CCD_ABORT_EXPOSURE",
-            vec![("ABORT", SwitchState::On)],
-        ));
+    fn abort(&mut self, _acquisition: Acquisition) {
+        self.set_switch("CCD_ABORT_EXPOSURE", "ABORT");
     }
 
     /// INDI frames arrive self-describing; this is only the size the stall budget expects
@@ -447,6 +362,12 @@ impl SdkExposure for IndiExposure<'_> {
             stream_ended: false,
         };
         match self.runtime.block_on(blobs.next(POLL_WAIT)) {
+            // Another client's video stream shares the BLOB; its frames are not ours.
+            Ok(Some(blob)) if blob.format.starts_with(".stream") => Poll::Pending,
+            Ok(Some(blob)) if blob.format != ".fits" => failed(CameraError::ExposureFailed(format!(
+                "the driver sent a {} frame, not FITS",
+                blob.format
+            ))),
             Ok(Some(blob)) => {
                 match self.decode(&blob.value) {
                     Ok(frame) => Poll::Delivered(frame),
@@ -463,7 +384,7 @@ impl SdkExposure for IndiExposure<'_> {
 impl Drop for IndiCamera {
     fn drop(&mut self) {
         let mut client = self.client.clone();
-        tokio::spawn(async move {
+        self.runtime.spawn(async move {
             client.disconnect().await;
         });
     }

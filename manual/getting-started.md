@@ -82,6 +82,8 @@ Messages appear only if recovery takes > 10 s:
 
 A server counts only when a driver answers. An INDI Web Manager with no driver started shows as *no driver running*: start the camera driver first. `--indi-host`/`--indi-port` on the command line choose the server by hand.
 
+The server's cameras appear in the camera list a few seconds later, and connect like any other. A camera no other program has connected yet is switched on by Night Amplifier.
+
 ## Logs
 
 Daily log files in `logs/` beside `settings.json`. Send these when reporting problems. The startup report includes host name and paths; review before posting.
