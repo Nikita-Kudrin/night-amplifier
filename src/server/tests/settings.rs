@@ -354,7 +354,12 @@ fn test_capture_settings_default_values() {
     assert!(settings.auto_stretch);
     assert!(settings.stacking);
     assert_eq!(settings.rejection_sigma, 2.5);
-    assert!(settings.background_subtraction);
+    assert_eq!(
+        settings.background_subtraction,
+        crate::plugins::Plugins::installed().ships_background(),
+        "on only where the build ships background removal"
+    );
+    assert!(settings.background_neutralization, "the sky's colour cast is taken by default");
 }
 
 #[test]
@@ -829,21 +834,62 @@ async fn seed_managed_settings(app: &axum::Router) {
 }
 
 /// A client that sends back the value the server reported must not be refused: Community
-/// has no saturation plugin, so its shipped default cannot be a value its own API rejects.
+/// has no saturation or background plugin, so its shipped defaults cannot be values its
+/// own API rejects.
 #[tokio::test]
-async fn test_echoing_the_reported_saturation_boost_is_accepted() {
+async fn test_echoing_the_reported_pro_switches_is_accepted() {
     let state = create_test_state();
     let app = create_test_router(state);
 
     let (_, json) = get_json(&app, "/api/settings").await;
-    let reported = json["data"]["saturation_boost"].clone();
-    let (status, json) = post_json(&app, "/api/settings", json!({ "saturation_boost": reported })).await;
+    for key in ["saturation_boost", "background_subtraction"] {
+        let reported = json["data"][key].clone();
+        let (status, json) = post_json(&app, "/api/settings", json!({ key: reported })).await;
+        assert_eq!(status, StatusCode::OK, "{key}: {json}");
+    }
+}
+
+/// Neutralisation of the sky's colour cast is Community's: reported on by default, and
+/// switched either way without any plugin, the answer and the next read both saying so.
+#[tokio::test]
+async fn test_background_neutralisation_is_switchable_without_a_plugin() {
+    let app = create_test_router(create_test_state());
+    let (_, json) = get_json(&app, "/api/settings").await;
+    assert_eq!(json["data"]["background_neutralization"], true, "on by default: {json}");
+
+    for on in [false, true] {
+        let (status, json) = post_json(&app, "/api/settings", json!({ "background_neutralization": on })).await;
+        assert_eq!(status, StatusCode::OK, "{json}");
+        assert_eq!(json["data"]["background_neutralization"], on, "{json}");
+        let (_, json) = get_json(&app, "/api/settings").await;
+        assert_eq!(json["data"]["background_neutralization"], on, "{json}");
+    }
+}
+
+/// Background removal is Pro's: without the plugin the switch is refused (403, as the
+/// boost is) and the capabilities say so, so the control shows locked; with the plugin
+/// it is accepted.
+#[tokio::test]
+async fn test_background_subtraction_needs_the_plugin() {
+    let app = create_test_router(create_test_state());
+    let (_, json) = get_json(&app, "/api/capabilities").await;
+    assert_eq!(json["data"]["deep_sky"]["background_subtraction"], false, "{json}");
+    let (status, json) = post_json(&app, "/api/settings", json!({ "background_subtraction": true })).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{json}");
+    let (_, json) = get_json(&app, "/api/settings").await;
+    assert_eq!(json["data"]["background_subtraction"], false, "a refused request changes nothing");
+
+    let app = create_test_router(create_test_state_with_background());
+    let (_, json) = get_json(&app, "/api/capabilities").await;
+    assert_eq!(json["data"]["deep_sky"]["background_subtraction"], true, "{json}");
+    let (status, json) = post_json(&app, "/api/settings", json!({ "background_subtraction": true })).await;
     assert_eq!(status, StatusCode::OK, "{json}");
+    assert_eq!(json["data"]["background_subtraction"], true);
 }
 
 #[tokio::test]
 async fn test_focus_mode_disables_the_managed_settings() {
-    let state = create_test_state();
+    let state = create_test_state_with_background();
     let app = create_test_router(state);
     seed_managed_settings(&app).await;
 
@@ -861,7 +907,7 @@ async fn test_focus_mode_disables_the_managed_settings() {
 
 #[tokio::test]
 async fn test_focus_mode_leaves_unmanaged_settings_alone() {
-    let state = create_test_state();
+    let state = create_test_state_with_background();
     let app = create_test_router(state);
     seed_managed_settings(&app).await;
 
@@ -876,7 +922,7 @@ async fn test_focus_mode_leaves_unmanaged_settings_alone() {
 
 #[tokio::test]
 async fn test_focus_mode_round_trip_restores_the_managed_settings() {
-    let state = create_test_state();
+    let state = create_test_state_with_background();
     let app = create_test_router(state);
     seed_managed_settings(&app).await;
 
@@ -896,7 +942,7 @@ async fn test_focus_mode_round_trip_restores_the_managed_settings() {
 /// already-forced values over the observer's real ones.
 #[tokio::test]
 async fn test_focus_mode_enabled_twice_still_restores_the_originals() {
-    let state = create_test_state();
+    let state = create_test_state_with_background();
     let app = create_test_router(state);
     seed_managed_settings(&app).await;
 
@@ -914,7 +960,7 @@ async fn test_focus_mode_enabled_twice_still_restores_the_originals() {
 
 #[tokio::test]
 async fn test_focus_mode_wins_over_a_managed_setting_in_the_same_request() {
-    let state = create_test_state();
+    let state = create_test_state_with_background();
     let app = create_test_router(state);
 
     let (_, json) = post_json(
@@ -937,7 +983,7 @@ async fn test_focus_mode_wins_over_a_managed_setting_in_the_same_request() {
 /// restore either.
 #[tokio::test]
 async fn test_write_while_focus_mode_is_on_is_absorbed_into_the_snapshot() {
-    let state = create_test_state();
+    let state = create_test_state_with_background();
     let app = create_test_router(state);
     seed_managed_settings(&app).await;
     let (_, _) = post_json(&app, "/api/settings", json!({ "focus_mode": true })).await;

@@ -554,12 +554,18 @@ mod tests {
             }
         }
 
-        let settings = CaptureSettings::default();
+        // Background removal on, as the measurement was taken: the plugin is Pro's, so a
+        // plane through the fixture's own gradient (the sky's base level left, as the
+        // model's gradient-only mode leaves it) stands in for it at both sizes.
+        let settings = CaptureSettings { background_subtraction: true, ..CaptureSettings::default() };
+        let plugins = night_amplifier_core::plugins::Plugins::none()
+            .with_background(std::sync::Arc::new(night_amplifier_core::plugins::testing::FakeBackground::sloped(0.0, 0.06, 0.03)))
+            .always_licensed();
         let mut full = frame.clone();
         let mut binned = frame.downsample(2).unwrap();
 
-        let full_stretch = process_preview_frame(&mut full, &settings, &night_amplifier_core::plugins::Plugins::none()).unwrap().stretch_result;
-        let binned_stretch = process_preview_frame(&mut binned, &settings, &night_amplifier_core::plugins::Plugins::none()).unwrap().stretch_result;
+        let full_stretch = process_preview_frame(&mut full, &settings, &plugins).unwrap().stretch_result;
+        let binned_stretch = process_preview_frame(&mut binned, &settings, &plugins).unwrap().stretch_result;
 
         let full_lut = full_stretch.expect("full-resolution stretch").scale_lut;
         let binned_lut = binned_stretch.expect("binned stretch").scale_lut;
@@ -597,10 +603,11 @@ mod tests {
         // Real stacks moved both ways (worst point, 0.7 -> 1.0: M101 89 -> 120, fireworks
         // 108 -> 7, Cat's Eye 11 -> 11), and the session holds its bin, so nothing flips.
         // 12.37 at Black level 0 %, the default since 2026-10-20 (9.85 was at 30 %): the
-        // brighter sky target spends more gain in the shadows at both sizes.
+        // brighter sky target spends more gain in the shadows at both sizes. 12.51 with
+        // the plane standing in for the model (2026-12-13), which leaves the sky noise alone.
         assert!(
             worst < 13.5,
-            "binning moved the tone curve by {worst:.4}, up from the 12.37 measured at the \
+            "binning moved the tone curve by {worst:.4}, up from the 12.51 measured at the \
              shipped Black level"
         );
     }

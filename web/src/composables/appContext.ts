@@ -126,7 +126,7 @@ export function useCapabilities() {
     return {
         capabilities,
         advancedRejection: flag((c) => c.deep_sky.advanced_rejection),
-        rbfBackground: flag((c) => c.deep_sky.rbf_background),
+        backgroundSubtraction: flag((c) => c.deep_sky.background_subtraction),
         saturationBoost: flag((c) => c.deep_sky.saturation_boost),
         denoise: flag((c) => c.deep_sky.denoise),
         aiDenoise: flag((c) => c.deep_sky.ai_denoise),

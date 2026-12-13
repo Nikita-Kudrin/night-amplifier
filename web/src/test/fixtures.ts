@@ -49,7 +49,7 @@ export function proCapabilities(): Capabilities {
         has_pro: true,
         deep_sky: {
             advanced_rejection: true,
-            rbf_background: true,
+            background_subtraction: true,
             saturation_boost: true,
             denoise: true,
             ai_denoise: true,

@@ -57,10 +57,10 @@ impl FocusModeSnapshot {
     }
 
     fn restore_into(self, settings: &mut CaptureSettings, plugins: &Plugins) {
-        settings.background_subtraction = self.background_subtraction;
-        // Shadow saturation boost is Pro-gated at the API. A licence can lapse while
-        // the mode is on, and restoring blind would hand back a Pro stage through a
-        // request that never passed the check that guards it.
+        // Background subtraction and the shadow saturation boost are Pro-gated at the
+        // API. A licence can lapse while the mode is on, and restoring blind would hand
+        // back a Pro stage through a request that never passed the check that guards it.
+        settings.background_subtraction = self.background_subtraction && plugins.background().is_some();
         settings.saturation_boost = self.saturation_boost && plugins.saturation().is_some();
         settings.sensor_correction.fpn_removal = self.fpn_removal;
         settings.denoise.chroma = self.denoise_chroma;
@@ -258,6 +258,13 @@ mod tests {
         settings
     }
 
+    /// Plugins for background removal, so `mixed()`'s `background_subtraction: true` is
+    /// handed back on leaving: the stage is Pro's and restores only with its plugin.
+    fn with_background() -> Plugins {
+        use night_amplifier_core::plugins::testing::FakeBackground;
+        Plugins::none().with_background(std::sync::Arc::new(FakeBackground::flat(0.0))).always_licensed()
+    }
+
     fn all_managed_off(settings: &CaptureSettings) -> bool {
         !settings.background_subtraction
             && !settings.saturation_boost
@@ -301,10 +308,11 @@ mod tests {
     fn entering_twice_keeps_the_pre_focus_snapshot() {
         let mut settings = mixed();
         let before = mixed();
+        let plugins = with_background();
 
-        set(&mut settings, true, &Plugins::none());
-        set(&mut settings, true, &Plugins::none());
-        set(&mut settings, false, &Plugins::none());
+        set(&mut settings, true, &plugins);
+        set(&mut settings, true, &plugins);
+        set(&mut settings, false, &plugins);
 
         assert!(!settings.focus_mode);
         assert_eq!(
@@ -323,9 +331,10 @@ mod tests {
     fn round_trip_restores_every_managed_setting() {
         let mut settings = mixed();
         let before = mixed();
+        let plugins = with_background();
 
-        set(&mut settings, true, &Plugins::none());
-        set(&mut settings, false, &Plugins::none());
+        set(&mut settings, true, &plugins);
+        set(&mut settings, false, &plugins);
 
         assert!(!settings.focus_mode);
         assert!(settings.focus_mode_snapshot.is_none());
@@ -383,6 +392,24 @@ mod tests {
             set(&mut settings, true, &plugins);
             set(&mut settings, false, &plugins);
             assert_eq!(settings.saturation_boost, restored, "{plugins:?}");
+        }
+    }
+
+    /// Background subtraction is a Pro stage too: leaving the mode restores it only while
+    /// its plugin is licensed, as the boost.
+    #[test]
+    fn leaving_restores_background_subtraction_only_with_a_licensed_plugin() {
+        use night_amplifier_core::plugins::testing::FakeBackground;
+        use std::sync::Arc;
+
+        let licensed = with_background();
+        let lapsed = Plugins::none().with_background(Arc::new(FakeBackground::flat(0.0)));
+        for (plugins, restored) in [(licensed, true), (lapsed, false), (Plugins::none(), false)] {
+            let mut settings = mixed();
+            assert!(settings.background_subtraction);
+            set(&mut settings, true, &plugins);
+            set(&mut settings, false, &plugins);
+            assert_eq!(settings.background_subtraction, restored, "{plugins:?}");
         }
     }
 

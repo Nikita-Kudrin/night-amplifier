@@ -25,7 +25,12 @@ pub struct RenderPipelineConfig {
     /// with, which after a Stop is no longer the one saved.
     pub daylight_balance: DaylightBalance,
 
-    /// Whether to apply background subtraction
+    /// Whether to neutralise the sky's colour cast (per-channel medians aligned) before
+    /// the gradient is removed. Its own switch, not background subtraction's: the cast is
+    /// Community's to take, the gradient model is Pro's.
+    pub neutralize_background: bool,
+    /// Whether to apply background subtraction. Runs only with a licensed background
+    /// plugin in `plugins`; without one the stage is skipped.
     pub background_subtraction: bool,
     /// Configuration for background subtraction (if enabled)
     pub background_config: BackgroundConfig,
@@ -85,6 +90,7 @@ impl Default for RenderPipelineConfig {
         Self {
             tone: ToneProfile::DeepSky,
             daylight_balance: DaylightBalance::IDENTITY,
+            neutralize_background: false,
             background_subtraction: false,
             background_config: BackgroundConfig::default(),
             auto_stretch: true,
@@ -107,6 +113,12 @@ impl RenderPipelineConfig {
     /// Create a new pipeline config with default settings
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Enable or disable the sky's colour neutralisation.
+    pub fn with_background_neutralization(mut self, enabled: bool) -> Self {
+        self.neutralize_background = enabled;
+        self
     }
 
     /// Enable or disable background subtraction
@@ -202,6 +214,7 @@ impl RenderPipelineConfig {
         Self {
             tone: ToneProfile::DeepSky,
             daylight_balance: DaylightBalance::IDENTITY,
+            neutralize_background: true,
             background_subtraction: true,
             background_config: BackgroundConfig::default(),
             auto_stretch: true,
@@ -229,6 +242,7 @@ impl RenderPipelineConfig {
         Self {
             tone: ToneProfile::DeepSky,
             daylight_balance: DaylightBalance::IDENTITY,
+            neutralize_background: false,
             background_subtraction: false,
             background_config: BackgroundConfig::default(),
             auto_stretch: true,

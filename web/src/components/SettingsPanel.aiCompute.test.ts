@@ -25,7 +25,7 @@ describe('SettingsPanel AI compute', () => {
     describe('AI Compute', () => {
         const WITH_AI = {
             capabilities: {
-                deep_sky: {advanced_rejection: false, rbf_background: false, denoise: true, ai_denoise: true},
+                deep_sky: {advanced_rejection: false, background_subtraction: false, denoise: true, ai_denoise: true},
             },
         }
 

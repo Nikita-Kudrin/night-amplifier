@@ -57,21 +57,17 @@ impl AnalysisContext {
 
 /// Everything the three estimates read, reduced to something comparable.
 ///
-/// Explicit rather than a `PartialEq` on the config types: `BackgroundConfig` carries
-/// `f32` fields, and deriving equality on floats would make a `NaN` setting compare
-/// unequal to itself and silently disable the cache — or, with the comparison the other
-/// way round, pin it open. Bit patterns are total.
+/// Explicit rather than a `PartialEq` on the config types: the SCNR amount is an `f32`,
+/// and deriving equality on floats would make a `NaN` setting compare unequal to itself
+/// and silently disable the cache — or, with the comparison the other way round, pin it
+/// open. Bit patterns are total.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct AnalysisKey {
     dimensions: (usize, usize, usize),
+    /// Whether the sky's colour cast is taken: the stats describe the frame after it.
+    neutralize_background: bool,
     background_subtraction: bool,
     algorithm: BackgroundExtractionAlgorithm,
-    grid: (usize, usize),
-    star_rejection_sigma: u32,
-    gradient_only: bool,
-    reference_percentile: u32,
-    aggressiveness: u32,
-    edge_inset: u32,
     edge_profiles: bool,
     /// The catalog protection's generation: a plate solve landing mid-session must
     /// rebuild the model once, not wait for the stack to grow.
@@ -84,6 +80,7 @@ struct AnalysisKey {
 impl AnalysisKey {
     fn new(
         dimensions: (usize, usize, usize),
+        neutralize_background: bool,
         background_subtraction: bool,
         background: &BackgroundConfig,
         scnr: bool,
@@ -92,14 +89,9 @@ impl AnalysisKey {
     ) -> Self {
         Self {
             dimensions,
+            neutralize_background,
             background_subtraction,
             algorithm: background.algorithm,
-            grid: (background.grid_width, background.grid_height),
-            star_rejection_sigma: background.star_rejection_sigma.to_bits(),
-            gradient_only: background.gradient_only,
-            reference_percentile: background.reference_percentile.to_bits(),
-            aggressiveness: background.aggressiveness.to_bits(),
-            edge_inset: background.edge_inset.to_bits(),
             edge_profiles: background.edge_profiles,
             protection: background.protection.as_ref().map(|p| p.generation),
             scnr,
@@ -118,7 +110,7 @@ struct Cached {
     /// Frames served from them since.
     age: u32,
     white_balance: Option<[f32; 3]>,
-    background: Option<BackgroundModel>,
+    background: Option<Box<dyn BackgroundModel>>,
     stats: Option<ImageStats>,
 }
 
@@ -159,10 +151,10 @@ pub struct WindowProbe {
     pub white_balance: Option<[f32; 3]>,
     pub left: Frame,
     /// The last model on `left`'s rows.
-    pub left_background: Option<BackgroundModel>,
+    pub left_background: Option<Box<dyn BackgroundModel>>,
     pub entered: ProbeRows,
     /// The last model on the frame's `entered` rows.
-    pub entered_background: Option<BackgroundModel>,
+    pub entered_background: Option<Box<dyn BackgroundModel>>,
 }
 
 /// The render thread's analysis cache.
@@ -289,6 +281,7 @@ impl PreviewAnalysis {
         &mut self,
         ctx: AnalysisContext,
         dimensions: (usize, usize, usize),
+        neutralize_background: bool,
         background_subtraction: bool,
         background: &BackgroundConfig,
         scnr: bool,
@@ -297,6 +290,7 @@ impl PreviewAnalysis {
     ) -> bool {
         let key = AnalysisKey::new(
             dimensions,
+            neutralize_background,
             background_subtraction,
             background,
             scnr,
@@ -372,14 +366,14 @@ impl PreviewAnalysis {
         let entered = ProbeRows::aligned(new.y / b, left_rows.stride);
         let offset = |new: usize, old: usize| (new as isize - old as isize).div_euclid(b as isize);
         let (x, y) = (offset(new.x, old.x), offset(new.y, old.y));
-        let on_rows = |model: &BackgroundModel, x: isize, y: isize, (w, h): (usize, usize), rows: ProbeRows| {
+        let on_rows = |model: &dyn BackgroundModel, x: isize, y: isize, (w, h): (usize, usize), rows: ProbeRows| {
             let skipped = rows.first.min(h);
             Some(model.windowed(x, y + skipped as isize, w, h.checked_sub(skipped).filter(|&h| h > 0)?)?.every_nth_row(rows.stride))
         };
         let (left_background, entered_background) = match (&cached.background, key.background_subtraction) {
             (Some(model), true) => (
-                Some(on_rows(model, 0, 0, (old_w, old_h), left_rows)?),
-                Some(on_rows(model, x, y, (new_w, new_h), entered)?),
+                Some(on_rows(model.as_ref(), 0, 0, (old_w, old_h), left_rows)?),
+                Some(on_rows(model.as_ref(), x, y, (new_w, new_h), entered)?),
             ),
             (None, false) => (None, None),
             _ => return None,
@@ -455,11 +449,11 @@ impl PreviewAnalysis {
     /// The background model, computing it if this frame cannot reuse the stored one.
     ///
     /// Hands back a borrow rather than a clone: the model carries one `Vec<f32>` per
-    /// channel of `eval_width * eval_height`, and copying it per frame would give back a
-    /// slice of what caching it saves.
-    pub fn background<F>(&mut self, compute: F) -> Result<&BackgroundModel>
+    /// channel of its evaluated grid, and copying it per frame would give back a slice
+    /// of what caching it saves.
+    pub fn background<F>(&mut self, compute: F) -> Result<&dyn BackgroundModel>
     where
-        F: FnOnce() -> Result<BackgroundModel>,
+        F: FnOnce() -> Result<Box<dyn BackgroundModel>>,
     {
         let needs_compute = !self.reuse
             || self
@@ -476,7 +470,7 @@ impl PreviewAnalysis {
 
         self.cached
             .as_ref()
-            .and_then(|c| c.background.as_ref())
+            .and_then(|c| c.background.as_deref())
             .ok_or_else(|| {
                 night_amplifier_core::error::StackError::InvalidConfiguration(
                     "background model missing after computation".into(),
@@ -521,7 +515,7 @@ mod tests {
         ctx: AnalysisContext,
         cfg: &BackgroundConfig,
     ) -> bool {
-        analysis.begin_frame(ctx, (100, 100, 3), true, cfg, true, 1.0, true)
+        analysis.begin_frame(ctx, (100, 100, 3), true, true, cfg, true, 1.0, true)
     }
 
     fn stacked(depth: u32) -> AnalysisContext {
@@ -614,19 +608,31 @@ mod tests {
         let _ = a.white_balance(|| Ok([1.0, 1.0, 1.0]));
         assert!(begin(&mut a, stacked(101), &cfg));
 
-        let mut changed = config();
-        changed.aggressiveness += 0.1;
+        let changed = config().with_edge_profiles(false);
         assert!(!begin(&mut a, stacked(102), &changed));
+    }
+
+    /// The stats and the trend describe the frame after neutralisation, so its switch is
+    /// part of the key: flipped mid-stack, the stack is measured again.
+    #[test]
+    fn a_neutralisation_change_invalidates() {
+        let mut a = PreviewAnalysis::new();
+        let cfg = config();
+        assert!(!a.begin_frame(stacked(100), (100, 100, 3), true, true, &cfg, true, 1.0, true));
+        let _ = a.white_balance(|| Ok([1.0, 1.0, 1.0]));
+        assert!(a.begin_frame(stacked(101), (100, 100, 3), true, true, &cfg, true, 1.0, true));
+        assert!(!a.begin_frame(stacked(102), (100, 100, 3), false, true, &cfg, true, 1.0, true));
+        assert!(a.begin_frame(stacked(103), (100, 100, 3), false, true, &cfg, true, 1.0, true));
     }
 
     #[test]
     fn a_shape_change_invalidates() {
         let mut a = PreviewAnalysis::new();
         let cfg = config();
-        assert!(!a.begin_frame(stacked(100), (100, 100, 3), true, &cfg, true, 1.0, true));
+        assert!(!a.begin_frame(stacked(100), (100, 100, 3), true, true, &cfg, true, 1.0, true));
         let _ = a.white_balance(|| Ok([1.0, 1.0, 1.0]));
         assert!(
-            !a.begin_frame(stacked(101), (50, 50, 3), true, &cfg, true, 1.0, true),
+            !a.begin_frame(stacked(101), (50, 50, 3), true, true, &cfg, true, 1.0, true),
             "binning changed the frame under the model"
         );
     }
@@ -794,7 +800,7 @@ mod tests {
         if let Some(rows) = left {
             a.note_left_window(rows);
         }
-        a.begin_frame(stacked(depth), (dims.0, dims.1, 3), true, &config(), true, 1.0, true)
+        a.begin_frame(stacked(depth), (dims.0, dims.1, 3), true, true, &config(), true, 1.0, true)
     }
 
     /// A new crop is the same stack through a new window: measured again, since every
@@ -846,12 +852,13 @@ mod tests {
     }
 
     /// A model over a `w x h` frame, sloped so that where a window sits changes what it subtracts.
-    fn model(w: usize, h: usize) -> BackgroundModel {
-        BackgroundModel::new(vec![vec![0.0, 0.1, 0.2, 0.3]; 3], 2, 2, w, h, 3, false, 0.1, 1.0)
+    fn model(w: usize, h: usize) -> Box<dyn BackgroundModel> {
+        use night_amplifier_core::plugins::testing::FakeBackground;
+        Box::new(FakeBackground::sloped(0.0, 0.1, 0.2).model(w, h, 3))
     }
 
     /// `model`'s subtraction from a flat `w x h` frame.
-    fn subtracted_by(model: &BackgroundModel, (w, h): (usize, usize)) -> Vec<f32> {
+    fn subtracted_by(model: &dyn BackgroundModel, (w, h): (usize, usize)) -> Vec<f32> {
         let mut frame = Frame::filled(w, h, 3, 0.5).unwrap();
         model.subtract_from(&mut frame);
         frame.data().to_vec()
@@ -886,10 +893,10 @@ mod tests {
         assert_eq!((probe.left.width(), probe.left.height()), (90, 100), "the stack's rows on the crop it left");
         assert_eq!(probe.entered, ProbeRows { first: 0, stride: 1 });
         let (left, entered) = (probe.left_background.unwrap(), probe.entered_background.unwrap());
-        assert_eq!(subtracted_by(&left, (90, 100)), subtracted_by(&model(90, 100), (90, 100)), "the last model where it was fitted");
-        let moved = subtracted_by(&entered, (84, 92));
-        assert_eq!(moved, subtracted_by(&model(90, 100).windowed(4, 4, 84, 92).unwrap(), (84, 92)), "the last model at the new window");
-        assert_ne!(moved, subtracted_by(&model(90, 100).windowed(0, 0, 84, 92).unwrap(), (84, 92)), "the window's place matters");
+        assert_eq!(subtracted_by(left.as_ref(), (90, 100)), subtracted_by(model(90, 100).as_ref(), (90, 100)), "the last model where it was fitted");
+        let moved = subtracted_by(entered.as_ref(), (84, 92));
+        assert_eq!(moved, subtracted_by(model(90, 100).windowed(4, 4, 84, 92).unwrap().as_ref(), (84, 92)), "the last model at the new window");
+        assert_ne!(moved, subtracted_by(model(90, 100).windowed(0, 0, 84, 92).unwrap().as_ref(), (84, 92)), "the window's place matters");
         assert!(a.take_window_probe().is_none(), "one probe a move");
         a.probe_window(Some((0.0031, 0.0031 * 1.14)));
         let mut refits = 0;
@@ -927,7 +934,7 @@ mod tests {
             let (w, h) = (from.width / bin, from.height / bin);
             let mut a = PreviewAnalysis::new();
             a.note_crop(Some(from));
-            a.begin_frame(stacked(40), (w, h, 3), true, &config(), true, 1.0, true);
+            a.begin_frame(stacked(40), (w, h, 3), true, true, &config(), true, 1.0, true);
             a.white_balance(|| Ok([1.0; 3])).unwrap();
             a.background(|| Ok(model(w, h))).unwrap();
             a.stats(|| Ok(sky_stats(0.05, 0.003))).unwrap();
@@ -938,7 +945,7 @@ mod tests {
             let rows = Frame::filled(w, (rect.height / bin).div_ceil(stride), 3, 0.5).unwrap();
             a.note_crop(Some(to));
             a.note_left_window(rows);
-            a.begin_frame(stacked(41), (to.width / bin, to.height / bin, 3), true, &config(), true, 1.0, true);
+            a.begin_frame(stacked(41), (to.width / bin, to.height / bin, 3), true, true, &config(), true, 1.0, true);
             let probe = a.take_window_probe().expect("both sides");
             assert_eq!(probe.entered.stride, stride);
             assert!((to.y / bin + probe.entered.first).is_multiple_of(stride), "bin {bin}: {:?}", probe.entered);
@@ -951,14 +958,14 @@ mod tests {
     fn a_moved_crop_never_probed_is_measured_as_before() {
         let mut a = cropped_at_26(0.003);
         a.note_crop(Some(MOVED));
-        assert!(!a.begin_frame(stacked(30), (84, 92, 3), true, &config(), true, 1.0, true));
+        assert!(!a.begin_frame(stacked(30), (84, 92, 3), true, true, &config(), true, 1.0, true));
         assert!(a.take_window_probe().is_none(), "no rows of the crop it left");
         assert_eq!(a.stats(|| Ok(sky_stats(0.05, 0.0034))).unwrap().mean_sigma(), measured(0.0034));
 
         let mut a = cropped_at_26(0.003);
         a.note_crop(Some(MOVED));
         a.note_left_window(Frame::filled(90, 50, 3, 0.5).unwrap());
-        a.begin_frame(stacked(30), (84, 92, 3), true, &config(), true, 1.0, true);
+        a.begin_frame(stacked(30), (84, 92, 3), true, true, &config(), true, 1.0, true);
         assert!(a.take_window_probe().is_none(), "rows that are not the last window's");
 
         let mut a = cropped_at_26(0.003);
@@ -1008,12 +1015,11 @@ mod tests {
         measure(&mut a, 16, 0.004);
         measure(&mut a, 25, 0.002);
         a.note_crop(Some(CROP));
-        let mut changed = config();
-        changed.aggressiveness += 0.1;
-        assert!(!a.begin_frame(stacked(26), (90, 100, 3), true, &changed, true, 1.0, true));
+        let changed = config().with_algorithm(BackgroundExtractionAlgorithm::Rbf);
+        assert!(!a.begin_frame(stacked(26), (90, 100, 3), true, true, &changed, true, 1.0, true));
         a.stats(|| Ok(sky_stats(0.05, 0.003))).unwrap();
         a.note_crop(Some(CROP));
-        assert!(a.begin_frame(stacked(27), (90, 100, 3), true, &changed, true, 1.0, true));
+        assert!(a.begin_frame(stacked(27), (90, 100, 3), true, true, &changed, true, 1.0, true));
         let served = a.stats(|| panic!("must reuse")).unwrap().mean_sigma();
         let along = measured(0.003) * (26.0f32 / 27.0).sqrt();
         assert!((served / along - 1.0).abs() < 1e-5, "{served} against {along}");
@@ -1031,19 +1037,18 @@ mod tests {
         a
     }
 
-    /// A settings change mid-stack (aggressiveness, or the Processing Resolution binning the
+    /// A settings change mid-stack (the algorithm, or the Processing Resolution binning the
     /// frame, at an unmoved crop) keeps the window the crop moves built: dropped, every step
     /// they kept out of the figure landed on one frame (19 % here, 23 % at the 106-sub
     /// dumbbell's 0.81).
     #[test]
     fn a_settings_change_keeps_the_window_the_crop_moves_built() {
-        let mut changed = config();
-        changed.aggressiveness += 0.1;
-        for (what, config, dims) in [("aggressiveness", changed, (84, 92)), ("binning", config(), (42, 46))] {
+        let changed = config().with_algorithm(BackgroundExtractionAlgorithm::Rbf);
+        for (what, config, dims) in [("algorithm", changed, (84, 92)), ("binning", config(), (42, 46))] {
             let mut a = moved_at_30();
             let window = a.noise_window();
             a.note_crop(Some(MOVED));
-            assert!(!a.begin_frame(stacked(31), (dims.0, dims.1, 3), true, &config, true, 1.0, true), "{what}");
+            assert!(!a.begin_frame(stacked(31), (dims.0, dims.1, 3), true, true, &config, true, 1.0, true), "{what}");
             a.background(|| Ok(model(dims.0, dims.1))).unwrap();
             let served = a.stats(|| Ok(sky_stats(0.05, 0.0034 * 1.14))).unwrap().mean_sigma();
             let step = served / (measured(0.0034 * 1.14) * window) - 1.0;

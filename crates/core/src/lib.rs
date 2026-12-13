@@ -44,10 +44,7 @@ pub mod telemetry;
 
 pub mod license;
 
-pub use background::{
-    subtract_background, subtract_background_with_config, BackgroundConfig, BackgroundExtractor,
-    BackgroundModel,
-};
+pub use background::{BackgroundConfig, BackgroundModel, BackgroundPlugin};
 pub use calibration::{
     create_master_dark, create_master_flat, Calibration, MasterDark, MasterFlat, FLAT_MIN_THRESHOLD,
 };
