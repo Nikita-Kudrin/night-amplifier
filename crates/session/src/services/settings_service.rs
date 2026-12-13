@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use tracing::info;
 
-use super::PushToService;
+use super::{CameraService, IndiService, PushToService};
 use night_amplifier_core::plugins::Plugins;
 use crate::camera::lifecycle::{
     self, apply_cooler_settings, apply_dew_heater_settings, camera_profile_key,
@@ -20,8 +20,8 @@ use super::UpdateSettingsRequest;
 use crate::error::{ApiError, ApiResult};
 use crate::events::ServerEvent;
 use crate::state::{
-    focus_mode, AppState, CameraRole, CaptureMode, CaptureSettings, CaptureState, Resolution,
-    SolverCamera,
+    focus_mode, AppState, CameraRole, CaptureMode, CaptureSettings, CaptureState, IndiServerMode,
+    Resolution, SolverCamera,
 };
 
 /// Which Push-To-relevant inputs a settings update actually changes.
@@ -132,6 +132,19 @@ pub(crate) struct SettingsDelta {
     pub exposure: bool,
     /// The update switched a running live view to stacking, which ends Focus/Finder mode.
     pub left_focus_mode: bool,
+    /// The INDI mode, host or port changed: the INDI cameras are listed again.
+    pub indi_server: bool,
+    /// The INDI server was switched to `Auto`: detection runs now, not at the next start.
+    pub indi_auto: bool,
+}
+
+/// The INDI mode `request` leaves in force: as sent, else `Manual` when it names a server.
+fn resulting_indi_mode(request: &UpdateSettingsRequest, current: &CaptureSettings) -> IndiServerMode {
+    match request.indi_server_mode {
+        Some(mode) => mode,
+        None if request.indi_server_host.is_some() || request.indi_server_port.is_some() => IndiServerMode::Manual,
+        None => current.indi_server_mode,
+    }
 }
 
 /// Refuses a request before any of it is applied, so a refused request changes nothing.
@@ -169,6 +182,13 @@ pub(crate) fn check(
     }
     if request.planetary_multi_point_alignment == Some(true) && !pro.multi_point_planetary {
         return Err(ApiError::ProFeatureRequired("Multi-Point Planetary Alignment"));
+    }
+    if request.indi_server_port == Some(0) {
+        return Err(ApiError::InvalidIndiServer("the port must be 1-65535"));
+    }
+    let host = request.indi_server_host.as_deref().unwrap_or(&current.indi_server_host);
+    if resulting_indi_mode(request, current) == IndiServerMode::Manual && host.trim().is_empty() {
+        return Err(ApiError::InvalidIndiServer("a manual server needs a host"));
     }
     Ok(())
 }
@@ -210,8 +230,12 @@ pub(crate) fn apply(
             || request.offset.is_some()
             || request.bin.is_some(),
         left_focus_mode: false,
+        indi_server: false,
+        indi_auto: false,
     };
     let focus_request = request.focus_mode;
+    let indi_before = (settings.indi_server_mode, settings.indi_server_host.clone(), settings.indi_server_port);
+    let indi_mode = resulting_indi_mode(&request, settings);
 
     if let Some(resolution) = request.streaming_resolution {
         log_stream_resolution_change(
@@ -250,6 +274,7 @@ pub(crate) fn apply(
         denoise, preview_resolution, streaming_resolution, sensor_correction, eyepiece,
         telescope, camera_profiles, eula_accepted, indi_server_host, indi_server_port,
     );
+    settings.indi_server_mode = indi_mode;
     // Upserted, never replaced: a client posting the map it last fetched erased a profile
     // seeded at connect since, and the solving guide camera fell back to the imaging
     // scope's optics. No client removes a profile.
@@ -282,8 +307,11 @@ pub(crate) fn apply(
     let left_focus_mode = focus_mode::leave_if_conflicting(settings, target.capture_state, plugins);
 
     *settings = std::mem::take(settings).sanitized();
+    let indi_after = (settings.indi_server_mode, settings.indi_server_host.clone(), settings.indi_server_port);
     SettingsDelta {
         left_focus_mode,
+        indi_server: indi_after != indi_before,
+        indi_auto: indi_mode == IndiServerMode::Auto && indi_before.0 != IndiServerMode::Auto,
         ..delta
     }
 }
@@ -414,6 +442,12 @@ impl SettingsService {
         }
 
         state.save_settings();
+
+        if delta.indi_auto {
+            IndiService::spawn_detection(state, std::time::Duration::ZERO);
+        } else if delta.indi_server {
+            CameraService::spawn_indi_discovery(state);
+        }
     }
 }
 

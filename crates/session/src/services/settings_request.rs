@@ -14,7 +14,7 @@ use night_amplifier_core::push_to::TelescopeSettings;
 use night_amplifier_core::render::denoise::DenoiseSettings;
 use night_amplifier_core::render::StretchAggressiveness;
 use crate::state::{
-    CameraCaptureProfile, CameraRole, EyepieceSettings, RawFrameSaving, Resolution,
+    CameraCaptureProfile, CameraRole, EyepieceSettings, IndiServerMode, RawFrameSaving, Resolution,
 };
 use night_amplifier_core::stacking::{RejectionMethod, StackingType, WeightingPreset};
 
@@ -156,6 +156,10 @@ pub struct UpdateSettingsRequest {
     /// Whether the user has accepted the End User License Agreement
     #[serde(default)]
     pub eula_accepted: Option<bool>,
+    /// Who chooses the INDI server. A request naming a host or port without it makes the
+    /// server `manual`: typing a server is the manual choice.
+    #[serde(default)]
+    pub indi_server_mode: Option<IndiServerMode>,
     /// INDI server host
     #[serde(default)]
     pub indi_server_host: Option<String>,

@@ -19,7 +19,8 @@ use night_amplifier_core::push_to::{InstallStage, PushToDirectionResponse};
 use serde::Serialize;
 
 use super::state::{
-    CameraPhase, CameraRole, CaptureState, FrameCounts, InstallStatus, StorageSyncState, StorageSyncStatus,
+    CameraPhase, CameraRole, CaptureState, FrameCounts, IndiDetectionStatus, InstallStatus, StorageSyncState,
+    StorageSyncStatus,
 };
 
 /// Where the main stream's frames were cut from the stack, in the stack's pixels.
@@ -87,6 +88,9 @@ pub enum ServerEvent {
     CameraDiscovered {
         camera: CameraListEntry,
     },
+
+    /// What automatic INDI server detection is doing, or last did.
+    IndiDetection { status: IndiDetectionStatus },
 
     /// Cooled camera status sample (sensor temperature, cooler power, cooler state)
     CameraStatusUpdated {

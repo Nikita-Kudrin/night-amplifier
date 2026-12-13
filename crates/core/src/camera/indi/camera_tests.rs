@@ -25,6 +25,9 @@ struct Driver {
     video: bool,
     /// Never answers an exposure, so only a cancel ends one.
     silent: bool,
+    /// As libindi drivers do: only `CONNECTION` (off) and `DRIVER_INFO` until a client
+    /// switches `CONNECT` on, and the CCD's properties after.
+    unconnected: bool,
     received: Mutex<Vec<String>>,
 }
 
@@ -128,6 +131,17 @@ fn definitions(video: bool) -> String {
     xml
 }
 
+/// `CONNECTION` off and a CCD's `DRIVER_INFO`, as `indi_simulator_ccd` defines them.
+fn driver_identity() -> String {
+    format!(
+        "<defSwitchVector device='{DEVICE}' name='CONNECTION' state='Idle' rule='OneOfMany'>\n  \
+         <defSwitch name='CONNECT'>\nOff\n  </defSwitch>\n  \
+         <defSwitch name='DISCONNECT'>\nOn\n  </defSwitch>\n</defSwitchVector>\n\
+         <defTextVector device='{DEVICE}' name='DRIVER_INFO' state='Idle'>\n  \
+         <defText name='DRIVER_INTERFACE'>\n22\n  </defText>\n</defTextVector>\n"
+    )
+}
+
 /// Serves one client: definitions on `getProperties`, a frame per `CCD_EXPOSURE`, and
 /// a frame every 20 ms while the stream is on.
 async fn serve(driver: Arc<Driver>) -> u16 {
@@ -157,7 +171,9 @@ async fn serve(driver: Arc<Driver>) -> u16 {
                 pending.drain(..=end);
                 driver.received.lock().unwrap().push(xml.clone());
                 match summary(&xml).as_str() {
+                    "getProperties" if driver.unconnected => drop(out.send(driver_identity())),
                     "getProperties" => drop(out.send(definitions(driver.video))),
+                    "newSwitchVector CONNECTION CONNECT" => drop(out.send(definitions(driver.video))),
                     "newNumberVector CCD_EXPOSURE" if !driver.silent => {
                         drop(out.send(blob_message()))
                     }
@@ -294,3 +310,17 @@ async fn a_cancel_aborts_the_exposure_in_flight() {
     );
 }
 
+
+/// No Ekos session connected the device first: the camera switches it on itself and
+/// reads the sensor the driver defines only then.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_device_nothing_connected_yet_is_connected_before_it_is_read() {
+    let driver = Arc::new(Driver { unconnected: true, ..Driver::default() });
+    let port = serve(Arc::clone(&driver)).await;
+    let camera = IndiCamera::connect("127.0.0.1".to_string(), port, 0).await.unwrap();
+    assert_eq!(
+        driver.settled().await,
+        ["getProperties", "newSwitchVector CONNECTION CONNECT", "enableBLOB CCD1"]
+    );
+    assert_eq!((camera.info().max_width, camera.info().max_height), (WIDTH as u32, HEIGHT as u32));
+}

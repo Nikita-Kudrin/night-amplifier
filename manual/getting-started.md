@@ -68,6 +68,20 @@ Messages appear only if recovery takes > 10 s:
 
 **Settings → If the camera drops out**: **Reconnect automatically** and **Resume the capture** (both on).
 
+## INDI cameras
+
+**Settings → INDI server** chooses where INDI cameras come from:
+
+| Choice | What happens |
+|---|---|
+| **Automatic** (default) | 3 s after start, asks the last server found, this machine and `stellarmate.local`, `astroberry.local`, `astroarch.local`, `raspberrypi.local` (port 7624), for up to 10 s. Keeps the first one where an INDI driver answers, preferring one with a camera. |
+| A typed `host` or `host:port` | Kept as typed; never detected over. Port 7624 if left out. **Test** checks it. |
+| **Off** | No INDI cameras. |
+
+**Detect** lists the servers found without changing anything; pick one to use it. **Scan local network** also asks every address of your network, only when you press Detect.
+
+A server counts only when a driver answers. An INDI Web Manager with no driver started shows as *no driver running*: start the camera driver first. `--indi-host`/`--indi-port` on the command line choose the server by hand.
+
 ## Logs
 
 Daily log files in `logs/` beside `settings.json`. Send these when reporting problems. The startup report includes host name and paths; review before posting.

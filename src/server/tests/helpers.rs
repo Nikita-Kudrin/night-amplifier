@@ -49,6 +49,8 @@ pub fn create_test_router(state: Arc<AppState>) -> axum::Router {
             "/api/cameras/{camera_id}/disconnect",
             post(disconnect_camera),
         )
+        .route("/api/indi/test", post(crate::server::api::indi::test_connection))
+        .route("/api/indi/detect", post(crate::server::api::indi::detect))
         .with_state(state)
 }
 

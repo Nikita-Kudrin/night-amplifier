@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use serde_json::Value;
 
 use super::*;
-use crate::state::{CameraCaptureProfile, EyepieceSettings, RawFrameSaving, Resolution};
+use crate::state::{CameraCaptureProfile, EyepieceSettings, IndiServerMode, RawFrameSaving, Resolution};
 use night_amplifier_core::background::BackgroundExtractionAlgorithm;
 use night_amplifier_core::camera::DualSamplingMode;
 use night_amplifier_core::cfa::SensorCorrectionSettings;
@@ -90,6 +90,7 @@ fn edited() -> CaptureSettings {
         comet_roi: Some(roi),
         planetary_roi: Some(roi),
         use_simulated_camera: true,
+        indi_server_mode: IndiServerMode::Manual,
         indi_server_host: "10.0.0.2".to_string(),
         indi_server_port: 7625,
         eula_accepted: true,

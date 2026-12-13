@@ -117,7 +117,7 @@ zwo = ["night_amplifier_core/zwo"]
 qhy = ["night_amplifier_core/qhy"]
 touptek = ["night_amplifier_core/touptek"]
 svbony = ["night_amplifier_core/svbony"]
-indi = ["night_amplifier_core/indi"]
+indi = ["night_amplifier_core/indi", "night_amplifier_session/indi"]
 # Bundle cfitsio from source (static link) for portable distribution.
 # Without this, the system libcfitsio-dev is required.
 bundled-cfitsio = ["night_amplifier_core/bundled-cfitsio"]

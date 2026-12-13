@@ -1,0 +1,213 @@
+<script setup lang="ts">
+/**
+ * Settings → "INDI server": one box chooses Automatic, Off, a server Detect found, or a
+ * typed `host:port`. Mode, host and port go out in one save (`save`), so the server never
+ * holds a manual mode with the old port, and a typed server is sent as `manual` explicitly.
+ */
+import {computed, ref} from 'vue'
+import {BaseComboBox, BaseInfoIcon} from './ui'
+import type {ComboOption} from './ui/BaseComboBox.vue'
+import {detectIndiServers, testIndiServer} from '../composables/api'
+import {useEventStreamContext} from '../composables/appContext'
+import {HELP_TEXTS} from '../constants'
+import {formatHostPort, parseHostPort} from '../utils/hostPort'
+import type {
+  DetectedIndiServer,
+  IndiProbeOutcome,
+  Settings,
+  UpdateSettingsRequest,
+} from '../composables/api.types'
+
+export type IndiPatch = Pick<UpdateSettingsRequest, 'indi_server_mode' | 'indi_server_host' | 'indi_server_port'>
+
+const props = defineProps<{
+  /** The panel's settings mirror (`settingsMirror`). */
+  settings: Settings
+  /** Saves mode, host and port together. */
+  save: (patch: IndiPatch) => Promise<unknown>
+}>()
+
+const HELP = HELP_TEXTS
+const AUTO = 'auto'
+const OFF = 'off'
+const SERVER = 'server:'
+
+const stream = useEventStreamContext()
+const detection = computed(() => stream?.indiDetection.value ?? {state: 'idle' as const})
+
+const mode = computed(() => props.settings.indi_server_mode)
+const server = computed(() => formatHostPort(props.settings.indi_server_host, props.settings.indi_server_port))
+
+const display = computed(() => {
+  if (mode.value === 'off') return 'Off'
+  if (mode.value === 'manual') return server.value
+  const status = detection.value
+  switch (status.state) {
+    case 'running': return 'Automatic — searching…'
+    case 'found': return `Automatic — ${formatHostPort(status.host, status.port)}`
+    case 'not_found': return 'Automatic — none found'
+    default: return 'Automatic'
+  }
+})
+
+const detected = ref<DetectedIndiServer[]>([])
+const detecting = ref(false)
+const detectNote = ref<string | null>(null)
+const scanNetwork = ref(false)
+const testing = ref(false)
+const testNote = ref<string | null>(null)
+const inputError = ref<string | null>(null)
+
+function cameras(count: number): string {
+  if (count === 0) return 'no camera'
+  return count === 1 ? '1 camera' : `${count} cameras`
+}
+
+function describe(outcome: IndiProbeOutcome): string {
+  switch (outcome.kind) {
+    case 'verified': return cameras(outcome.cameras)
+    case 'unverified': return 'no driver running'
+    case 'not_indi': return 'not an INDI server'
+    case 'unreachable': return 'unreachable'
+  }
+}
+
+const options = computed<ComboOption[]>(() => [
+  {id: AUTO, label: 'Automatic (detect at startup)'},
+  {id: OFF, label: 'Off'},
+  ...detected.value.map((found, index) => ({
+    id: `${SERVER}${index}`,
+    label: formatHostPort(found.host, found.port),
+    detail: describe(found.outcome),
+    disabled: found.outcome.kind !== 'verified',
+  })),
+])
+
+function choose(id: string) {
+  inputError.value = null
+  testNote.value = null
+  if (id === AUTO || id === OFF) return props.save({indi_server_mode: id})
+  const found = detected.value[Number(id.slice(SERVER.length))]
+  if (!found) return
+  return props.save({indi_server_mode: 'manual', indi_server_host: found.host, indi_server_port: found.port})
+}
+
+function typed(text: string) {
+  testNote.value = null
+  const parsed = parseHostPort(text)
+  if ('error' in parsed) {
+    inputError.value = parsed.error
+    return
+  }
+  inputError.value = null
+  return props.save({indi_server_mode: 'manual', indi_server_host: parsed.host, indi_server_port: parsed.port})
+}
+
+function failure(e: unknown): string {
+  return e instanceof Error ? e.message : String(e)
+}
+
+async function detect() {
+  detecting.value = true
+  detectNote.value = null
+  try {
+    const result = await detectIndiServers({scanNetwork: scanNetwork.value})
+    detected.value = result.servers
+    const usable = result.servers.filter((s) => s.outcome.kind === 'verified').length
+    detectNote.value = usable === 0
+        ? 'No INDI server found'
+        : `Found ${usable === 1 ? '1 server' : `${usable} servers`}: choose one in the list`
+    if (result.timed_out) detectNote.value += ' (stopped at the time limit; some may be missing)'
+  } catch (e) {
+    detectNote.value = `Detect failed: ${failure(e)}`
+  } finally {
+    detecting.value = false
+  }
+}
+
+function proved(outcome: IndiProbeOutcome): string {
+  switch (outcome.kind) {
+    case 'verified': return `INDI server: ${outcome.devices.join(', ')} (${cameras(outcome.cameras)})`
+    case 'unverified': return 'The port is open, but no INDI driver answered'
+    case 'not_indi': return 'Something other than INDI answered'
+    case 'unreachable': return 'Could not reach the server'
+  }
+}
+
+async function test() {
+  testing.value = true
+  testNote.value = null
+  try {
+    const probe = await testIndiServer(props.settings.indi_server_host, props.settings.indi_server_port)
+    testNote.value = proved(probe.outcome)
+  } catch (e) {
+    testNote.value = `Test failed: ${failure(e)}`
+  } finally {
+    testing.value = false
+  }
+}
+</script>
+
+<template>
+  <div class="settings-section">
+    <h3 class="section-title">INDI server</h3>
+
+    <div class="control-group">
+      <div class="control-label">
+        <span>Server <BaseInfoIcon :message="HELP.indi_server"/></span>
+      </div>
+      <div class="indi-row">
+        <BaseComboBox
+            label="INDI server"
+            :display="display"
+            :edit-value="mode === 'manual' ? server : ''"
+            :options="options"
+            placeholder="Type host or host:port…"
+            @select="choose"
+            @submit="typed"
+        />
+        <button class="btn btn-sm" type="button" :disabled="detecting" @click="detect">
+          {{ detecting ? 'Detecting…' : 'Detect' }}
+        </button>
+        <button class="btn btn-sm" type="button" :disabled="mode !== 'manual' || testing" @click="test">
+          {{ testing ? 'Testing…' : 'Test' }}
+        </button>
+      </div>
+      <p v-if="inputError" class="indi-note indi-error" role="alert">{{ inputError }}</p>
+      <p v-if="testNote" class="indi-note indi-test">{{ testNote }}</p>
+      <p v-if="detectNote" class="indi-note indi-detect">{{ detectNote }}</p>
+      <label class="indi-scan">
+        <input v-model="scanNetwork" type="checkbox"/>
+        Scan local network
+        <BaseInfoIcon :message="HELP.indi_scan_network"/>
+      </label>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.indi-row {
+  display: flex;
+  gap: 0.375rem;
+  align-items: stretch;
+}
+
+.indi-note {
+  margin: 0.25rem 0 0;
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+}
+
+.indi-error {
+  color: var(--error);
+}
+
+.indi-scan {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin-top: 0.375rem;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+</style>

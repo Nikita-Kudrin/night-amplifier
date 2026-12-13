@@ -4,6 +4,7 @@ import {useWebSocket} from './useWebSocket'
 import {createCaptureEvents} from './events/captureEvents'
 import {createPushToEvents} from './events/pushToEvents'
 import {createInstallEvents} from './events/installEvents'
+import {createIndiEvents} from './events/indiEvents'
 import {handlerEntries} from './events/handlers'
 import type {EventHandler, EventHandlers} from './events/handlers'
 import type {EventOf, ServerEvent, ServerEventType, SyncedEvent} from './api.events'
@@ -121,7 +122,8 @@ export function useEventStream() {
     const capture = createCaptureEvents()
     const pushTo = createPushToEvents()
     const installs = createInstallEvents()
-    for (const domain of [capture, pushTo, installs]) onEvents({on}, domain.handlers)
+    const indi = createIndiEvents()
+    for (const domain of [capture, pushTo, installs, indi]) onEvents({on}, domain.handlers)
 
     const {connected, error, connect, disconnect} = useWebSocket(WS.EVENTS, {
         onMessage: (message: MessageEvent<string>) => {
@@ -147,6 +149,7 @@ export function useEventStream() {
         ...capture.state,
         ...pushTo.state,
         ...installs.state,
+        ...indi.state,
         connect,
         disconnect,
     }

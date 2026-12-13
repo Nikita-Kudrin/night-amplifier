@@ -10,9 +10,14 @@
 pub mod client;
 pub mod connection;
 pub mod device;
+pub mod discovery;
 pub mod error;
 pub mod fits_decoder;
+pub mod probe;
 pub mod xml;
+pub mod xml_stream;
+#[cfg(any(test, feature = "test-support"))]
+pub mod testing;
 
 pub use client::IndiClient;
 pub use connection::IndiConnection;

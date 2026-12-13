@@ -56,6 +56,7 @@ topics! {
     PushToBlocker => Value,
     AstapInstall => Value,
     CatalogInstall => Value,
+    IndiDetection => Value,
     /// `GET /api/settings`.
     Settings => Refetch,
     /// `GET /api/ai-compute`.
@@ -129,6 +130,7 @@ impl ServerEvent {
             | E::PlateSolvingCancelled
             | E::PlateSolvingRestarted { .. } => Some(Topic::PushToSolve),
             E::PushToBlocked { .. } => Some(Topic::PushToBlocker),
+            E::IndiDetection { .. } => Some(Topic::IndiDetection),
 
             E::Synced { .. }
             | E::Error { .. }

@@ -153,7 +153,9 @@ export interface Settings {
     last_camera_name?: string | null
     /** Whether the user has accepted the End User License Agreement */
     eula_accepted: boolean
-    /** INDI server host */
+    /** Who chooses the INDI server: detection, the user, or nobody (off). */
+    indi_server_mode: IndiServerMode
+    /** INDI server host: the user's in `Manual`, the last one detected in `Auto`. */
     indi_server_host: string
     /** INDI server port */
     indi_server_port: number
@@ -392,6 +394,21 @@ export interface ViewedCamera {
     camera: CameraRole
 }
 
+/** `POST /api/indi/test`'s answer. */
+export interface IndiServerProbe {
+    host: string
+    port: number
+    outcome: IndiProbeOutcome
+}
+
+/** `POST /api/indi/detect`'s answer. */
+export interface IndiDetectionResult {
+    /** In priority order: the saved server, this machine, well-known names, the network. */
+    servers: DetectedIndiServer[]
+    /** The deadline ended the run; servers still answering are missing. */
+    timed_out: boolean
+}
+
 /** The "AI compute" setting: let the benchmark decide, or force one rung. */
 export const AI_COMPUTE_PREFERENCE_VALUES = ['auto', 'npu', 'discrete_gpu', 'integrated_gpu', 'cpu'] as const
 export type AiComputePreference = (typeof AI_COMPUTE_PREFERENCE_VALUES)[number]
@@ -612,6 +629,14 @@ export interface DenoiseSettings {
     ai_compute: AiComputePreference
 }
 
+export interface DetectedIndiServer {
+    host: string
+    port: number
+    source: IndiServerSource
+    /** `verified` or `unverified`: servers that are not INDI are not listed. */
+    outcome: IndiProbeOutcome
+}
+
 /**
  * A push direction's compass label, in the celestial frame; the wire spells it `N`…`NW`,
  * and `OK` when on target.
@@ -682,6 +707,34 @@ export interface EyepieceSettings {
  */
 export const EYEPIECE_STREAM_RESOLUTION_VALUES = ['native', 'uhd2160', 'qhd1440'] as const
 export type EyepieceStreamResolution = (typeof EYEPIECE_STREAM_RESOLUTION_VALUES)[number]
+
+/** What a probe of one server proved. */
+export type IndiProbeOutcome =
+    /** A libindi driver answered: its devices, and how many are cameras. */
+    | {
+        devices: string[]
+        cameras: number
+        kind: 'verified'
+    }
+    /** The port is open, but no driver answered (an indiserver running none). */
+    | {
+        kind: 'unverified'
+    }
+    /** Something other than INDI answered. */
+    | {
+        kind: 'not_indi'
+    }
+    | {
+        kind: 'unreachable'
+    }
+
+/** Who chooses the INDI server. */
+export const INDI_SERVER_MODE_VALUES = ['auto', 'manual', 'off'] as const
+export type IndiServerMode = (typeof INDI_SERVER_MODE_VALUES)[number]
+
+/** Where a candidate server came from, in priority order. */
+export const INDI_SERVER_SOURCE_VALUES = ['saved', 'localhost', 'well_known_host', 'network'] as const
+export type IndiServerSource = (typeof INDI_SERVER_SOURCE_VALUES)[number]
 
 /** Information about a single installed database */
 export interface InstalledDatabaseInfo {
@@ -988,6 +1041,11 @@ export interface UpdateSettingsRequest {
     dew_heater_power?: number | null
     /** Whether the user has accepted the End User License Agreement */
     eula_accepted?: boolean | null
+    /**
+     * Who chooses the INDI server. A request naming a host or port without it makes the
+     * server `manual`: typing a server is the manual choice.
+     */
+    indi_server_mode?: IndiServerMode | null
     /** INDI server host */
     indi_server_host?: string | null
     /** INDI server port */
@@ -1081,6 +1139,16 @@ export interface CatalogInstallRequest {
 /** Body of `POST /api/about/license`. */
 export interface UpdateLicenseRequest {
     token: string
+}
+
+export interface IndiTestRequest {
+    host: string
+    port: number
+}
+
+export interface IndiDetectRequest {
+    /** Also probe every host of the local /24 on port 7624. */
+    scan_network?: boolean
 }
 
 /**

@@ -21,6 +21,10 @@ export const CAMERA_HELP = {
         'Displays a focusing image instead of "Waiting for frames" on the eyepiece endpoints to help with screen setup and focus adjustments.',
     force_focus_image_now:
         'Forces the focusing image to be displayed even when the camera stream is active, allowing you to check eyepiece focus at any time.',
+    indi_server:
+        'Where INDI cameras come from. Automatic looks 3 s after start, asking the saved server, this machine and stellarmate.local, astroberry.local, astroarch.local, raspberrypi.local, and keeps one only when an INDI driver answers. Type host or host:port to choose a server yourself: it is kept and never detected over. Off lists no INDI cameras.',
+    indi_scan_network:
+        'Detect also asks every address of your local network on port 7624. Only when you press Detect, never at startup.',
     auto_reconnect:
         'Reopens the camera by itself after it drops out mid-session — a USB stall or a knocked cable. Retries a few times with a growing gap, then stops and tells you.',
     auto_resume_capture:
