@@ -57,8 +57,8 @@ pub use focus_mode::FocusModeSnapshot;
 pub use frame_stream::FrameStream;
 pub use guide_loop::{GuideLoopTicket, GuideLoops};
 pub use indi_server::{
-    IndiDetection, IndiDetectionConfig, IndiDetectionStatus, IndiServerMode, IndiServerSource,
-    DETECTION_TIMEOUT, STARTUP_DETECTION_DELAY,
+    is_valid_indi_host, IndiDetection, INVALID_INDI_HOST, IndiDetectionConfig, IndiDetectionStatus, IndiServerMode,
+    IndiServerSource, DETECTION_TIMEOUT, STARTUP_DETECTION_DELAY,
 };
 pub use installs::{InstallEvents, InstallStatus, Installer, Installs};
 pub use push_to_announcer::PushToAnnouncer;

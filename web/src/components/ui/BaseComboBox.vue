@@ -2,9 +2,11 @@
 /**
  * A select that also takes typed text: pick an option, or type and press Enter (or leave
  * the field). Closed, it shows `display`; focused, the field holds `editValue` to edit.
- * Typing sends nothing until Enter or blur; Escape puts the shown value back.
+ * Typing sends nothing until Enter or blur; Escape closes the list and puts the value to edit
+ * back, keeping focus. `selected` (the current option) is `aria-selected`; the keyboard
+ * highlight is `aria-activedescendant` alone.
  */
-import {computed, ref, useId, useTemplateRef} from 'vue'
+import {computed, nextTick, ref, useId, useTemplateRef, watch} from 'vue'
 
 export interface ComboOption {
   id: string
@@ -23,10 +25,13 @@ const props = withDefaults(defineProps<{
   /** What the field holds to edit once focused. */
   editValue?: string
   options: readonly ComboOption[]
+  /** Id of the current option, if one is. */
+  selected?: string | undefined
   placeholder?: string
   disabled?: boolean
 }>(), {
   editValue: '',
+  selected: undefined,
   placeholder: '',
   disabled: false,
 })
@@ -47,13 +52,15 @@ const active = ref(-1)
 const shown = computed(() => (focused.value ? text.value : props.display))
 const optionId = (index: number) => `${listId}-${index}`
 
-function onFocus() {
+/** Selects after the render, which writes `editValue` into the field. */
+async function onFocus() {
   focused.value = true
   open.value = true
   text.value = props.editValue
   edited.value = false
   active.value = -1
-  input.value?.select()
+  await nextTick()
+  if (focused.value) input.value?.select()
 }
 
 function onInput(event: Event) {
@@ -85,11 +92,13 @@ function choose(index: number) {
   emit('select', option.id)
 }
 
+/** With nothing highlighted, Down starts at the first enabled option and Up at the last. */
 function move(step: 1 | -1) {
   open.value = true
   const count = props.options.length
+  const from = active.value >= 0 ? active.value : step === 1 ? -1 : count
   for (let i = 1; i <= count; i++) {
-    const next = (active.value + step * i + count) % count
+    const next = (from + step * i + count) % count
     if (!props.options[next]?.disabled) {
       active.value = next
       return
@@ -97,7 +106,9 @@ function move(step: 1 | -1) {
   }
 }
 
-function onEnter() {
+function onEnter(event: KeyboardEvent) {
+  if (event.isComposing) return
+  event.preventDefault()
   if (active.value >= 0) return choose(active.value)
   if (!edited.value || !text.value.trim()) return
   const typed = text.value
@@ -108,15 +119,23 @@ function onEnter() {
 }
 
 function onEscape() {
+  open.value = false
+  active.value = -1
+  text.value = props.editValue
   edited.value = false
-  close()
-  input.value?.blur()
 }
 
 function toggle() {
   if (open.value) return input.value?.blur()
-  input.value?.focus()
+  if (focused.value) open.value = true
+  else input.value?.focus()
 }
+
+/** Keeps the highlight on the same option when the list changes, or drops it if gone or disabled. */
+watch(() => props.options, (options, previous) => {
+  const id = previous[active.value]?.id
+  active.value = options.findIndex((option) => option.id === id && !option.disabled)
+})
 </script>
 
 <template>
@@ -141,7 +160,7 @@ function toggle() {
           @input="onInput"
           @keydown.down.prevent="move(1)"
           @keydown.up.prevent="move(-1)"
-          @keydown.enter.prevent="onEnter"
+          @keydown.enter="onEnter"
           @keydown.esc.prevent="onEscape"
       />
       <button
@@ -161,7 +180,7 @@ function toggle() {
           class="combo-option"
           :class="{active: index === active, disabled: option.disabled}"
           role="option"
-          :aria-selected="index === active"
+          :aria-selected="option.id === selected"
           :aria-disabled="option.disabled || undefined"
           @mousedown.prevent="choose(index)"
       >

@@ -135,6 +135,29 @@ impl IndiDetectionConfig {
     }
 }
 
+/// A host the INDI server setting takes, the same rule as the UI's `parseHostPort`: an
+/// IPv6 address as `std` parses it, with an optional `%zone`, or dot-separated labels of
+/// `[A-Za-z0-9_-]` (a host name or IPv4 address, one trailing dot allowed, ≤ 253 bytes).
+/// `indi://pi:7624` and `pi lan` used to be saved as manual servers that never connected.
+pub fn is_valid_indi_host(host: &str) -> bool {
+    const MAX_LEN: usize = 253;
+    let word = |part: &str, extra: &[u8]| !part.is_empty() && part.bytes().all(|b| b.is_ascii_alphanumeric() || extra.contains(&b));
+    if host.is_empty() || host.len() > MAX_LEN {
+        return false;
+    }
+    if host.contains(':') {
+        let (address, zone) = match host.split_once('%') {
+            Some((address, zone)) => (address, Some(zone)),
+            None => (host, None),
+        };
+        return zone.is_none_or(|zone| word(zone, b"_.-")) && address.parse::<std::net::Ipv6Addr>().is_ok();
+    }
+    host.strip_suffix('.').unwrap_or(host).split('.').all(|label| word(label, b"_-"))
+}
+
+/// Why [`is_valid_indi_host`] refused a host.
+pub const INVALID_INDI_HOST: &str = "not a host name or address (e.g. pi.lan, 192.168.1.20, fe80::1)";
+
 pub struct IndiDetection {
     status: Mutex<IndiDetectionStatus>,
     events: broadcast::Sender<ServerEvent>,
@@ -195,6 +218,27 @@ mod tests {
         assert_eq!(detection.status(), IndiDetectionStatus::NotFound);
         assert!(matches!(rx.try_recv(), Ok(ServerEvent::IndiDetection { status: IndiDetectionStatus::NotFound })));
         assert!(detection.try_begin(), "a finished run blocks the next");
+    }
+
+    /// The UI's `hostPort.test.ts` holds `parseHostPort` to the same table.
+    #[test]
+    fn hosts_are_names_ipv4_or_ipv6_addresses_and_nothing_else() {
+        let valid = [
+            "pi.lan", "stellarmate.local", "192.168.1.20", "localhost", "my_pi-4", "pi.lan.", "127.0.0.1",
+            "::1", "fe80::1", "fe80::1%eth0", "::ffff:192.168.1.2", "1:2:3:4:5:6:7:8", "1:2:3:4:5:6:7::", "::",
+        ];
+        let invalid = [
+            "", "indi://pi", "pi lan", "pi/x", "user@pi", "pi..lan", ".pi", "pi:7624", "a:b:c", ":::", "1::2::3",
+            "1:2:3:4:5:6:7:8:9", "12345::", "::ffff:01.2.3.4", "fe80::1%", "fe80::1%e th0", "[::1]",
+        ];
+        for host in valid {
+            assert!(is_valid_indi_host(host), "{host:?} refused");
+        }
+        for host in invalid {
+            assert!(!is_valid_indi_host(host), "{host:?} accepted");
+        }
+        assert!(is_valid_indi_host(&"a".repeat(253)));
+        assert!(!is_valid_indi_host(&"a".repeat(254)));
     }
 
     #[test]

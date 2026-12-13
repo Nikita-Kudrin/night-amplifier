@@ -6,7 +6,7 @@ use std::time::Duration;
 use tokio::sync::{broadcast, mpsc, RwLock};
 use tracing::{error, warn};
 
-use crate::indi::connection::IndiConnection;
+use crate::indi::connection::{BufferLimit, IndiConnection};
 use crate::indi::device::{IndiDevice, IndiProperty};
 use crate::indi::error::{IndiError, Result};
 use crate::indi::xml::{
@@ -20,6 +20,7 @@ pub struct IndiClient {
     connection: Option<IndiConnection>,
     updates_tx: broadcast::Sender<IndiMessage>,
     connected: Arc<RwLock<bool>>,
+    buffer_limit: BufferLimit,
 }
 
 impl Default for IndiClient {
@@ -30,18 +31,23 @@ impl Default for IndiClient {
 
 impl IndiClient {
     pub fn new() -> Self {
+        Self::with_buffer_limit(BufferLimit::default())
+    }
+
+    pub fn with_buffer_limit(buffer_limit: BufferLimit) -> Self {
         let (updates_tx, _) = broadcast::channel(100);
         Self {
             devices: Arc::new(RwLock::new(HashMap::new())),
             connection: None,
             updates_tx,
             connected: Arc::new(RwLock::new(false)),
+            buffer_limit,
         }
     }
 
     pub async fn connect(&mut self, host: &str, port: u16, timeout: Duration) -> Result<()> {
         let (msg_tx, mut msg_rx) = mpsc::channel(100);
-        let connection = IndiConnection::connect(host, port, timeout, msg_tx).await?;
+        let connection = IndiConnection::connect(host, port, timeout, msg_tx, self.buffer_limit.clone()).await?;
         self.connection = Some(connection);
         *self.connected.write().await = true;
 
@@ -82,6 +88,16 @@ impl IndiClient {
         self.send_message(&req).await?;
 
         Ok(())
+    }
+
+    /// Lets one BLOB hold a whole frame of this size, on this connection and any it opens
+    /// later.
+    pub fn fit_frame(&self, width: u32, height: u32, bits_per_pixel: u32) {
+        self.buffer_limit.fit_frame(width, height, bits_per_pixel);
+    }
+
+    pub fn buffer_limit(&self) -> usize {
+        self.buffer_limit.get()
     }
 
     pub async fn is_connected(&self) -> bool {
@@ -162,6 +178,11 @@ impl IndiClient {
                 .collect(),
         };
         self.send_message(&req).await
+    }
+
+    /// Every message the server sends from now on.
+    pub fn updates(&self) -> broadcast::Receiver<IndiMessage> {
+        self.updates_tx.subscribe()
     }
 
     /// Every BLOB `device` sends on `property` from now on. Taken before an exposure is

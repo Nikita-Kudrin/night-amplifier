@@ -137,6 +137,11 @@ impl Args {
             }
         }
 
+        if let Err(e) = check_indi_args(indi_host.as_deref(), indi_port) {
+            eprintln!("Error: {e}");
+            std::process::exit(1);
+        }
+
         // Opt-in, and never inferred from the working directory.
         //
         // This used to be hardcoded to `web`, which meant that running the binary
@@ -189,8 +194,8 @@ impl Args {
             println!("Note: OpenTelemetry support not compiled in. Build with --features telemetry to enable.");
         }
         println!();
-        println!("  --indi-host HOST    INDI server host (overrides settings)");
-        println!("  --indi-port PORT    INDI server port (overrides settings)");
+        println!("  --indi-host HOST    INDI server host, saved as the manual server");
+        println!("  --indi-port PORT    INDI server port, saved as the manual server");
         println!(
             "  --static-dir DIR    Serve the frontend from DIR (must contain index.html)"
         );
@@ -384,7 +389,23 @@ pub async fn run(plugins: crate::plugins::Plugins) {
     }
 }
 
-/// `--indi-host`/`--indi-port` name the server by hand, so startup detection keeps it.
+/// What `--indi-host`/`--indi-port` may name: the API's rule, or a run saved a server
+/// (`""`, `indi://pi`) the settings page refuses.
+fn check_indi_args(host: Option<&str>, port: Option<u16>) -> Result<(), String> {
+    if let Some(host) = host.map(str::trim) {
+        if !crate::session::state::is_valid_indi_host(host) {
+            return Err(format!("--indi-host {host:?}: {}", crate::session::state::INVALID_INDI_HOST));
+        }
+    }
+    if port == Some(0) {
+        return Err("--indi-port must be 1-65535".to_string());
+    }
+    Ok(())
+}
+
+/// `--indi-host`/`--indi-port` name the server by hand, so startup detection keeps it. It
+/// is saved like a server typed on the settings page, so later runs without the flags
+/// keep it in Manual; switch Settings → INDI server back to Automatic to detect again.
 fn apply_cli_indi_override(settings: &mut crate::session::state::CaptureSettings, args: &Args) {
     if args.indi_host.is_none() && args.indi_port.is_none() {
         return;
@@ -423,7 +444,7 @@ async fn shutdown_signal() {
 
 #[cfg(test)]
 mod tests {
-    use super::{apply_cli_indi_override, Args};
+    use super::{apply_cli_indi_override, check_indi_args, Args};
     use crate::session::state::{CaptureSettings, IndiServerMode};
 
     #[test]
@@ -438,6 +459,17 @@ mod tests {
         let mut settings = CaptureSettings::default();
         apply_cli_indi_override(&mut settings, &parse(&["--indi-port", "7700"], None));
         assert_eq!((settings.indi_server_mode, settings.indi_server_port), (IndiServerMode::Manual, 7700));
+    }
+
+    #[test]
+    fn cli_indi_arguments_follow_the_api_s_rule() {
+        assert!(check_indi_args(Some("pi.lan"), Some(7625)).is_ok());
+        assert!(check_indi_args(Some(" fe80::1 "), None).is_ok());
+        assert!(check_indi_args(None, None).is_ok());
+        for host in ["", "  ", "indi://pi", "pi lan"] {
+            assert!(check_indi_args(Some(host), None).is_err(), "{host:?}");
+        }
+        assert!(check_indi_args(None, Some(0)).is_err());
     }
 
     #[test]

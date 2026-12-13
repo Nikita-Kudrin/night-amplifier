@@ -7,7 +7,7 @@ import type {SettingsOverrides} from '../test/fixtures'
 import {createEventStreamStub, emitEvent} from '../test/eventStream'
 import {mountWithDefaults} from '../test/mount'
 import type {EventStream} from '../composables/useEventStream'
-import type {IndiDetectionResult, IndiProbeOutcome} from '../composables/api.types'
+import type {IndiDetectionResult, IndiProbeOutcome, IndiServerProbe} from '../composables/api.types'
 
 vi.mock('../composables/api', async (importOriginal) =>
     (await import('../test/mockApi')).mockApi(await importOriginal<typeof Api>()))
@@ -195,6 +195,69 @@ describe('IndiSettings', () => {
             expect(wrapper.get('.indi-test').text()).toContain(said)
         }
         expect(testIndiServer).toHaveBeenCalledWith('pi.lan', 7624)
+    })
+
+    it.each([
+        ['a server typed since', (wrapper: VueWrapper) => type(wrapper, 'new.lan')],
+        ['a server picked since', (wrapper: VueWrapper) => pick(wrapper, 'stellarmate.local')],
+    ])('drops a late Test answer for the server before %s', async (_, change) => {
+        vi.mocked(detectIndiServers).mockResolvedValue(DETECTED)
+        let answer: (probe: IndiServerProbe) => void = () => {}
+        vi.mocked(testIndiServer).mockReturnValueOnce(new Promise((resolve) => { answer = resolve }))
+        const {wrapper, save} = mountSection({indi_server_mode: 'manual', indi_server_host: 'old.lan', indi_server_port: 7624})
+        await button(wrapper, 'Detect').trigger('click')
+        await flushPromises()
+        await button(wrapper, 'Test').trigger('click')
+
+        await change(wrapper)
+        expect(save).toHaveBeenCalledOnce()
+        answer({host: 'old.lan', port: 7624, outcome: {kind: 'unreachable'}})
+        await flushPromises()
+
+        expect(wrapper.find('.indi-test').exists()).toBe(false)
+        expect(button(wrapper, 'Test').text()).toBe('Test')
+    })
+
+    it('drops a late Test answer once the server changed elsewhere', async () => {
+        let answer: (probe: IndiServerProbe) => void = () => {}
+        vi.mocked(testIndiServer).mockReturnValueOnce(new Promise((resolve) => { answer = resolve }))
+        const {wrapper} = mountSection({indi_server_mode: 'manual', indi_server_host: 'old.lan', indi_server_port: 7624})
+        await button(wrapper, 'Test').trigger('click')
+
+        await wrapper.setProps({settings: settings({indi_server_mode: 'manual', indi_server_host: 'new.lan'})})
+        answer({host: 'old.lan', port: 7624, outcome: {kind: 'unreachable'}})
+        await flushPromises()
+
+        expect(wrapper.find('.indi-test').exists()).toBe(false)
+    })
+
+    it('announces the Test and Detect results politely', async () => {
+        vi.mocked(detectIndiServers).mockResolvedValue(DETECTED)
+        vi.mocked(testIndiServer).mockResolvedValue({host: 'pi.lan', port: 7624, outcome: {kind: 'unreachable'}})
+        const {wrapper} = mountSection({indi_server_mode: 'manual', indi_server_host: 'pi.lan'})
+        const region = wrapper.get('[role=status]')
+
+        await button(wrapper, 'Detect').trigger('click')
+        await button(wrapper, 'Test').trigger('click')
+        await flushPromises()
+
+        expect(region.find('.indi-detect').text()).toContain('Found 1 server')
+        expect(region.find('.indi-test').text()).toContain('Could not reach the server')
+    })
+
+    it('marks the current choice selected in the list', async () => {
+        vi.mocked(detectIndiServers).mockResolvedValue(DETECTED)
+        const selected = async (wrapper: VueWrapper) => {
+            await box(wrapper).trigger('focus')
+            return wrapper.findAll('[role=option][aria-selected=true]').map((o) => o.text())
+        }
+
+        expect(await selected(mountSection({indi_server_mode: 'off'}).wrapper)).toEqual(['Off'])
+        const {wrapper} = mountSection({indi_server_mode: 'manual', indi_server_host: 'stellarmate.local'})
+        expect(await selected(wrapper)).toEqual([])
+        await button(wrapper, 'Detect').trigger('click')
+        await flushPromises()
+        expect(await selected(wrapper)).toEqual(['stellarmate.local:76241 camera'])
     })
 })
 

@@ -32,16 +32,21 @@ pub struct CatalogScope {
 /// devices: INDI marks no end to them.
 pub const INDI_DEFINITIONS_WAIT: Duration = Duration::from_secs(2);
 
+/// How long opening a camera by name waits for that device's definitions to arrive.
+pub const INDI_NAMED_DEVICE_WAIT: Duration = Duration::from_secs(5);
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IndiEndpoint {
     pub host: String,
     pub port: u16,
     pub definitions_wait: Duration,
+    pub named_device_wait: Duration,
 }
 
 impl IndiEndpoint {
     pub fn new(host: impl Into<String>, port: u16) -> Self {
-        Self { host: host.into(), port, definitions_wait: INDI_DEFINITIONS_WAIT }
+        let (definitions_wait, named_device_wait) = (INDI_DEFINITIONS_WAIT, INDI_NAMED_DEVICE_WAIT);
+        Self { host: host.into(), port, definitions_wait, named_device_wait }
     }
 }
 
@@ -69,6 +74,19 @@ pub trait DeviceCatalog: Send + Sync {
 
     /// Open `provider`'s device at `index`.
     fn open(&self, provider: &str, index: usize, scope: &CatalogScope) -> CameraResult<OpenedCamera>;
+
+    /// Open the device [`Self::identities`] listed as `listed` at `index`: by its identity
+    /// where the provider's list can move under it (INDI), else as [`Self::open`].
+    fn open_listed(
+        &self,
+        provider: &str,
+        index: usize,
+        listed: &DeviceIdentity,
+        scope: &CatalogScope,
+    ) -> CameraResult<OpenedCamera> {
+        let _ = listed;
+        self.open(provider, index, scope)
+    }
 }
 
 /// The production catalog: every vendor provider, plus the simulator and the INDI server
@@ -167,6 +185,19 @@ impl DeviceCatalog for RegistryCatalog {
             camera,
             provider: name,
         })
+    }
+
+    fn open_listed(
+        &self,
+        provider: &str,
+        index: usize,
+        listed: &DeviceIdentity,
+        scope: &CatalogScope,
+    ) -> CameraResult<OpenedCamera> {
+        let registry = self.registry(scope);
+        let name = Self::canonical_name(&registry, provider)?;
+        let camera = registry.open_listed(&name, index, listed)?;
+        Ok(OpenedCamera { camera, provider: name })
     }
 }
 

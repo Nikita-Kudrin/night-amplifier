@@ -15,7 +15,7 @@ use tracing::info;
 use super::CameraService;
 use crate::error::{ApiError, ApiResult};
 use crate::events::ServerEvent;
-use crate::state::{AppState, IndiDetectionStatus, IndiServerMode, IndiServerSource};
+use crate::state::{is_valid_indi_host, AppState, INVALID_INDI_HOST, IndiDetectionStatus, IndiServerMode, IndiServerSource};
 
 /// What a probe of one server proved.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -147,6 +147,9 @@ impl IndiService {
         let host = host.trim().to_string();
         if host.is_empty() {
             return Err(ApiError::InvalidIndiServer("a server needs a host"));
+        }
+        if !is_valid_indi_host(&host) {
+            return Err(ApiError::InvalidIndiServer(INVALID_INDI_HOST));
         }
         if port == 0 {
             return Err(ApiError::InvalidIndiServer("the port must be 1-65535"));

@@ -307,7 +307,7 @@ fn open_matching(
 
     let mut failure = ApiError::CameraOpenFailed(format!("'{}' is not connected", expected.name));
     for index in candidates {
-        let opened = match catalog.open(&recorded.provider, index, scope) {
+        let opened = match catalog.open_listed(&recorded.provider, index, &listed[index], scope) {
             Ok(opened) => opened,
             Err(e) => {
                 failure = ApiError::CameraOpenFailed(e.to_string());

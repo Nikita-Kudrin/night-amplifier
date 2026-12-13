@@ -222,6 +222,11 @@ name = "frame_ingest_benchmark"
 harness = false
 
 [[bench]]
+name = "indi_stream_benchmark"
+harness = false
+required-features = ["indi"]
+
+[[bench]]
 name = "statistics_benchmark"
 harness = false
 

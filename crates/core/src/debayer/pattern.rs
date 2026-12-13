@@ -87,11 +87,60 @@ impl CfaPattern {
             CfaPattern::Gbrg,
         ]
     }
+
+    /// `RGGB`, `bggr`, …: the spelling SDKs, FITS `BAYERPAT` and INDI's `CFA_TYPE` use.
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name.trim().to_ascii_uppercase().as_str() {
+            "RGGB" => Some(Self::Rggb),
+            "BGGR" => Some(Self::Bggr),
+            "GRBG" => Some(Self::Grbg),
+            "GBRG" => Some(Self::Gbrg),
+            _ => None,
+        }
+    }
+
+    /// The pattern an image shows when its first pixel sits at (`dx`, `dy`) of this one:
+    /// a sensor read from an odd row or column (FITS `XBAYROFF`/`YBAYROFF`, INDI's
+    /// `CFA_OFFSET_X`/`_Y`).
+    pub fn shifted(self, dx: usize, dy: usize) -> Self {
+        let grid = |p: Self, x: usize, y: usize| [p.color_at(x, y), p.color_at(x + 1, y), p.color_at(x, y + 1)];
+        let wanted = grid(self, dx, dy);
+        Self::all().into_iter().find(|p| grid(*p, 0, 0) == wanted).unwrap_or(self)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn names_parse_in_either_case_and_nothing_else_does() {
+        for pattern in CfaPattern::all() {
+            let name = format!("{pattern:?}");
+            assert_eq!(CfaPattern::from_name(&name.to_uppercase()), Some(pattern));
+            assert_eq!(CfaPattern::from_name(&name.to_lowercase()), Some(pattern));
+        }
+        assert_eq!(CfaPattern::from_name(" RGGB\n"), Some(CfaPattern::Rggb));
+        assert_eq!(CfaPattern::from_name(""), None);
+        assert_eq!(CfaPattern::from_name("CYGM"), None);
+    }
+
+    #[test]
+    fn an_odd_offset_shifts_the_pattern() {
+        assert_eq!(CfaPattern::Rggb.shifted(0, 0), CfaPattern::Rggb);
+        assert_eq!(CfaPattern::Rggb.shifted(1, 0), CfaPattern::Grbg);
+        assert_eq!(CfaPattern::Rggb.shifted(0, 1), CfaPattern::Gbrg);
+        assert_eq!(CfaPattern::Rggb.shifted(1, 1), CfaPattern::Bggr);
+        assert_eq!(CfaPattern::Gbrg.shifted(2, 4), CfaPattern::Gbrg, "even offsets change nothing");
+        for pattern in CfaPattern::all() {
+            for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1), (3, 5)] {
+                let shifted = pattern.shifted(dx, dy);
+                for (x, y) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                    assert_eq!(shifted.color_at(x, y), pattern.color_at(x + dx, y + dy), "{pattern:?} by ({dx}, {dy})");
+                }
+            }
+        }
+    }
 
     #[test]
     fn test_cfa_pattern_rggb() {

@@ -4,7 +4,7 @@ use std::time::Duration;
 use tracing::debug;
 
 use crate::camera::{
-    Camera, CameraInfo, CameraProvider, CameraResult, ImageFormat, IndiEndpoint, SensorType,
+    Camera, CameraInfo, CameraProvider, CameraResult, DeviceIdentity, ImageFormat, IndiEndpoint, SensorType,
 };
 use crate::indi::client::IndiClient;
 use crate::indi::device::IndiDevice;
@@ -39,7 +39,7 @@ impl IndiProvider {
     }
 
     pub async fn list_cameras_async(&self) -> CameraResult<Vec<CameraInfo>> {
-        let IndiEndpoint { host, port, definitions_wait } = &self.endpoint;
+        let IndiEndpoint { host, port, definitions_wait, .. } = &self.endpoint;
         let mut client = IndiClient::new();
         if let Err(e) = client.connect(host, *port, Duration::from_secs(3)).await {
             debug!("INDI provider failed to connect: {}", e);
@@ -68,16 +68,17 @@ pub(super) fn ccd_devices(devices: Vec<IndiDevice>) -> Vec<IndiDevice> {
     ccds
 }
 
-/// What a device's properties say about its sensor. A CCD defines `CCD_INFO` only once
-/// connected, so a listing taken before reads zero for its size.
+/// What a device's properties say about its sensor. A CCD defines `CCD_INFO` and `CCD_CFA`
+/// only once connected, so a listing taken before reads zero for its size, and mono.
 pub(super) fn camera_info(device: &IndiDevice, index: usize) -> CameraInfo {
     let number = |property: &str, element: &str| device.get_number(property, element);
     let value = |property: &str, element: &str| number(property, element).map(|n| n.value);
     let temperature = number("CCD_TEMPERATURE", "CCD_TEMPERATURE_VALUE");
     let gain = number("CCD_GAIN", "GAIN");
     let exposure = number("CCD_EXPOSURE", "CCD_EXPOSURE_VALUE");
+    let bayer_pattern = device.cfa_pattern();
     let supported_bins = number("CCD_BINNING", "HOR_BIN")
-        .map_or_else(|| vec![1], |bin| (1..=bin.max as u8).collect());
+        .map_or_else(|| vec![1], |bin| (1..=(bin.max as u8).max(1)).collect());
     CameraInfo {
         id: index as i32,
         name: device.name.clone(),
@@ -87,9 +88,8 @@ pub(super) fn camera_info(device: &IndiDevice, index: usize) -> CameraInfo {
         pixel_size_y_um: value("CCD_INFO", "CCD_PIXEL_SIZE_Y").unwrap_or(0.0),
         supported_bins,
         has_cooler: device.properties.contains_key("CCD_TEMPERATURE"),
-        // INDI names a Bayer pattern only in a frame's header, not in a property.
-        sensor_type: SensorType::Mono,
-        bayer_pattern: None,
+        sensor_type: if bayer_pattern.is_some() { SensorType::Color } else { SensorType::Mono },
+        bayer_pattern,
         min_gain: gain.map_or(0, |g| g.min as i32),
         max_gain: gain.map_or(100, |g| g.max as i32),
         min_exposure_us: exposure.map_or(1, |e| (e.min * 1_000_000.0) as u64),
@@ -134,6 +134,12 @@ impl CameraProvider for IndiProvider {
             tokio::runtime::Handle::current().block_on(super::IndiCamera::connect(&self.endpoint, index))
         })?;
 
+        Ok(Box::new(camera))
+    }
+
+    fn open_listed(&self, index: usize, listed: &DeviceIdentity) -> CameraResult<Box<dyn Camera>> {
+        let connect = super::IndiCamera::connect_named(&self.endpoint, &listed.name, index);
+        let camera = tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(connect))?;
         Ok(Box::new(camera))
     }
 }

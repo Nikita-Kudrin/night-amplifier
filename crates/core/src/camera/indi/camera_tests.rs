@@ -6,12 +6,17 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use super::IndiCamera;
-use crate::camera::{AcquisitionMode, Camera, CameraError, CaptureConfig, ImageFormat, IndiEndpoint};
-use crate::indi::testing::{FakeCcd, FAKE_CCD_HEIGHT as HEIGHT, FAKE_CCD_WIDTH as WIDTH};
+use crate::camera::{AcquisitionMode, Camera, CameraError, CaptureConfig, ImageFormat, IndiEndpoint, SensorType};
+use crate::debayer::CfaPattern;
+use crate::indi::testing::{FakeCcd, FAKE_CCD, FAKE_CCD_HEIGHT as HEIGHT, FAKE_CCD_WIDTH as WIDTH};
 
 /// The fake defines everything at once, so a short wait reads all of it.
 fn endpoint(port: u16) -> IndiEndpoint {
-    IndiEndpoint { definitions_wait: Duration::from_millis(100), ..IndiEndpoint::new("127.0.0.1", port) }
+    IndiEndpoint {
+        definitions_wait: Duration::from_millis(100),
+        named_device_wait: Duration::from_millis(500),
+        ..IndiEndpoint::new("127.0.0.1", port)
+    }
 }
 
 async fn camera_on(driver: &Arc<FakeCcd>) -> IndiCamera {
@@ -155,4 +160,82 @@ async fn a_camera_opened_on_the_runtime_works_from_a_plain_thread() {
     .expect("no panic off the runtime")
     .unwrap();
     assert_eq!((frame.width, frame.height), (WIDTH as u32, HEIGHT as u32));
+}
+
+/// A colour sensor is read as one: its driver names the pattern in `CCD_CFA`. Every INDI
+/// camera used to be mono, so an OSC camera's frames were never debayered.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_colour_sensor_reads_as_colour_with_the_driver_s_pattern() {
+    let driver = Arc::new(FakeCcd::default().unconnected().colour("GRBG"));
+    let port = driver.serve().await;
+    let camera = IndiCamera::connect(&endpoint(port), 0).await.unwrap();
+    assert_eq!(camera.info().sensor_type, SensorType::Color);
+    assert_eq!(camera.info().bayer_pattern, Some(CfaPattern::Grbg));
+
+    let mono = Arc::new(FakeCcd::default());
+    let camera = IndiCamera::connect(&endpoint(mono.serve().await), 0).await.unwrap();
+    assert_eq!((camera.info().sensor_type, camera.info().bayer_pattern), (SensorType::Mono, None));
+}
+
+/// Opened by the name it was listed under, wherever the server's list has it now: by
+/// index, a driver answering late or restarting between listing and opening moved it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_camera_opens_by_its_listed_name_whatever_its_index_now() {
+    let driver = Arc::new(FakeCcd::default().unconnected());
+    let port = driver.serve().await;
+
+    let moved = IndiCamera::connect(&endpoint(port), 1).await;
+    assert!(matches!(moved, Err(CameraError::InvalidCameraIndex { index: 1, count: 1 })), "by index: {:?}", moved.err());
+    let camera = IndiCamera::connect_named(&endpoint(port), FAKE_CCD, 1).await.unwrap();
+    assert_eq!((camera.info().name.as_str(), camera.info().id), (FAKE_CCD, 1));
+    assert_eq!(camera.info().max_width, WIDTH as u32);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_name_the_server_does_not_have_fails_once_the_wait_is_over() {
+    let driver = Arc::new(FakeCcd::default());
+    let port = driver.serve().await;
+    let started = std::time::Instant::now();
+
+    let missing = IndiCamera::connect_named(&endpoint(port), "Guide CCD", 0).await;
+    assert!(matches!(&missing, Err(CameraError::OpenFailed(m)) if m.contains("Guide CCD")), "{:?}", missing.err());
+    assert!(started.elapsed() < Duration::from_secs(2), "waited {:?}", started.elapsed());
+}
+
+/// A driver that cannot open its camera says so at once (`CONNECTION` in Alert); the
+/// open used to wait out all 15 s regardless.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_driver_that_refuses_to_connect_fails_the_open_at_once_with_its_reason() {
+    let driver = Arc::new(FakeCcd::default().unconnected().refuses("No camera found"));
+    let port = driver.serve().await;
+    let started = std::time::Instant::now();
+
+    let refused = IndiCamera::connect(&endpoint(port), 0).await;
+    let Err(CameraError::OpenFailed(message)) = refused else { panic!("{:?}", refused.err()) };
+    assert!(message.contains("refused to connect: No camera found"), "{message}");
+    assert!(started.elapsed() < Duration::from_secs(2), "waited {:?}", started.elapsed());
+}
+
+/// Connected by another client a moment ago, its sensor not yet defined: the open waits
+/// for it rather than reading a 0x0 camera.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_device_still_connecting_is_waited_for_before_it_is_read() {
+    let driver = Arc::new(FakeCcd::default().connecting());
+    let port = driver.serve().await;
+    let camera = IndiCamera::connect(&endpoint(port), 0).await.unwrap();
+    assert_eq!((camera.info().max_width, camera.info().max_height), (WIDTH as u32, HEIGHT as u32));
+    assert_eq!(driver.count("newSwitchVector CONNECTION CONNECT"), 0, "already on");
+}
+
+/// A busy server keeps sending updates; only the device's own definitions hold the open
+/// back, so it does not wait out its whole 15 s deadline.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_busy_server_does_not_hold_the_open_back() {
+    let driver = Arc::new(FakeCcd::default().unconnected().chatty().colour("RGGB"));
+    let port = driver.serve().await;
+
+    let started = std::time::Instant::now();
+    let camera = IndiCamera::connect(&endpoint(port), 0).await.unwrap();
+    assert!(started.elapsed() < Duration::from_secs(2), "waited {:?}", started.elapsed());
+    assert_eq!(camera.info().bayer_pattern, Some(CfaPattern::Rggb));
 }
