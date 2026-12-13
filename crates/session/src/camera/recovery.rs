@@ -16,7 +16,7 @@ use super::install;
 use super::lifecycle::{self, DisconnectCause};
 use super::reconnect::OPEN_TIMEOUT;
 use night_amplifier_core::camera::identity::{self, DeviceIdentity};
-use night_amplifier_core::camera::{DeviceCatalog, OpenedCamera};
+use night_amplifier_core::camera::{CatalogScope, DeviceCatalog, OpenedCamera};
 use crate::capture::watchdog::{capture_watchdog_timeout, release_faulted_handle};
 use crate::error::{ApiError, ApiResult};
 use crate::state::{
@@ -226,7 +226,7 @@ pub(super) async fn reopen_for_recovery(
         .camera_in_role(recorded.role.other())
         .filter(|other| other.provider.eq_ignore_ascii_case(&recorded.provider))
         .map(|other| DeviceIdentity::of(&other.info).with_device_id(other.info.id));
-    let use_simulated = state.settings.snapshot().use_simulated_camera;
+    let scope = state.catalog_scope();
     let catalog = Arc::clone(&state.device_catalog);
     let expected = recorded.clone();
 
@@ -237,7 +237,7 @@ pub(super) async fn reopen_for_recovery(
         .pending_opens
         .run_bounded(OPEN_TIMEOUT, move || {
             let (mut opened, index) =
-                open_matching(catalog.as_ref(), &expected, other_role.as_ref(), use_simulated)?;
+                open_matching(catalog.as_ref(), &expected, other_role.as_ref(), &scope)?;
             install::verify_responsive(&mut opened.camera, &expected.id)?;
             Ok::<_, ApiError>((opened, index))
         })
@@ -296,10 +296,10 @@ fn open_matching(
     catalog: &dyn DeviceCatalog,
     recorded: &ConnectedCameraInfo,
     other_role: Option<&DeviceIdentity>,
-    use_simulated: bool,
+    scope: &CatalogScope,
 ) -> ApiResult<(OpenedCamera, usize)> {
     let listed = catalog
-        .identities(&recorded.provider, use_simulated)
+        .identities(&recorded.provider, scope)
         .map_err(|e| ApiError::CameraOpenFailed(e.to_string()))?;
     let expected = DeviceIdentity::of(&recorded.info);
     let candidates =
@@ -307,7 +307,7 @@ fn open_matching(
 
     let mut failure = ApiError::CameraOpenFailed(format!("'{}' is not connected", expected.name));
     for index in candidates {
-        let opened = match catalog.open(&recorded.provider, index, use_simulated) {
+        let opened = match catalog.open(&recorded.provider, index, scope) {
             Ok(opened) => opened,
             Err(e) => {
                 failure = ApiError::CameraOpenFailed(e.to_string());

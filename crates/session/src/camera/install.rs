@@ -16,7 +16,9 @@ use super::lifecycle::{
 use super::monitor;
 use super::reconnect::OPEN_TIMEOUT;
 use night_amplifier_core::camera::identity;
-use night_amplifier_core::camera::{Camera, CameraInfo, CameraLocator, DeviceIdentity, OpenedCamera};
+use night_amplifier_core::camera::{
+    Camera, CameraInfo, CameraLocator, CatalogScope, DeviceIdentity, OpenedCamera,
+};
 use crate::error::{ApiError, ApiResult};
 use crate::events::ServerEvent;
 use crate::state::{
@@ -40,14 +42,15 @@ pub(super) async fn locate(
     role: CameraRole,
     provider: &str,
     locator: &CameraLocator,
-    use_simulated: bool,
+    scope: &CatalogScope,
 ) -> ApiResult<(usize, DeviceIdentity)> {
     let catalog = Arc::clone(&state.device_catalog);
     let listing_provider = provider.to_string();
+    let scope = scope.clone();
     let listed = state
         .slot(role)
         .pending_opens
-        .run_bounded(OPEN_TIMEOUT, move || catalog.identities(&listing_provider, use_simulated))
+        .run_bounded(OPEN_TIMEOUT, move || catalog.identities(&listing_provider, &scope))
         .await
         .map_err(|e| stage_failed("listing cameras", e))?
         .map_err(|e| ApiError::CameraOpenFailed(e.to_string()))?;
@@ -107,7 +110,7 @@ pub(super) async fn open_verified(
     provider: &str,
     index: usize,
     locator: &CameraLocator,
-    use_simulated: bool,
+    scope: CatalogScope,
 ) -> ApiResult<OpenedCamera> {
     let catalog = Arc::clone(&state.device_catalog);
     let (camera_id, provider, locator) =
@@ -117,7 +120,7 @@ pub(super) async fn open_verified(
         .pending_opens
         .run_bounded(OPEN_TIMEOUT, move || {
             let mut opened = catalog
-                .open(&provider, index, use_simulated)
+                .open(&provider, index, &scope)
                 .map_err(|e| ApiError::CameraOpenFailed(e.to_string()))?;
             if let CameraLocator::Serial(serial) = &locator {
                 let found = opened.camera.info();

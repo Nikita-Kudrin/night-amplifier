@@ -4,7 +4,7 @@
 
 use super::*;
 use night_amplifier_core::camera::{
-    CameraEntry, CameraError, CameraInfo, CameraResult, DeviceCatalog, DeviceIdentity,
+    CameraEntry, CameraError, CameraInfo, CameraResult, CatalogScope, DeviceCatalog, DeviceIdentity,
     OpenedCamera,
 };
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -19,10 +19,10 @@ struct HungCatalog {
 }
 
 impl DeviceCatalog for HungCatalog {
-    fn provider_names(&self, _: bool) -> Vec<String> {
+    fn provider_names(&self, _: &CatalogScope) -> Vec<String> {
         vec!["Hung".to_string(), "Healthy".to_string()]
     }
-    fn list(&self, provider: &str, _: bool) -> CameraResult<Vec<CameraEntry>> {
+    fn list(&self, provider: &str, _: &CatalogScope) -> CameraResult<Vec<CameraEntry>> {
         if provider == "Healthy" {
             return Ok(vec![CameraEntry {
                 provider: provider.to_string(),
@@ -39,10 +39,10 @@ impl DeviceCatalog for HungCatalog {
         let _ = self.release.lock().unwrap().recv_timeout(Duration::from_secs(30));
         Ok(Vec::new())
     }
-    fn identities(&self, provider: &str, _: bool) -> CameraResult<Vec<DeviceIdentity>> {
+    fn identities(&self, provider: &str, _: &CatalogScope) -> CameraResult<Vec<DeviceIdentity>> {
         Err(CameraError::ProviderNotFound(provider.to_string()))
     }
-    fn open(&self, provider: &str, _: usize, _: bool) -> CameraResult<OpenedCamera> {
+    fn open(&self, provider: &str, _: usize, _: &CatalogScope) -> CameraResult<OpenedCamera> {
         Err(CameraError::ProviderNotFound(provider.to_string()))
     }
 }

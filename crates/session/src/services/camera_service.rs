@@ -8,11 +8,11 @@
 use std::sync::{Arc, Mutex};
 
 use night_amplifier_core::camera::identity::{self, DeviceIdentity};
-use night_amplifier_core::camera::{CameraEntry, CameraInfo};
+use night_amplifier_core::camera::{CameraEntry, CameraInfo, CatalogScope};
 use crate::camera::lifecycle;
 use crate::error::{ApiError, ApiResult};
 use crate::events::{CameraInfoResponse, CameraListEntry, ServerEvent};
-use crate::state::{AppState, CameraPhase, CameraRole, ConnectedCameraInfo, IndiServerMode, ViewSelection};
+use crate::state::{AppState, CameraPhase, CameraRole, ConnectedCameraInfo, ViewSelection};
 
 /// Service for managing camera operations
 pub struct CameraService;
@@ -91,18 +91,14 @@ impl CameraService {
     /// and announce the ones the last discovery did not find. A server that does not answer
     /// lists none: its cameras stayed listed after it had gone.
     pub(crate) fn spawn_indi_discovery(state: &Arc<AppState>) {
-        let settings = state.settings.snapshot();
-        let (host, port) = (settings.indi_server_host.clone(), settings.indi_server_port);
-        let off = settings.indi_server_mode == IndiServerMode::Off;
-        drop(settings);
-        if off || host.is_empty() {
+        let Some(endpoint) = state.catalog_scope().indi else {
             state.discovered_cameras.replace_indi(Vec::new());
             return;
-        }
+        };
 
         let state = Arc::clone(state);
         tokio::spawn(async move {
-            let provider = night_amplifier_core::camera::IndiProvider::new(host, port);
+            let provider = night_amplifier_core::camera::IndiProvider::at(endpoint);
             let found = match provider.list_cameras_async().await {
                 Ok(cameras) => cameras.into_iter().map(|camera| indi_list_item(&camera)).collect(),
                 Err(e) => {
@@ -131,11 +127,12 @@ impl CameraService {
     /// stuck, skipped: a wedged device costs one parked thread, not one per refresh.
     async fn discover_cameras(state: &AppState, use_simulated: bool) -> Vec<CameraEntry> {
         let catalog = Arc::clone(&state.device_catalog);
+        let scope = CatalogScope::vendors(use_simulated);
         let listings: Vec<_> = catalog
-            .provider_names(use_simulated)
+            .provider_names(&scope)
             .into_iter()
             .map(|provider| {
-                let catalog = Arc::clone(&catalog);
+                let (catalog, scope) = (Arc::clone(&catalog), scope.clone());
                 let calls = state.discovery_calls_for(&provider);
                 async move {
                     if !calls.wait_drained(Self::DISCOVERY_TIMEOUT).await {
@@ -148,7 +145,7 @@ impl CameraService {
                     let listing = provider.clone();
                     let listed = calls
                         .run_bounded(Self::DISCOVERY_TIMEOUT, move || {
-                            catalog.list(&listing, use_simulated)
+                            catalog.list(&listing, &scope)
                         })
                         .await;
                     match listed {

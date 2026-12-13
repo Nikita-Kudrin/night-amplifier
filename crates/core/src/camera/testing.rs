@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 
 use super::{
     mark_device_lost, Camera, CameraEntry, CameraError, CameraInfo, CameraResult, CameraStatus,
-    CaptureConfig, DeviceCatalog, DeviceIdentity, GainPresets, ImageFormat, OpenedCamera,
+    CaptureConfig, CatalogScope, DeviceCatalog, DeviceIdentity, GainPresets, ImageFormat, OpenedCamera,
     RawFrame, SensorType,
 };
 
@@ -422,11 +422,11 @@ impl FakeCatalog {
 }
 
 impl DeviceCatalog for FakeCatalog {
-    fn provider_names(&self, _use_simulated: bool) -> Vec<String> {
+    fn provider_names(&self, _scope: &CatalogScope) -> Vec<String> {
         vec![Self::PROVIDER.to_string()]
     }
 
-    fn list(&self, provider: &str, _use_simulated: bool) -> CameraResult<Vec<CameraEntry>> {
+    fn list(&self, provider: &str, _scope: &CatalogScope) -> CameraResult<Vec<CameraEntry>> {
         Self::check(provider)?;
         Ok(vec![CameraEntry {
             provider: Self::PROVIDER.to_string(),
@@ -435,12 +435,12 @@ impl DeviceCatalog for FakeCatalog {
         }])
     }
 
-    fn identities(&self, provider: &str, _use_simulated: bool) -> CameraResult<Vec<DeviceIdentity>> {
+    fn identities(&self, provider: &str, _scope: &CatalogScope) -> CameraResult<Vec<DeviceIdentity>> {
         Self::check(provider)?;
         Ok(vec![DeviceIdentity::of(&self.info)])
     }
 
-    fn open(&self, provider: &str, index: usize, _use_simulated: bool) -> CameraResult<OpenedCamera> {
+    fn open(&self, provider: &str, index: usize, _scope: &CatalogScope) -> CameraResult<OpenedCamera> {
         Self::check(provider)?;
         if index != 0 {
             return Err(CameraError::InvalidCameraIndex { index, count: 1 });

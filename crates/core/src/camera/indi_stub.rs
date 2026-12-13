@@ -1,15 +1,16 @@
 //! Stub implementation for INDI when the feature is disabled
 
-use crate::camera::{Camera, CameraError, CameraInfo, CameraProvider, CameraResult};
+use crate::camera::{Camera, CameraError, CameraInfo, CameraProvider, CameraResult, IndiEndpoint};
 
-pub struct IndiProvider {
-    pub host: String,
-    pub port: u16,
-}
+pub struct IndiProvider;
 
 impl IndiProvider {
-    pub fn new(host: String, port: u16) -> Self {
-        Self { host, port }
+    pub fn new(_host: String, _port: u16) -> Self {
+        Self
+    }
+
+    pub fn at(_endpoint: IndiEndpoint) -> Self {
+        Self
     }
 
     pub async fn list_cameras_async(&self) -> CameraResult<Vec<CameraInfo>> {

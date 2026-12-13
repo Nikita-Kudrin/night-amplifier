@@ -12,7 +12,7 @@ use super::tests::eventually;
 use super::{lifecycle, reconnect};
 use night_amplifier_core::camera::testing::{CameraControls, FakeCamera};
 use night_amplifier_core::camera::{
-    CameraEntry, CameraError, CameraInfo, CameraResult, DeviceCatalog, DeviceIdentity,
+    CameraEntry, CameraError, CameraInfo, CameraResult, CatalogScope, DeviceCatalog, DeviceIdentity,
     ImageFormat, OpenedCamera, SensorType,
 };
 use crate::camera::lifecycle::DisconnectCause;
@@ -125,11 +125,11 @@ impl FakeCatalog {
 }
 
 impl DeviceCatalog for FakeCatalog {
-    fn provider_names(&self, _use_simulated: bool) -> Vec<String> {
+    fn provider_names(&self, _scope: &CatalogScope) -> Vec<String> {
         vec![PROVIDER.to_string()]
     }
 
-    fn list(&self, provider: &str, _use_simulated: bool) -> CameraResult<Vec<CameraEntry>> {
+    fn list(&self, provider: &str, _scope: &CatalogScope) -> CameraResult<Vec<CameraEntry>> {
         Self::check_provider(provider)?;
         Ok(self
             .devices
@@ -145,7 +145,7 @@ impl DeviceCatalog for FakeCatalog {
             .collect())
     }
 
-    fn identities(&self, provider: &str, _use_simulated: bool) -> CameraResult<Vec<DeviceIdentity>> {
+    fn identities(&self, provider: &str, _scope: &CatalogScope) -> CameraResult<Vec<DeviceIdentity>> {
         Self::check_provider(provider)?;
         Ok(self
             .devices
@@ -158,7 +158,7 @@ impl DeviceCatalog for FakeCatalog {
             .collect())
     }
 
-    fn open(&self, provider: &str, index: usize, _use_simulated: bool) -> CameraResult<OpenedCamera> {
+    fn open(&self, provider: &str, index: usize, _scope: &CatalogScope) -> CameraResult<OpenedCamera> {
         Self::check_provider(provider)?;
         self.open_calls.fetch_add(1, Ordering::SeqCst);
         let listed = self.devices.lock().unwrap().get(index).cloned();

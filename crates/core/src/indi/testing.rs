@@ -1,11 +1,15 @@
-//! A scripted INDI server on a real local socket, for probe, detection and API tests.
+//! Scripted INDI servers on real local sockets: [`FakeIndiServer`] answers probes and
+//! detection, [`FakeCcd`] is a camera driver the client, XML and FITS decoding run against.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use base64::prelude::BASE64_STANDARD;
+use base64::Engine;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::mpsc;
 use tokio::time::Instant;
 
 /// What the fake answers.
@@ -107,4 +111,236 @@ pub fn libindi_definitions(drivers: &[(&str, u32)]) -> String {
             )
         })
         .collect()
+}
+
+/// The fake CCD's device name and sensor size.
+pub const FAKE_CCD: &str = "CCD Simulator";
+pub const FAKE_CCD_WIDTH: usize = 8;
+pub const FAKE_CCD_HEIGHT: usize = 4;
+
+/// A CCD driver behind indiserver, scripted over a real socket, and every message any of
+/// its clients sent it. Every client is served: a Connect lists on one and opens on another.
+#[derive(Default)]
+pub struct FakeCcd {
+    video: bool,
+    compressed: bool,
+    silent: bool,
+    unconnected: bool,
+    connected: AtomicBool,
+    received: Mutex<Vec<String>>,
+}
+
+impl FakeCcd {
+    /// Defines `CCD_VIDEO_STREAM` and streams while it is on, as drivers do: 8-bit `.stream`
+    /// BLOBs every 20 ms. Another client streams too, so one arrives before each exposure's.
+    pub fn video(self) -> Self {
+        Self { video: true, ..self }
+    }
+
+    /// Sends exposures as `.fits.fz`, as a driver with `CCD_COMPRESSION` left on does.
+    pub fn compressed(self) -> Self {
+        Self { compressed: true, ..self }
+    }
+
+    /// Never answers an exposure, so only a cancel ends one.
+    pub fn silent(self) -> Self {
+        Self { silent: true, ..self }
+    }
+
+    /// As libindi drivers do: only `CONNECTION` (off) and `DRIVER_INFO` until a client
+    /// switches `CONNECT` on, and the CCD's properties after.
+    pub fn unconnected(self) -> Self {
+        Self { unconnected: true, ..self }
+    }
+
+    /// Listen on a local port and serve every client that connects.
+    pub async fn serve(self: &Arc<Self>) -> u16 {
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind a local port");
+        let port = listener.local_addr().expect("a bound address").port();
+        let driver = Arc::clone(self);
+        tokio::spawn(async move {
+            while let Ok((socket, _)) = listener.accept().await {
+                tokio::spawn(serve_ccd(Arc::clone(&driver), socket));
+            }
+        });
+        port
+    }
+
+    fn defines_ccd(&self) -> bool {
+        !self.unconnected || self.connected.load(Ordering::SeqCst)
+    }
+
+    /// `newNumberVector CCD_EXPOSURE`, `newSwitchVector CCD_VIDEO_STREAM STREAM_ON`, …:
+    /// the tag, the property and the switch turned on, in the order they arrived.
+    pub fn sent(&self) -> Vec<String> {
+        self.log().iter().map(|xml| summary(xml)).collect()
+    }
+
+    pub fn count(&self, summary: &str) -> usize {
+        self.sent().iter().filter(|sent| *sent == summary).count()
+    }
+
+    /// What was sent, once nothing more has arrived for 50 ms: the socket is read on
+    /// its own task, so a capture can return before its last message is.
+    pub async fn settled(&self) -> Vec<String> {
+        loop {
+            let seen = self.log().len();
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            if self.log().len() == seen {
+                return self.sent();
+            }
+        }
+    }
+
+    pub fn clear(&self) {
+        self.log().clear();
+    }
+
+    fn log(&self) -> std::sync::MutexGuard<'_, Vec<String>> {
+        self.received.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+fn attribute<'a>(xml: &'a str, name: &str) -> Option<&'a str> {
+    let start = xml.find(&format!("{name}=\""))? + name.len() + 2;
+    Some(&xml[start..start + xml[start..].find('"')?])
+}
+
+fn summary(xml: &str) -> String {
+    let tag = xml.trim_start_matches('<').split([' ', '>', '/']).next().unwrap_or("");
+    let mut summary = format!("{tag} {}", attribute(xml, "name").unwrap_or(""));
+    let switched_on = xml
+        .split("<oneSwitch ")
+        .skip(1)
+        .find(|element| element.contains(">On<"))
+        .and_then(|element| attribute(element, "name"));
+    if let Some(on) = switched_on {
+        summary.push(' ');
+        summary.push_str(on);
+    }
+    summary.trim_end().to_string()
+}
+
+/// A FITS file of 16-bit pixels counting up from 1000.
+fn fits_frame() -> Vec<u8> {
+    let mut header = String::new();
+    for record in [
+        "SIMPLE  =                    T".to_string(),
+        "BITPIX  =                   16".to_string(),
+        "NAXIS   =                    2".to_string(),
+        format!("NAXIS1  = {FAKE_CCD_WIDTH:>20}"),
+        format!("NAXIS2  = {FAKE_CCD_HEIGHT:>20}"),
+        "END".to_string(),
+    ] {
+        header.push_str(&format!("{record:<80}"));
+    }
+    let mut fits = format!("{header:<2880}").into_bytes();
+    for value in 0..(FAKE_CCD_WIDTH * FAKE_CCD_HEIGHT) as u16 {
+        fits.extend_from_slice(&(1000 + value).to_be_bytes());
+    }
+    fits.resize(2880 * 2, 0);
+    fits
+}
+
+/// Formatted as indiserver writes it: single quotes, each value on a line of its own.
+fn blob_message(format: &str, bytes: &[u8]) -> String {
+    format!(
+        "<setBLOBVector device='{FAKE_CCD}' name='CCD1' state='Ok'>\n  <oneBLOB\n    name='CCD1'\n    size='{}'\n    format='{format}'>\n{}\n  </oneBLOB>\n</setBLOBVector>\n",
+        bytes.len(),
+        BASE64_STANDARD.encode(bytes)
+    )
+}
+
+/// A video stream's frame: raw 8-bit pixels, no header.
+fn stream_frame() -> String {
+    blob_message(".stream", &[0x80; FAKE_CCD_WIDTH * FAKE_CCD_HEIGHT])
+}
+
+impl FakeCcd {
+    fn exposure(&self) -> String {
+        let format = if self.compressed { ".fits.fz" } else { ".fits" };
+        let frame = blob_message(format, &fits_frame());
+        if self.video { stream_frame() + &frame } else { frame }
+    }
+}
+
+fn definitions(video: bool) -> String {
+    let number = |name: &str, value: usize| {
+        format!("  <defNumber name='{name}' min='0' max='10000' step='1'>\n{value}\n  </defNumber>\n")
+    };
+    let mut xml = format!(
+        "<defNumberVector device='{FAKE_CCD}' name='CCD_EXPOSURE' state='Idle'>\n{}</defNumberVector>\n\
+         <defNumberVector device='{FAKE_CCD}' name='CCD_INFO' state='Idle'>\n{}{}</defNumberVector>\n",
+        number("CCD_EXPOSURE_VALUE", 1),
+        number("CCD_MAX_X", FAKE_CCD_WIDTH),
+        number("CCD_MAX_Y", FAKE_CCD_HEIGHT),
+    );
+    if video {
+        xml.push_str(&format!(
+            "<defSwitchVector device='{FAKE_CCD}' name='CCD_VIDEO_STREAM' state='Idle' rule='OneOfMany'>\n  \
+             <defSwitch name='STREAM_ON'>\nOff\n  </defSwitch>\n  \
+             <defSwitch name='STREAM_OFF'>\nOn\n  </defSwitch>\n</defSwitchVector>\n"
+        ));
+    }
+    xml
+}
+
+/// `CONNECTION` off and a CCD's `DRIVER_INFO`, as `indi_simulator_ccd` defines them.
+fn driver_identity() -> String {
+    format!(
+        "<defSwitchVector device='{FAKE_CCD}' name='CONNECTION' state='Idle' rule='OneOfMany'>\n  \
+         <defSwitch name='CONNECT'>\nOff\n  </defSwitch>\n  \
+         <defSwitch name='DISCONNECT'>\nOn\n  </defSwitch>\n</defSwitchVector>\n\
+         <defTextVector device='{FAKE_CCD}' name='DRIVER_INFO' state='Idle'>\n  \
+         <defText name='DRIVER_INTERFACE'>\n22\n  </defText>\n</defTextVector>\n"
+    )
+}
+
+/// Serves one client: definitions on `getProperties`, a frame per `CCD_EXPOSURE`, and
+/// a frame every 20 ms while the stream is on.
+async fn serve_ccd(driver: Arc<FakeCcd>, socket: TcpStream) {
+    let (mut read, mut write) = socket.into_split();
+    let (out, mut outgoing) = mpsc::unbounded_channel::<String>();
+    tokio::spawn(async move {
+        while let Some(xml) = outgoing.recv().await {
+            if write.write_all(xml.as_bytes()).await.is_err() {
+                break;
+            }
+        }
+    });
+    let streaming = Arc::new(AtomicBool::new(false));
+    let mut pending = String::new();
+    let mut chunk = [0u8; 4096];
+    while let Ok(n @ 1..) = read.read(&mut chunk).await {
+        pending.push_str(&String::from_utf8_lossy(&chunk[..n]));
+        while let Some(end) = pending.find('\n') {
+            let xml = pending[..end].trim().to_string();
+            pending.drain(..=end);
+            driver.log().push(xml.clone());
+            match summary(&xml).as_str() {
+                "getProperties" if driver.defines_ccd() => drop(out.send(definitions(driver.video))),
+                "getProperties" => drop(out.send(driver_identity())),
+                "newSwitchVector CONNECTION CONNECT" => {
+                    driver.connected.store(true, Ordering::SeqCst);
+                    drop(out.send(definitions(driver.video)))
+                }
+                "newNumberVector CCD_EXPOSURE" if !driver.silent => drop(out.send(driver.exposure())),
+                "newSwitchVector CCD_VIDEO_STREAM STREAM_ON" => {
+                    streaming.store(true, Ordering::SeqCst);
+                    stream_blobs(Arc::clone(&streaming), out.clone());
+                }
+                "newSwitchVector CCD_VIDEO_STREAM STREAM_OFF" => streaming.store(false, Ordering::SeqCst),
+                _ => {}
+            }
+        }
+    }
+}
+
+/// A video stream: a frame every 20 ms until `streaming` drops or the client goes away.
+fn stream_blobs(streaming: Arc<AtomicBool>, out: mpsc::UnboundedSender<String>) {
+    tokio::spawn(async move {
+        while streaming.load(Ordering::SeqCst) && out.send(stream_frame()).is_ok() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    });
 }
