@@ -35,7 +35,6 @@
 //! - `fixture_processing` - Long-running tests that process complete fixture sets
 
 pub mod auto_crop_tests;
-pub mod background_tests;
 pub mod bad_subs_scan;
 pub mod cfa_tests;
 pub mod common;

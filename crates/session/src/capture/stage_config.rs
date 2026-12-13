@@ -7,7 +7,7 @@
 //! Split out of `pipeline.rs` once it grew too large to read "what should this
 //! stage be configured as" and "run a frame through the stack" as one thing.
 
-use night_amplifier_core::background::{BackgroundConfig, BackgroundExtractionAlgorithm};
+use night_amplifier_core::background::BackgroundConfig;
 use night_amplifier_core::camera::{CameraInfo, CameraResult, RawFrame};
 use night_amplifier_core::cfa::{CfaFrame, CfaPipeline, FpnFilter, HotPixelConfig, HotPixelFilter};
 use night_amplifier_core::debayer::DebayerAlgorithm;
@@ -94,20 +94,9 @@ pub fn correct_and_demosaic(
 }
 
 /// Background configuration from capture settings. Independent of the stretch mode: the
-/// extractor masks the target itself, so every mode subtracts the whole gradient.
+/// plugin masks the target itself, so every mode subtracts the whole gradient.
 pub fn get_background_config(settings: &CaptureSettings) -> BackgroundConfig {
     BackgroundConfig::default().with_algorithm(settings.background_extraction_algorithm)
-}
-
-/// The algorithm a frame runs: the observer's, or Grid while RBF has no licensed plugin
-/// (Community reading a Pro file, a lapsed licence). Unresolved, every frame's estimate
-/// failed and the gradient stayed; the saved choice is left alone, as `resolve_rejection`
-/// leaves the rejection method, so a renewed licence gets RBF back on the next frame.
-fn resolve_background_algorithm(settings: &CaptureSettings, plugins: &Plugins) -> BackgroundExtractionAlgorithm {
-    match settings.background_extraction_algorithm {
-        BackgroundExtractionAlgorithm::Rbf if plugins.background().is_none() => BackgroundExtractionAlgorithm::GridBilinear,
-        algorithm => algorithm,
-    }
 }
 
 /// The sky level the black floor's percentage is quoted against.
@@ -251,17 +240,19 @@ pub fn get_render_pipeline_config(
     // saved choices alone (the rule `denoise_config` states). The gradient model read a lunar
     // disc as gradient (maria to black, its grid printed past the limb, Moon_Mosaic 19_47_45's
     // median at 4 of 255), neutralising a black sky turned Jupiter green, and the S-curve
-    // clipped every disc past ~48 % of full scale. Background off holds neutralisation off too.
+    // clipped every disc past ~48 % of full scale.
     let tone = settings.stacking_type.tone_profile();
     let deep_sky = tone == ToneProfile::DeepSky;
 
-    // Set configuration first, then explicit toggle last to override the config's auto-enable
+    // Neutralisation is Community's: its own switch, never Pro-gated, and off for planetary
+    // as every deep-sky stage is. The gradient model is Pro's, gated on a licensed plugin as
+    // the boost is (a lapsed licence holds the stage off, the saved choice kept for a
+    // renewal). Config first, then the toggles.
     let mut config = RenderPipelineConfig::new()
         .with_plugins(plugins.clone())
-        .with_background_config(
-            get_background_config(settings).with_algorithm(resolve_background_algorithm(settings, plugins)),
-        )
-        .with_background_subtraction(settings.background_subtraction && deep_sky);
+        .with_background_neutralization(settings.background_neutralization && deep_sky)
+        .with_background_config(get_background_config(settings))
+        .with_background_subtraction(settings.background_subtraction && deep_sky && plugins.background().is_some());
     config.tone = tone;
     if !deep_sky {
         config.daylight_balance = settings.daylight_balance;
@@ -386,16 +377,11 @@ mod tests {
     /// one the frame runs what Community runs, and the saved choice is not touched.
     #[test]
     fn pro_stages_reach_the_render_only_with_a_plugin_to_run_them() {
-        use night_amplifier_core::background::{BackgroundAlgorithmPlugin, BackgroundModel};
+        use night_amplifier_core::background::BackgroundExtractionAlgorithm;
+        use night_amplifier_core::plugins::testing::FakeBackground;
         use night_amplifier_core::render::stretch::{SaturationBoostConfig, SaturationPlugin};
         use std::sync::Arc;
 
-        struct Rbf;
-        impl BackgroundAlgorithmPlugin for Rbf {
-            fn estimate_rbf(&self, _: &Frame, _: &BackgroundConfig) -> night_amplifier_core::error::Result<BackgroundModel> {
-                unreachable!("only configured here")
-            }
-        }
         struct Boost;
         impl SaturationPlugin for Boost {
             fn apply_boost(&self, _: &mut Frame, _: &SaturationBoostConfig) -> night_amplifier_core::error::Result<()> {
@@ -405,46 +391,82 @@ mod tests {
         }
 
         let settings = CaptureSettings {
+            background_subtraction: true,
             background_extraction_algorithm: BackgroundExtractionAlgorithm::Rbf,
             saturation_boost: true,
             ..Default::default()
         };
         let pro = Plugins::none()
-            .with_background(Arc::new(Rbf))
+            .with_background(Arc::new(FakeBackground::flat(0.0)))
             .with_saturation(Arc::new(Boost))
             .always_licensed();
         for (plugins, licensed) in [(pro, true), (Plugins::none(), false)] {
             let config = get_render_pipeline_config(&settings, &plugins, false);
-            let expected = if licensed { BackgroundExtractionAlgorithm::Rbf } else { BackgroundExtractionAlgorithm::GridBilinear };
-            assert_eq!(config.background_config.algorithm, expected, "{plugins:?}");
+            assert_eq!(config.background_subtraction, licensed, "{plugins:?}");
+            assert_eq!(config.background_config.algorithm, BackgroundExtractionAlgorithm::Rbf, "{plugins:?}");
+            assert!(config.neutralize_background, "neutralisation is Community's: {plugins:?}");
             assert_eq!(config.saturation_boost, licensed, "{plugins:?}");
         }
+        assert!(settings.background_subtraction, "the saved choice is kept for a renewal");
         assert_eq!(settings.background_extraction_algorithm, BackgroundExtractionAlgorithm::Rbf);
+    }
+
+    /// Neutralisation has its own switch, on by default and never Pro-gated: it follows the
+    /// setting with or without a background plugin, and background subtraction's switch
+    /// does not move it either way.
+    #[test]
+    fn background_neutralisation_follows_its_own_switch() {
+        assert!(CaptureSettings::default().background_neutralization, "on by default");
+        for plugins in [Plugins::none(), with_background()] {
+            for background_subtraction in [false, true] {
+                for neutralization in [true, false] {
+                    let settings = CaptureSettings {
+                        background_neutralization: neutralization,
+                        background_subtraction,
+                        ..Default::default()
+                    };
+                    for for_fits in [false, true] {
+                        let config = get_render_pipeline_config(&settings, &plugins, for_fits);
+                        assert_eq!(
+                            config.neutralize_background, neutralization,
+                            "{plugins:?} subtraction {background_subtraction} fits {for_fits}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// A plugin set with background removal, licence aside, for the toggles' tests.
+    fn with_background() -> Plugins {
+        use night_amplifier_core::plugins::testing::FakeBackground;
+        Plugins::none().with_background(std::sync::Arc::new(FakeBackground::flat(0.0))).always_licensed()
     }
 
     #[test]
     fn test_get_render_pipeline_config_respects_toggles() {
+        let plugins = with_background();
         // Test 1: Both enabled
         let mut settings = CaptureSettings {
             background_subtraction: true,
             auto_stretch: true,
             ..Default::default()
         };
-        let config = get_render_pipeline_config(&settings, &Plugins::none(), false);
+        let config = get_render_pipeline_config(&settings, &plugins, false);
         assert!(config.background_subtraction);
         assert!(config.auto_stretch);
 
         // Test 2: Both disabled
         settings.background_subtraction = false;
         settings.auto_stretch = false;
-        let config = get_render_pipeline_config(&settings, &Plugins::none(), false);
+        let config = get_render_pipeline_config(&settings, &plugins, false);
         assert!(!config.background_subtraction);
         assert!(!config.auto_stretch);
 
         // Test 3: Mixed
         settings.background_subtraction = true;
         settings.auto_stretch = false;
-        let config = get_render_pipeline_config(&settings, &Plugins::none(), false);
+        let config = get_render_pipeline_config(&settings, &plugins, false);
         assert!(config.background_subtraction);
         assert!(!config.auto_stretch);
     }
@@ -732,9 +754,10 @@ mod tests {
             }
             fn apply_boost_slice(&self, _: &mut [f32], _: &SaturationBoostConfig) {}
         }
-        let plugins = Plugins::none().with_saturation(std::sync::Arc::new(Boost)).always_licensed();
+        let plugins = with_background().with_saturation(std::sync::Arc::new(Boost)).always_licensed();
         let mut settings = CaptureSettings {
             background_subtraction: true,
+            background_neutralization: true,
             saturation_boost: true,
             auto_stretch: true,
             ..Default::default()
@@ -750,6 +773,7 @@ mod tests {
             let deep_sky = tone == ToneProfile::DeepSky;
             let config = get_render_pipeline_config(&settings, &plugins, false);
             assert_eq!(config.tone, tone, "{stacking_type:?}");
+            assert_eq!(config.neutralize_background, deep_sky, "{stacking_type:?}: neutralisation");
             assert_eq!(config.background_subtraction, deep_sky, "{stacking_type:?}: background");
             assert_eq!(config.saturation_boost, deep_sky, "{stacking_type:?}: saturation boost");
             assert_eq!(config.contrast, deep_sky, "{stacking_type:?}: S-curve");
@@ -757,7 +781,10 @@ mod tests {
             let fits = get_render_pipeline_config(&settings, &plugins, true);
             assert_eq!(fits.background_subtraction, deep_sky, "{stacking_type:?}: the saved FITS");
         }
-        assert!(settings.background_subtraction && settings.saturation_boost, "saved choices untouched");
+        assert!(
+            settings.background_subtraction && settings.background_neutralization && settings.saturation_boost,
+            "saved choices untouched"
+        );
     }
 
     /// Eyepiece intensity moves the deep-sky solve's sky target and black point; Planetary
@@ -862,7 +889,7 @@ mod tests {
     /// 8-bit conversion and must not follow the frame onto disk.
     #[test]
     fn fits_output_never_carries_the_display_transform() {
-        let mut settings = CaptureSettings::default();
+        let mut settings = CaptureSettings { background_subtraction: true, ..CaptureSettings::default() };
         settings.eyepiece.black_floor = 0.05;
         settings.eyepiece.dither = true;
 
@@ -873,7 +900,7 @@ mod tests {
         // linear data that is meant to be re-stretched later.
         settings.eyepiece.black_floor = -0.05;
         settings.eyepiece.darker_sky = true;
-        let config = get_render_pipeline_config(&settings, &Plugins::none(), true);
+        let config = get_render_pipeline_config(&settings, &with_background(), true);
         assert!(config.display.is_plain());
         assert!(config.shadow_floor.is_none());
 
@@ -890,8 +917,9 @@ mod tests {
             "saved FITS must not carry the contrast S-curve"
         );
 
-        // The two stages that are wanted on disk stay on, so this test cannot pass by
+        // The stages that are wanted on disk stay on, so this test cannot pass by
         // disabling the whole pipeline.
+        assert!(config.neutralize_background);
         assert!(config.background_subtraction);
         assert!(config.scnr);
     }

@@ -94,6 +94,7 @@ pub fn optics_change(
 /// The Pro features a request may switch on, read once from the licence and plugins.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct ProFeatures {
+    pub background_subtraction: bool,
     pub saturation_boost: bool,
     pub multi_point_planetary: bool,
 }
@@ -101,6 +102,7 @@ pub(crate) struct ProFeatures {
 impl ProFeatures {
     fn of(plugins: &Plugins) -> Self {
         Self {
+            background_subtraction: plugins.background().is_some(),
             saturation_boost: plugins.saturation().is_some(),
             multi_point_planetary: plugins.planetary().is_some(),
         }
@@ -159,6 +161,9 @@ pub(crate) fn check(
         }
     }
 
+    if request.background_subtraction == Some(true) && !pro.background_subtraction {
+        return Err(ApiError::ProFeatureRequired("Background Subtraction"));
+    }
     if request.saturation_boost == Some(true) && !pro.saturation_boost {
         return Err(ApiError::ProFeatureRequired("Shadow Saturation Boost"));
     }
@@ -235,7 +240,8 @@ pub(crate) fn apply(
 
     copy_present!(request => settings;
         auto_stretch, stacking, rejection_sigma, rejection_method, background_subtraction,
-        background_extraction_algorithm, raw_frame_saving, save_stacked_image, stacking_type,
+        background_extraction_algorithm, background_neutralization, raw_frame_saving,
+        save_stacked_image, stacking_type,
         weighting_preset, stretch_aggressiveness, auto_stretch_intensity, saturation_boost,
         saturation_boost_strength, use_simulated_camera, simulated_preload_images,
         show_focus_image, force_focus_image_now, planetary_auto_tracking,

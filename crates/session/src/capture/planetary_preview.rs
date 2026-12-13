@@ -82,16 +82,16 @@ mod tests {
         .unwrap()
     }
 
-    /// Background subtraction on, as it ships: a Planetary frame leaves the preview as its input,
-    /// every pixel, with its black point beside it, so no spatial stage ran.
+    /// Background subtraction on, as Pro ships it: a Planetary frame leaves the preview as its
+    /// input, every pixel, with its black point beside it, so no spatial stage ran.
     #[test]
     fn a_planetary_frame_leaves_as_its_input_with_its_black_point_beside_it() {
         let settings = CaptureSettings {
             stacking_type: StackingType::Planetary,
             daylight_balance: DaylightBalance::IDENTITY,
+            background_subtraction: true,
             ..Default::default()
         };
-        assert!(settings.background_subtraction);
         let input = disc([1.0; 3]);
         let mut frame = input.clone();
         let rendered = render(&mut frame, &settings);

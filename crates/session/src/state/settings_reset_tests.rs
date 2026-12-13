@@ -23,6 +23,7 @@ const RESET: &[&str] = &[
     "auto_stretch_intensity",
     "background_subtraction",
     "background_extraction_algorithm",
+    "background_neutralization",
     "saturation_boost",
     "saturation_boost_strength",
     "raw_frame_saving",
@@ -105,11 +106,12 @@ fn edited() -> CaptureSettings {
         preview_resolution: Resolution::Hd1080,
         streaming_resolution: Resolution::Qhd1440,
         auto_stretch_intensity: 0.7,
-        background_subtraction: false,
+        background_subtraction: !defaults.background_subtraction,
         background_extraction_algorithm: match defaults.background_extraction_algorithm {
             BackgroundExtractionAlgorithm::Rbf => BackgroundExtractionAlgorithm::GridBilinear,
             _ => BackgroundExtractionAlgorithm::Rbf,
         },
+        background_neutralization: !defaults.background_neutralization,
         saturation_boost: !defaults.saturation_boost,
         saturation_boost_strength: 0.6,
         raw_frame_saving: RawFrameSaving {

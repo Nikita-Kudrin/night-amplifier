@@ -46,6 +46,7 @@ fn non_default_settings() -> CaptureSettings {
         rejection_method: RejectionMethod::SigmaClip,
         background_subtraction: false,
         background_extraction_algorithm: BackgroundExtractionAlgorithm::default(),
+        background_neutralization: false,
         raw_frame_saving: RawFrameSaving {
             live_view: true,
             wanderer: false,
@@ -362,16 +363,16 @@ fn test_a_snapshot_without_the_flag_is_discarded() {
 #[test]
 fn test_a_snapshot_missing_a_field_restores_that_settings_default() {
     let snapshot: FocusModeSnapshot = serde_json::from_value(serde_json::json!({
-        "background_subtraction": true,
+        "dither": false,
     }))
     .unwrap();
 
     let defaults = CaptureSettings::default();
+    assert!(!snapshot.dither);
     assert_eq!(snapshot.background_subtraction, defaults.background_subtraction);
     assert_eq!(snapshot.fpn_removal, defaults.sensor_correction.fpn_removal);
     assert_eq!(snapshot.denoise_chroma, defaults.denoise.chroma);
     assert_eq!(snapshot.denoise_luma_strength, defaults.denoise.luma_strength);
-    assert_eq!(snapshot.dither, defaults.eyepiece.dither);
     assert_eq!(snapshot.saturation_boost, defaults.saturation_boost);
 }
 
@@ -417,6 +418,7 @@ fn test_save_and_load_settings() {
         rejection_method: RejectionMethod::WinsorizedSigmaClip,
         background_subtraction: true,
         background_extraction_algorithm: BackgroundExtractionAlgorithm::Rbf,
+        background_neutralization: false,
         raw_frame_saving: RawFrameSaving::default(),
         save_stacked_image: true,
         stacking_type: StackingType::DeepSky,
@@ -869,7 +871,12 @@ fn a_file_that_switched_hot_pixel_rejection_off_still_loads() {
     assert!(restored.focus_mode);
     assert!(restored.focus_mode_snapshot.is_some());
 
-    crate::state::focus_mode::set(&mut restored, false, &night_amplifier_core::plugins::Plugins::none());
+    // Leaving the mode with the background plugin the file's install had, so its
+    // snapshot's `background_subtraction` is handed back (a Pro stage, gated on it).
+    let plugins = night_amplifier_core::plugins::Plugins::none()
+        .with_background(std::sync::Arc::new(night_amplifier_core::plugins::testing::FakeBackground::flat(0.0)))
+        .always_licensed();
+    crate::state::focus_mode::set(&mut restored, false, &plugins);
     assert!(restored.sensor_correction.fpn_removal);
     assert!(restored.background_subtraction);
 
@@ -1029,6 +1036,23 @@ fn a_file_without_a_background_algorithm_loads_the_builds_best_one() {
         CaptureSettings::default().background_extraction_algorithm,
         BackgroundExtractionAlgorithm::GridBilinear
     );
+}
+
+/// Neutralisation used to ride on the Background Subtraction toggle; a file from before it
+/// had a switch of its own loads with it on, whatever that toggle says, so a Community
+/// observer who had background subtraction off does not lose the cast's correction.
+#[test]
+fn a_file_without_a_neutralisation_switch_loads_it_on() {
+    for background_subtraction in [false, true] {
+        let mut json = written(&CaptureSettings {
+            background_subtraction,
+            background_neutralization: false,
+            ..CaptureSettings::default()
+        });
+        json.as_object_mut().unwrap().remove("background_neutralization");
+        assert!(read(json).background_neutralization, "subtraction {background_subtraction}");
+    }
+    assert!(CaptureSettings::default().background_neutralization);
 }
 
 /// A hand-edited file is held to the same ranges the API holds a request to, in every

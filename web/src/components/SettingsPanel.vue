@@ -28,7 +28,7 @@ const settings = useSettings()
 const applySettings = useApplySettings()
 const hasGuideCamera = useHasGuideCamera()
 const {
-  rbfBackground,
+  backgroundSubtraction,
   saturationBoost,
   denoise: denoiseAvailable,
   aiDenoise: aiDenoiseAvailable,
@@ -124,7 +124,7 @@ function applyGroup(...[key, value]: SettingApply) {
         :settings="localSettings"
         :focus-mode="focusMode"
         :planetary="stackingType === STACKING_TYPES.PLANETARY"
-        :rbf-background-available="rbfBackground"
+        :background-subtraction-available="backgroundSubtraction"
         :saturation-boost-available="saturationBoost"
         @apply="applyGroup"
     />

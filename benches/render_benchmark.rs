@@ -1,5 +1,4 @@
 use criterion::{criterion_group, criterion_main, BatchSize, Criterion, SamplingMode};
-use night_amplifier::background::{BackgroundConfig, BackgroundExtractor};
 use night_amplifier::frame::Frame;
 use night_amplifier::render::stretch::apply_fused_stretch_frame;
 use night_amplifier::{auto_stretch_frame, AutoStretchConfig};
@@ -27,38 +26,6 @@ fn create_test_frame(width: usize, height: usize, channels: usize) -> Frame {
         }
     }
     frame
-}
-
-fn bench_subtract_from(c: &mut Criterion) {
-    let frame = create_test_frame(2712, 1538, 3);
-    let config = BackgroundConfig::default();
-    let extractor = BackgroundExtractor::new(config);
-    let model = extractor.estimate(&frame).unwrap();
-
-    let mut group = c.benchmark_group("background_subtract");
-    // Every case here is >= 100 ms, and criterion's default linear scheme wants
-    // 1+2+...+10 = 55 iterations per case. Flat keeps each inside its 2 s budget.
-    group.sampling_mode(SamplingMode::Flat);
-    group.sample_size(10);
-    group.warm_up_time(Duration::from_millis(200));
-    group.measurement_time(Duration::from_secs(2));
-
-    // ~2.7 ms per call (edge profiles included), so 44 clones (~2.2 GB live, see the module
-    // comment on why that's the minimum rather than a padded figure) clears ~119 ms.
-    const REPS: usize = 44;
-    group.bench_function(format!("subtract_from_x{}", REPS), |b| {
-        b.iter_batched_ref(
-            || vec![frame.clone(); REPS],
-            |frames| {
-                for test_frame in frames.iter_mut() {
-                    model.subtract_from(black_box(test_frame));
-                }
-            },
-            BatchSize::LargeInput,
-        )
-    });
-
-    group.finish();
 }
 
 fn bench_auto_stretch(c: &mut Criterion) {
@@ -196,7 +163,6 @@ fn bench_white_balance_grid(c: &mut Criterion) {
 
 criterion_group!(
     benches,
-    bench_subtract_from,
     bench_auto_stretch,
     bench_fused_stretch,
     bench_white_balance_grid

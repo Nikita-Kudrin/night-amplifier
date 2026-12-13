@@ -1,9 +1,11 @@
 /** Help for image processing and noise reduction settings. */
 export const IMAGE_QUALITY_HELP = {
     background_subtraction:
-        'Removes gradients from light pollution, the moon, the horizon and vignetting, including a glow creeping in from an edge or a corner. Galaxies, nebulae and clusters are kept out of the background model; with Pro and plate solving installed, the stack is also plate-solved once per session and every catalog object in the field is protected.',
+        'Removes gradients from light pollution, the moon, the horizon and vignetting, including a glow creeping in from an edge or a corner. Galaxies, nebulae and clusters are kept out of the background model; with plate solving installed, the stack is also plate-solved once per session and every catalog object in the field is protected.',
     background_extraction_algorithm:
         'Both find the sky the same way and keep the target out; they differ in how they join the sky samples:\n• Grid (Fast): straight lines between samples. Follows a steep fall-off at the frame edge most closely.\n• RBF (Quality): a smooth thin-plate spline through them, with no seams between samples.',
+    background_neutralization:
+        'Takes the colour cast light pollution or the moon lays over the sky, so the background reads neutral grey rather than orange or green: each colour channel is scaled so its sky level matches the others, before the stretch. On by default and free of Pro. Switch it off to keep the sky\'s own tint, or to save a stacked image with its colours untouched. Not applied to planetary targets, whose black sky has no cast to take.',
     saturation_boost:
         "Intensifies colors in the darkest parts of the image, helping faint nebulae and galaxy arms 'pop' without over-saturating stars.",
     saturation_boost_strength:

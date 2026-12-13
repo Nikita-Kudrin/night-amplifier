@@ -45,11 +45,16 @@ pub struct CaptureSettings {
     /// Outlier rejection method. A fresh install and a file without the key both start on
     /// [`RejectionMethod::best_available`].
     pub rejection_method: RejectionMethod,
-    /// Enable background subtraction
+    /// Enable background subtraction. On by default only in a build that ships it
+    /// ([`Plugins::ships_background`]): Community's API refuses it.
     pub background_subtraction: bool,
     /// Algorithm for background extraction. A fresh install and a file without the key both
     /// start on [`BackgroundExtractionAlgorithm::best_available`].
     pub background_extraction_algorithm: BackgroundExtractionAlgorithm,
+    /// Neutralise the sky's colour cast (per-channel medians aligned) before the stretch.
+    /// Community's, so never Pro-gated; on by default. Deep-sky only, as the gradient
+    /// model is: a planetary frame's black sky has no cast to take.
+    pub background_neutralization: bool,
     /// Which capture modes write their raw frames to disk (FITS format)
     pub raw_frame_saving: RawFrameSaving,
     /// Enable saving stacked image to disk (FITS + PNG)
@@ -184,8 +189,9 @@ impl Default for CaptureSettings {
             // `StackingConfig`, but this field is what a session *asks* for, and every Pro
             // session has run sigma clipping since the plugin existed.
             rejection_method: RejectionMethod::best_available(),
-            background_subtraction: true,
+            background_subtraction: Plugins::installed().ships_background(),
             background_extraction_algorithm: BackgroundExtractionAlgorithm::best_available(),
+            background_neutralization: true,
             preview_resolution: DEFAULT_PREVIEW_RESOLUTION,
             streaming_resolution: DEFAULT_STREAMING_RESOLUTION,
             raw_frame_saving: RawFrameSaving::default(),

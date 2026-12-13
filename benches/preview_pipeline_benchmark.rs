@@ -8,7 +8,6 @@
 //! arithmetic. Mutates in place, so `iter_batched_ref` clones (~50 MB) keep `REPS` small.
 
 use criterion::{criterion_group, criterion_main, BatchSize, Criterion, SamplingMode};
-use night_amplifier::background::BackgroundConfig;
 use night_amplifier::frame::Frame;
 use night_amplifier::plugins::Plugins;
 use night_amplifier::session::capture::pipeline::{
@@ -107,10 +106,10 @@ fn bench_preview_pipeline(c: &mut Criterion) {
         )
     });
 
-    // The three estimates a cross-frame cache would serve from a previous frame, run
-    // against an unmodified frame — which is what the cached values would describe.
-    // Read-only, so no clone per sample is needed.
-    let bg_config = BackgroundConfig::default();
+    // The estimates a cross-frame cache would serve from a previous frame (the background
+    // model is Pro's, priced in Pro's `background_benchmark`), run against an unmodified
+    // frame — which is what the cached values would describe. Read-only, so no clone per
+    // sample is needed.
     group.bench_function(format!("analysis_x{}", REPS), |b| {
         b.iter(|| {
             for _ in 0..REPS {
@@ -122,11 +121,6 @@ fn bench_preview_pipeline(c: &mut Criterion) {
                         WhiteBalanceConfig::preview(),
                     )
                     .unwrap(),
-                );
-                black_box(
-                    night_amplifier::background::BackgroundExtractor::new(bg_config.clone())
-                        .estimate(black_box(&frame))
-                        .unwrap(),
                 );
                 black_box(compute_image_stats(black_box(&frame)).unwrap());
             }
