@@ -449,3 +449,22 @@ fn a_manual_indi_server_needs_a_host_and_a_port() {
     let off = indi_request(Some(IndiServerMode::Off), Some(""), None);
     assert!(check(&off, &current, CaptureState::Idle, NO_PRO).is_ok(), "off needs no server");
 }
+
+/// A scheme or a space was saved as a manual server that could never connect.
+#[test]
+fn a_host_that_is_no_host_name_or_address_is_refused() {
+    let current = CaptureSettings::default();
+    for host in ["indi://pi:7624", "pi lan", "pi.lan:7624", "a:b:c"] {
+        for mode in [None, Some(IndiServerMode::Off)] {
+            let request = indi_request(mode, Some(host), None);
+            assert!(
+                matches!(check(&request, &current, CaptureState::Idle, NO_PRO), Err(ApiError::InvalidIndiServer(_))),
+                "{request:?}"
+            );
+        }
+    }
+    for host in ["pi.lan", " 192.168.1.20 ", "fe80::1%eth0"] {
+        let request = indi_request(None, Some(host), Some(7625));
+        assert!(check(&request, &current, CaptureState::Idle, NO_PRO).is_ok(), "{host:?}");
+    }
+}

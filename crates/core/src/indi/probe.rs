@@ -16,7 +16,7 @@ use tokio::time::Instant;
 
 use crate::indi::client::apply_message;
 use crate::indi::device::IndiDevice;
-use crate::indi::xml_stream::drain_elements;
+use crate::indi::xml_stream::{Element, ElementStream};
 
 const GET_PROPERTIES: &[u8] = b"<getProperties version=\"1.7\"/>\n";
 
@@ -117,7 +117,7 @@ impl Evidence {
 async fn read_reply<R: AsyncRead + Unpin>(stream: &mut R, limits: ProbeLimits) -> ProbeOutcome {
     let window_end = Instant::now() + limits.reply_window;
     let mut evidence = Evidence::default();
-    let mut buffer = Vec::new();
+    let mut elements = ElementStream::new();
     let mut chunk = [0u8; 8192];
     let mut total = 0;
     let mut last_read = Instant::now();
@@ -129,12 +129,12 @@ async fn read_reply<R: AsyncRead + Unpin>(stream: &mut R, limits: ProbeLimits) -
         };
         last_read = Instant::now();
         total += n;
-        buffer.extend_from_slice(&chunk[..n]);
+        elements.push(&chunk[..n]);
         let nothing_parsed_yet = evidence.devices.is_empty() && !evidence.foreign;
-        if nothing_parsed_yet && starts_with_non_xml(&buffer) {
+        if nothing_parsed_yet && starts_with_non_xml(elements.pending()) {
             return ProbeOutcome::NotIndi;
         }
-        for element in drain_elements(&mut buffer) {
+        for element in elements.drain().into_iter().map(Element::parse) {
             match element.message {
                 Ok(message) => apply_message(&mut evidence.devices, &message),
                 Err(_) => evidence.foreign = true,

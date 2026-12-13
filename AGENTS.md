@@ -340,7 +340,12 @@ the server sends no display text the UI does not show.
   `CONNECTION` on itself. Tests run `IndiDetectionConfig::isolated`: never this machine's 7624 or `.local` names.
   Connect and recovery open INDI through the catalog at `AppState::catalog_scope()` (read per call; INDI was missing
   and every `indi_*` Connect failed), discovery lists it on its own task. CCDs are indexed by name, as the client's
-  device map reorders, and `IndiCamera` blocks on the runtime it opened on: capture threads have none.
+  device map reorders, but Connect and recovery open the one listed *by name* (`DeviceCatalog::open_listed`):
+  each listing is its own connection, and a late driver moved every index after it. `IndiCamera` blocks on the
+  runtime it opened on (capture threads have none), reads colour from `CCD_CFA`, and fails an open at once when
+  the driver puts `CONNECTION` in Alert. `xml_stream` resumes its scan per read (a 24 MB BLOB re-scanned per 64 KB
+  read took 2.4 s) and the buffer fits the camera's frame (`BufferLimit`; 100 MB dropped 61 MP frames). A host is
+  `is_valid_indi_host`, the rule `parseHostPort` holds the UI to; `--indi-host` is saved like a typed one.
   `build-dist.sh` and Pro's defaults ship every Community default feature (both repos test it); INDI shipped in none.
 - **Fault detection**: one detector with a per-role+name streak serves all watchdogs, so alternating faults still
   escalate. Recovery is a ladder (stream restart → quiet suspend → supervisor retry → give-up), silent before 10 s;

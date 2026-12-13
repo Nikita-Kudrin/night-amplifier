@@ -2,12 +2,15 @@
 
 use std::collections::HashMap;
 
+use crate::debayer::CfaPattern;
+
 use crate::indi::xml::{
     DefBlob, DefLight, DefNumber, DefSwitch, DefText, PropertyState, SwitchRule, SwitchState,
 };
 
 pub const CONNECTION: &str = "CONNECTION";
 pub const DRIVER_INFO: &str = "DRIVER_INFO";
+pub const CCD_CFA: &str = "CCD_CFA";
 /// `INDI::BaseDevice::CCD_INTERFACE`.
 pub const CCD_INTERFACE: u32 = 1 << 1;
 
@@ -67,6 +70,18 @@ impl IndiDevice {
     /// `DRIVER_INFO.DRIVER_INTERFACE`, the bitmask of what the driver is.
     pub fn driver_interface(&self) -> Option<u32> {
         self.get_text(DRIVER_INFO, "DRIVER_INTERFACE")?.value.trim().parse().ok()
+    }
+
+    /// The colour filter a CCD driver names in `CCD_CFA` (libindi defines it, once connected,
+    /// for a sensor with a Bayer matrix), shifted by its `CFA_OFFSET_X`/`_Y`. `None` for a
+    /// mono sensor, which defines no `CCD_CFA`.
+    pub fn cfa_pattern(&self) -> Option<CfaPattern> {
+        let pattern = CfaPattern::from_name(&self.get_text(CCD_CFA, "CFA_TYPE")?.value)?;
+        let offset = |element| {
+            let value = self.get_text(CCD_CFA, element).map(|t| t.value.trim().to_string());
+            value.and_then(|v| v.parse::<f64>().ok()).map_or(0, |v| v.max(0.0) as usize)
+        };
+        Some(pattern.shifted(offset("CFA_OFFSET_X"), offset("CFA_OFFSET_Y")))
     }
 
     /// `CONNECTION.CONNECT` is on: the driver holds its device open.
@@ -142,8 +157,9 @@ mod tests {
     }
 
     fn split(xml: &str) -> Vec<String> {
-        let mut buffer = xml.as_bytes().to_vec();
-        crate::indi::xml_stream::drain_elements(&mut buffer).into_iter().map(|e| e.xml).collect()
+        let mut stream = crate::indi::xml_stream::ElementStream::new();
+        stream.push(xml.as_bytes());
+        stream.drain()
     }
 
     #[test]
@@ -166,6 +182,30 @@ mod tests {
         let ccd = device(&[r#"<defNumberVector device="CCD" name="CCD_EXPOSURE" state="Idle"><defNumber name="CCD_EXPOSURE_VALUE" min="0" max="3600" step="1">1</defNumber></defNumberVector>"#]);
         assert!(ccd.is_ccd());
         assert!(!ccd.has_driver_identity(), "CCD_EXPOSURE alone is no proof of a libindi driver");
+    }
+
+    fn cfa(kind: &str, x: u32, y: u32) -> String {
+        format!(
+            "<defTextVector device=\"CCD Simulator\" name=\"CCD_CFA\" state=\"Idle\">\n\
+             <defText name=\"CFA_OFFSET_X\">\n{x}\n</defText>\n<defText name=\"CFA_OFFSET_Y\">\n{y}\n</defText>\n\
+             <defText name=\"CFA_TYPE\">\n{kind}\n</defText>\n</defTextVector>"
+        )
+    }
+
+    #[test]
+    fn a_colour_sensor_names_its_pattern_in_ccd_cfa() {
+        let driver = driver("CCD Simulator", 22);
+        assert_eq!(device(&[&driver, &cfa("RGGB", 0, 0)]).cfa_pattern(), Some(CfaPattern::Rggb));
+        assert_eq!(device(&[&driver, &cfa("RGGB", 1, 0)]).cfa_pattern(), Some(CfaPattern::Grbg));
+        assert_eq!(device(&[&driver, &cfa("GBRG", 0, 1)]).cfa_pattern(), Some(CfaPattern::Rggb));
+    }
+
+    #[test]
+    fn a_mono_sensor_or_an_unknown_pattern_has_none() {
+        let driver = driver("CCD Simulator", 22);
+        assert_eq!(device(&[&driver]).cfa_pattern(), None);
+        assert_eq!(device(&[&driver, &cfa("", 0, 0)]).cfa_pattern(), None, "drivers leave it empty for mono");
+        assert_eq!(device(&[&driver, &cfa("CYGM", 0, 0)]).cfa_pattern(), None);
     }
 
     #[test]

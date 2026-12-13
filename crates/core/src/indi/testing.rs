@@ -126,6 +126,10 @@ pub struct FakeCcd {
     compressed: bool,
     silent: bool,
     unconnected: bool,
+    cfa: Option<&'static str>,
+    refuses: Option<&'static str>,
+    late: bool,
+    chatty: bool,
     connected: AtomicBool,
     received: Mutex<Vec<String>>,
 }
@@ -151,6 +155,29 @@ impl FakeCcd {
     /// switches `CONNECT` on, and the CCD's properties after.
     pub fn unconnected(self) -> Self {
         Self { unconnected: true, ..self }
+    }
+
+    /// Answers `CONNECT` with `CONNECTION` in Alert and this reason, as a driver whose
+    /// camera is unplugged or held by another program does.
+    pub fn refuses(self, reason: &'static str) -> Self {
+        Self { refuses: Some(reason), ..self }
+    }
+
+    /// Connected by another client a moment ago: `CONNECT` is on, but the CCD's
+    /// properties arrive 300 ms after `getProperties` is answered.
+    pub fn connecting(self) -> Self {
+        Self { late: true, ..self }
+    }
+
+    /// Reports `CCD_TEMPERATURE` every 20 ms to every client from `getProperties` on, as a
+    /// busy server (a cooler settling, another client's stream) never goes quiet.
+    pub fn chatty(self) -> Self {
+        Self { chatty: true, ..self }
+    }
+
+    /// A colour sensor: defines `CCD_CFA` with this `CFA_TYPE` once connected.
+    pub fn colour(self, cfa: &'static str) -> Self {
+        Self { cfa: Some(cfa), ..self }
     }
 
     /// Listen on a local port and serve every client that connects.
@@ -264,7 +291,7 @@ impl FakeCcd {
     }
 }
 
-fn definitions(video: bool) -> String {
+fn definitions(video: bool, cfa: Option<&str>) -> String {
     let number = |name: &str, value: usize| {
         format!("  <defNumber name='{name}' min='0' max='10000' step='1'>\n{value}\n  </defNumber>\n")
     };
@@ -275,6 +302,13 @@ fn definitions(video: bool) -> String {
         number("CCD_MAX_X", FAKE_CCD_WIDTH),
         number("CCD_MAX_Y", FAKE_CCD_HEIGHT),
     );
+    if let Some(cfa) = cfa {
+        xml.push_str(&format!(
+            "<defTextVector device='{FAKE_CCD}' name='CCD_CFA' state='Idle'>\n  \
+             <defText name='CFA_OFFSET_X'>\n0\n  </defText>\n  <defText name='CFA_OFFSET_Y'>\n0\n  </defText>\n  \
+             <defText name='CFA_TYPE'>\n{cfa}\n  </defText>\n</defTextVector>\n"
+        ));
+    }
     if video {
         xml.push_str(&format!(
             "<defSwitchVector device='{FAKE_CCD}' name='CCD_VIDEO_STREAM' state='Idle' rule='OneOfMany'>\n  \
@@ -285,14 +319,24 @@ fn definitions(video: bool) -> String {
     xml
 }
 
-/// `CONNECTION` off and a CCD's `DRIVER_INFO`, as `indi_simulator_ccd` defines them.
-fn driver_identity() -> String {
+/// `CONNECTION` and a CCD's `DRIVER_INFO`, as `indi_simulator_ccd` defines them.
+fn driver_identity(connected: bool) -> String {
+    let (connect, disconnect) = if connected { ("On", "Off") } else { ("Off", "On") };
     format!(
         "<defSwitchVector device='{FAKE_CCD}' name='CONNECTION' state='Idle' rule='OneOfMany'>\n  \
-         <defSwitch name='CONNECT'>\nOff\n  </defSwitch>\n  \
-         <defSwitch name='DISCONNECT'>\nOn\n  </defSwitch>\n</defSwitchVector>\n\
+         <defSwitch name='CONNECT'>\n{connect}\n  </defSwitch>\n  \
+         <defSwitch name='DISCONNECT'>\n{disconnect}\n  </defSwitch>\n</defSwitchVector>\n\
          <defTextVector device='{FAKE_CCD}' name='DRIVER_INFO' state='Idle'>\n  \
          <defText name='DRIVER_INTERFACE'>\n22\n  </defText>\n</defTextVector>\n"
+    )
+}
+
+/// A failed `Connect()`: libindi puts `CONNECTION` back off, in Alert, with the reason.
+fn refusal(reason: &str) -> String {
+    format!(
+        "<setSwitchVector device='{FAKE_CCD}' name='CONNECTION' state='Alert' message='{reason}'>\n  \
+         <oneSwitch name='CONNECT'>\nOff\n  </oneSwitch>\n  \
+         <oneSwitch name='DISCONNECT'>\nOn\n  </oneSwitch>\n</setSwitchVector>\n"
     )
 }
 
@@ -317,12 +361,26 @@ async fn serve_ccd(driver: Arc<FakeCcd>, socket: TcpStream) {
             let xml = pending[..end].trim().to_string();
             pending.drain(..=end);
             driver.log().push(xml.clone());
+            if driver.chatty && summary(&xml) == "getProperties" {
+                chatter(out.clone());
+            }
             match summary(&xml).as_str() {
-                "getProperties" if driver.defines_ccd() => drop(out.send(definitions(driver.video))),
-                "getProperties" => drop(out.send(driver_identity())),
+                "getProperties" if driver.late => {
+                    drop(out.send(driver_identity(true)));
+                    let (out, late) = (out.clone(), definitions(driver.video, driver.cfa));
+                    tokio::spawn(async move {
+                        tokio::time::sleep(Duration::from_millis(300)).await;
+                        drop(out.send(late));
+                    });
+                }
+                "getProperties" if driver.defines_ccd() => drop(out.send(definitions(driver.video, driver.cfa))),
+                "getProperties" => drop(out.send(driver_identity(false))),
+                "newSwitchVector CONNECTION CONNECT" if driver.refuses.is_some() => {
+                    drop(out.send(refusal(driver.refuses.unwrap_or_default())))
+                }
                 "newSwitchVector CONNECTION CONNECT" => {
                     driver.connected.store(true, Ordering::SeqCst);
-                    drop(out.send(definitions(driver.video)))
+                    drop(out.send(definitions(driver.video, driver.cfa)))
                 }
                 "newNumberVector CCD_EXPOSURE" if !driver.silent => drop(out.send(driver.exposure())),
                 "newSwitchVector CCD_VIDEO_STREAM STREAM_ON" => {
@@ -334,6 +392,19 @@ async fn serve_ccd(driver: Arc<FakeCcd>, socket: TcpStream) {
             }
         }
     }
+}
+
+/// A temperature report every 20 ms until the client goes away.
+fn chatter(out: mpsc::UnboundedSender<String>) {
+    let report = format!(
+        "<setNumberVector device='{FAKE_CCD}' name='CCD_TEMPERATURE' state='Busy'>\n  \
+         <oneNumber name='CCD_TEMPERATURE_VALUE'>\n-10\n  </oneNumber>\n</setNumberVector>\n"
+    );
+    tokio::spawn(async move {
+        while out.send(report.clone()).is_ok() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    });
 }
 
 /// A video stream: a frame every 20 ms until `streaming` drops or the client goes away.
