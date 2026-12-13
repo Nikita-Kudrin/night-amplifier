@@ -52,6 +52,8 @@ impl HttpStatus for ApiError {
             ApiError::SimulatorConfigFailed(_) => StatusCode::BAD_REQUEST,
             ApiError::HardwareBenchmarkRunning => StatusCode::SERVICE_UNAVAILABLE,
             ApiError::BenchmarkDuringCapture => StatusCode::CONFLICT,
+            ApiError::InvalidIndiServer(_) => StatusCode::BAD_REQUEST,
+            ApiError::IndiNotSupported => StatusCode::NOT_IMPLEMENTED,
             ApiError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }

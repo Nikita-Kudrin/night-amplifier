@@ -358,17 +358,9 @@ pub async fn run(plugins: crate::plugins::Plugins) {
 
     let server = Server::new(config);
 
-    // Apply CLI overrides for INDI if present
-    if args.indi_host.is_some() || args.indi_port.is_some() {
-        server.state().settings.update(|settings| {
-            if let Some(host) = args.indi_host {
-                settings.indi_server_host = host;
-            }
-            if let Some(port) = args.indi_port {
-                settings.indi_server_port = port;
-            }
-        });
-    }
+    server.state().settings.update(|settings| apply_cli_indi_override(settings, &args));
+    #[cfg(feature = "indi")]
+    crate::session::services::IndiService::spawn_startup_detection(&server.state());
 
     let state = server.state();
     tokio::select! {
@@ -390,6 +382,20 @@ pub async fn run(plugins: crate::plugins::Plugins) {
             std::process::exit(0);
         }
     }
+}
+
+/// `--indi-host`/`--indi-port` name the server by hand, so startup detection keeps it.
+fn apply_cli_indi_override(settings: &mut crate::session::state::CaptureSettings, args: &Args) {
+    if args.indi_host.is_none() && args.indi_port.is_none() {
+        return;
+    }
+    if let Some(host) = &args.indi_host {
+        settings.indi_server_host = host.trim().to_string();
+    }
+    if let Some(port) = args.indi_port {
+        settings.indi_server_port = port;
+    }
+    settings.indi_server_mode = crate::session::state::IndiServerMode::Manual;
 }
 
 /// Ctrl-C, or `SIGTERM` from `systemctl stop` and a system shutdown. A handler that cannot
@@ -417,7 +423,29 @@ async fn shutdown_signal() {
 
 #[cfg(test)]
 mod tests {
-    use super::Args;
+    use super::{apply_cli_indi_override, Args};
+    use crate::session::state::{CaptureSettings, IndiServerMode};
+
+    #[test]
+    fn a_cli_indi_server_is_manual() {
+        let mut settings = CaptureSettings::default();
+        apply_cli_indi_override(&mut settings, &parse(&["--indi-host", "pi.lan", "--indi-port", "7625"], None));
+        assert_eq!(
+            (settings.indi_server_mode, settings.indi_server_host.as_str(), settings.indi_server_port),
+            (IndiServerMode::Manual, "pi.lan", 7625)
+        );
+
+        let mut settings = CaptureSettings::default();
+        apply_cli_indi_override(&mut settings, &parse(&["--indi-port", "7700"], None));
+        assert_eq!((settings.indi_server_mode, settings.indi_server_port), (IndiServerMode::Manual, 7700));
+    }
+
+    #[test]
+    fn no_cli_indi_server_leaves_the_mode_alone() {
+        let mut settings = CaptureSettings { indi_server_mode: IndiServerMode::Off, ..CaptureSettings::default() };
+        apply_cli_indi_override(&mut settings, &parse(&["8080"], None));
+        assert_eq!(settings.indi_server_mode, IndiServerMode::Off);
+    }
 
     fn parse(argv: &[&str], env_static_dir: Option<&str>) -> Args {
         Args::parse_from(

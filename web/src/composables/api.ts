@@ -19,6 +19,10 @@ import type {
     DatabaseType,
     DisconnectCameraRequest,
     Disconnection,
+    IndiDetectRequest,
+    IndiDetectionResult,
+    IndiServerProbe,
+    IndiTestRequest,
     LicenseStatus,
     Message,
     PushToConfigRequest,
@@ -363,6 +367,25 @@ export async function resetSettings(): Promise<Settings> {
 /** Get available stacking types */
 export async function getStackingTypes(): Promise<StackingTypeInfo[]> {
     return get('/settings/stacking-types')
+}
+
+// ============================================================================
+// INDI server
+// ============================================================================
+
+/** What one server proves: `verified` only when a libindi driver answered. */
+export async function testIndiServer(host: string, port: number): Promise<IndiServerProbe> {
+    const body = {host, port} satisfies IndiTestRequest
+    return post('/indi/test', body)
+}
+
+/**
+ * Every INDI server found within the server's 10 s detection deadline, the local /24 too
+ * when `scanNetwork`. Adopts nothing: the user picks.
+ */
+export async function detectIndiServers({scanNetwork = false}: {scanNetwork?: boolean} = {}): Promise<IndiDetectionResult> {
+    const body = {scan_network: scanNetwork} satisfies IndiDetectRequest
+    return post('/indi/detect', body)
 }
 
 // ============================================================================

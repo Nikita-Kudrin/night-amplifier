@@ -137,6 +137,7 @@ async fn the_events_socket_opens_with_every_value_topic_then_synced() {
             json!({"type": "push_to_blocked", "reason": null}),
             json!({"type": "astap_install_status", "state": "idle"}),
             json!({"type": "catalog_install_status", "state": "idle"}),
+            json!({"type": "indi_detection", "status": {"state": "idle"}}),
             json!({"type": "synced", "cause": "connect", "dropped": 0}),
         ]
     );

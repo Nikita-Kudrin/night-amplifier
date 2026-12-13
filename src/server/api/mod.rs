@@ -71,6 +71,7 @@ pub fn create_router() -> Router<Arc<AppState>> {
         .route("/view/camera", put(cameras::select_viewed_camera))
         // INDI
         .route("/indi/test", post(indi::test_connection))
+        .route("/indi/detect", post(indi::detect))
         // Simulator
         .route("/simulator/configure", post(simulator::configure_simulator))
         .route("/simulator/config", get(simulator::get_simulator_config))

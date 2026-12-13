@@ -31,6 +31,7 @@ schemars = { workspace = true, optional = true }
 
 [features]
 test-support = ["night_amplifier_core/test-support"]
+indi = ["night_amplifier_core/indi"]
 telemetry = ["night_amplifier_core/telemetry"]
 api-schema = ["dep:schemars", "night_amplifier_core/api-schema"]
 

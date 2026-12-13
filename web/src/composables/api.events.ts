@@ -69,6 +69,12 @@ export interface CameraDiscoveredEvent {
     camera: Camera
 }
 
+/** What automatic INDI server detection is doing, or last did. */
+export interface IndiDetectionEvent {
+    type: 'indi_detection'
+    status: IndiDetectionStatus
+}
+
 /** Cooled camera status sample (sensor temperature, cooler power, cooler state) */
 export interface CameraStatusUpdatedEvent {
     type: 'camera_status_updated'
@@ -534,6 +540,7 @@ export type ServerEvent =
     | CameraConnectedEvent
     | CameraDisconnectedEvent
     | CameraDiscoveredEvent
+    | IndiDetectionEvent
     | CameraStatusUpdatedEvent
     | CameraPhaseChangedEvent
     | CameraPhasesEvent
@@ -593,6 +600,25 @@ export interface CameraPhaseEntry {
     /** Seconds until a warm-up in progress is cut short, at the latest. */
     warmup_remaining_s?: number | null
 }
+
+/** What automatic detection last did. */
+export type IndiDetectionStatus =
+    /** None ran since start, or the mode is not `Auto`. */
+    | {
+        state: 'idle'
+    }
+    | {
+        state: 'running'
+    }
+    | {
+        host: string
+        port: number
+        cameras: number
+        state: 'found'
+    }
+    | {
+        state: 'not_found'
+    }
 
 /**
  * Where an ASTAP install stands, sent as `stage_id`: the UI names each stage itself and
@@ -670,6 +696,7 @@ export const SERVER_EVENTS = {
     camera_connected: {topic: 'camera_list', kind: 'refetch'},
     camera_disconnected: {topic: 'camera_list', kind: 'refetch'},
     camera_discovered: {topic: 'camera_list', kind: 'refetch'},
+    indi_detection: {topic: 'indi_detection', kind: 'value'},
     camera_status_updated: {topic: null, kind: 'notice'},
     camera_phase_changed: {topic: 'camera_phases', kind: 'value'},
     camera_phases: {topic: 'camera_phases', kind: 'value'},
@@ -736,6 +763,7 @@ export const TOPICS = {
     push_to_blocker: 'value',
     astap_install: 'value',
     catalog_install: 'value',
+    indi_detection: 'value',
     settings: 'refetch',
     ai_compute: 'refetch',
     camera_list: 'refetch',

@@ -23,7 +23,8 @@ use night_amplifier::server::{
     ConfigureSimulatorRequest, ConnectCameraRequest, DisconnectCameraRequest, DisconnectResponse,
     MessageResponse, PushToConfigRequest, SearchCatalogRequest, SetTargetRequest, SettingsResponse,
     SimulatorConfigResponse, SoftwareLicensesResponse, StartCaptureRequest, StopCaptureRequest,
-    UpdateLicenseRequest, ViewedCameraBody,
+    UpdateLicenseRequest, ViewedCameraBody, IndiDetectRequest, IndiDetectionResult, IndiServerProbe,
+    IndiTestRequest,
 };
 use night_amplifier::session::capture::BLACK_FLOOR_RANGE;
 use night_amplifier::session::events::{CameraInfoResponse, CameraListEntry};
@@ -87,6 +88,8 @@ fn roots(generator: &mut SchemaGenerator) -> Vec<Root> {
         root::<DisconnectResponse>(generator, "Disconnection"),
         root::<MessageResponse>(generator, "Message"),
         root::<ViewedCameraBody>(generator, "ViewedCamera"),
+        root::<IndiServerProbe>(generator, "IndiServerProbe"),
+        root::<IndiDetectionResult>(generator, "IndiDetectionResult"),
     ]
 }
 
@@ -106,6 +109,8 @@ fn request_roots(generator: &mut SchemaGenerator) -> Vec<Root> {
         root::<AstapInstallRequest>(generator, "AstapInstallRequest"),
         root::<CatalogInstallRequest>(generator, "CatalogInstallRequest"),
         root::<UpdateLicenseRequest>(generator, "UpdateLicenseRequest"),
+        root::<IndiTestRequest>(generator, "IndiTestRequest"),
+        root::<IndiDetectRequest>(generator, "IndiDetectRequest"),
     ]
 }
 
@@ -259,6 +264,17 @@ fn declaration(name: &str, schema: &Value, roots: &[Root]) -> String {
         out.push_str("}\n");
         return out;
     }
+    if let Some(branches) = object_union(schema) {
+        out.push_str(&format!("export type {name} =\n"));
+        for branch in branches {
+            out.push_str(&doc_comment(branch, "    "));
+            out.push_str("    | {\n");
+            let properties = branch["properties"].as_object().expect("an object branch");
+            out.push_str(&members(properties, &strings(branch.get("required")), roots, "        "));
+            out.push_str("    }\n");
+        }
+        return out;
+    }
     if let Some(values) = string_union(schema) {
         let constant = format!("{}_VALUES", snake(name).to_uppercase());
         let values: Vec<String> = values.iter().map(string_literal).collect();
@@ -273,6 +289,13 @@ fn declaration(name: &str, schema: &Value, roots: &[Root]) -> String {
     }
     out.push_str(&format!("export type {name} = {}\n", type_expr(schema, roots)));
     out
+}
+
+/// The branches of a tagged enum whose variants carry fields (`#[serde(tag = ...)]`), each an
+/// object with its tag among its properties; `None` for any other schema.
+fn object_union(schema: &Value) -> Option<Vec<&Value>> {
+    let branches = ["oneOf", "anyOf"].iter().find_map(|union| schema.get(union)?.as_array())?;
+    branches.iter().all(|branch| branch.get("properties").is_some_and(Value::is_object)).then(|| branches.iter().collect())
 }
 
 fn strings(value: Option<&Value>) -> BTreeSet<String> {
@@ -487,6 +510,21 @@ fn a_string_union_is_its_values_list() {
         declaration("StackingType", &schema, &[]),
         "export const STACKING_TYPE_VALUES = ['deep_sky', 'comet'] as const\n\
          export type StackingType = (typeof STACKING_TYPE_VALUES)[number]\n"
+    );
+}
+
+/// `#[serde(tag = "kind")]` with fields: a union the UI narrows on its tag, not an opaque record.
+#[test]
+fn a_tagged_enum_with_fields_is_a_union_of_object_literals() {
+    let schema = json!({ "oneOf": [
+        { "description": "Found.", "properties": { "n": { "type": "integer" }, "kind": { "const": "found" } },
+          "required": ["n", "kind"] },
+        { "properties": { "kind": { "const": "none" } }, "required": ["kind"] },
+    ]});
+    assert_eq!(
+        declaration("Outcome", &schema, &[]),
+        "export type Outcome =\n    /** Found. */\n    | {\n        n: number\n        kind: 'found'\n    }\n    \
+         | {\n        kind: 'none'\n    }\n"
     );
 }
 

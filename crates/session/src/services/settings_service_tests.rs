@@ -382,3 +382,70 @@ fn a_profile_map_without_the_solving_camera_keeps_its_profile() {
 
     assert_eq!(settings.solver_telescope(Some("ASI120MM Mini")), guiding);
 }
+
+fn indi_request(mode: Option<IndiServerMode>, host: Option<&str>, port: Option<u16>) -> UpdateSettingsRequest {
+    UpdateSettingsRequest {
+        indi_server_mode: mode,
+        indi_server_host: host.map(str::to_string),
+        indi_server_port: port,
+        ..Default::default()
+    }
+}
+
+fn apply_indi(request: UpdateSettingsRequest, settings: &mut CaptureSettings) -> SettingsDelta {
+    apply(request, settings, &main_camera(CaptureState::Idle), &Plugins::none())
+}
+
+/// Typing a server is the manual choice, so startup detection never replaces it, even when
+/// the client leaves the mode out.
+#[test]
+fn naming_an_indi_server_without_a_mode_makes_it_manual() {
+    for request in [indi_request(None, Some(" pi.lan "), None), indi_request(None, None, Some(7625))] {
+        let mut settings = CaptureSettings::default();
+        let delta = apply_indi(request, &mut settings);
+        assert_eq!(settings.indi_server_mode, IndiServerMode::Manual);
+        assert!(delta.indi_server && !delta.indi_auto);
+    }
+    let mut settings = CaptureSettings::default();
+    apply_indi(indi_request(None, Some(" pi.lan "), Some(7625)), &mut settings);
+    assert_eq!((settings.indi_server_host.as_str(), settings.indi_server_port), ("pi.lan", 7625));
+}
+
+#[test]
+fn the_indi_mode_alone_keeps_the_server_and_a_sent_mode_wins() {
+    let mut settings = CaptureSettings { indi_server_host: "pi.lan".into(), ..CaptureSettings::default() };
+    apply_indi(indi_request(Some(IndiServerMode::Off), None, None), &mut settings);
+    assert_eq!((settings.indi_server_mode, settings.indi_server_host.as_str()), (IndiServerMode::Off, "pi.lan"));
+
+    apply_indi(indi_request(Some(IndiServerMode::Auto), Some("other.lan"), None), &mut settings);
+    assert_eq!(settings.indi_server_mode, IndiServerMode::Auto);
+}
+
+#[test]
+fn switching_to_auto_asks_for_detection_and_only_then() {
+    let mut settings = CaptureSettings { indi_server_mode: IndiServerMode::Manual, ..CaptureSettings::default() };
+    assert!(apply_indi(indi_request(Some(IndiServerMode::Auto), None, None), &mut settings).indi_auto);
+    let again = apply_indi(indi_request(Some(IndiServerMode::Auto), None, None), &mut settings);
+    assert_eq!(again, SettingsDelta::default(), "an unchanged mode is no change");
+}
+
+#[test]
+fn a_manual_indi_server_needs_a_host_and_a_port() {
+    let current = CaptureSettings::default();
+    let refused = [
+        indi_request(None, Some("   "), None),
+        indi_request(Some(IndiServerMode::Manual), Some(""), None),
+        indi_request(None, None, Some(0)),
+    ];
+    for request in refused {
+        assert!(
+            matches!(check(&request, &current, CaptureState::Idle, NO_PRO), Err(ApiError::InvalidIndiServer(_))),
+            "{request:?}"
+        );
+    }
+    let emptied = CaptureSettings { indi_server_host: String::new(), ..CaptureSettings::default() };
+    let to_manual = indi_request(Some(IndiServerMode::Manual), None, None);
+    assert!(check(&to_manual, &emptied, CaptureState::Idle, NO_PRO).is_err(), "manual with the empty saved host");
+    let off = indi_request(Some(IndiServerMode::Off), Some(""), None);
+    assert!(check(&off, &current, CaptureState::Idle, NO_PRO).is_ok(), "off needs no server");
+}

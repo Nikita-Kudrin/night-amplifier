@@ -18,6 +18,7 @@ export const SERVER_EVENT_EXAMPLES: {readonly [K in ServerEventType]: EventOf<K>
     camera_connected: {"type":"camera_connected","name":"ASI533MC Pro"},
     camera_disconnected: {"type":"camera_disconnected","name":"ASI533MC Pro"},
     camera_discovered: {"type":"camera_discovered","camera":{"id":"zwo_0","name":"ASI533MC Pro","connected":false,"provider":"ZWO","index":0,"info":{"id":"zwo_0","name":"ASI533MC Pro","max_width":3008,"max_height":3008,"pixel_size_x_um":3.76,"pixel_size_y_um":3.76,"sensor_type":"Color","has_cooler":true,"has_dew_heater":true,"min_temp_c":-30.0,"max_temp_c":30.0,"bit_depth":14,"min_exposure_us":32,"max_exposure_us":2000000000,"min_gain":0,"max_gain":450}}},
+    indi_detection: {"type":"indi_detection","status":{"state":"found","host":"stellarmate.local","port":7624,"cameras":1}},
     camera_status_updated: {"type":"camera_status_updated","name":"ASI533MC Pro","temperature_c":-9.8,"cooler_on":true,"dew_heater_on":false},
     camera_phase_changed: {"type":"camera_phase_changed","name":"ASI533MC Pro","role":"main","phase":"warming_up"},
     camera_phases: {"type":"camera_phases","cameras":[]},

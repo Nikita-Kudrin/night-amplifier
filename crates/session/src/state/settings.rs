@@ -6,6 +6,7 @@ use super::display_settings::{
     EyepieceSettings, Resolution, DEFAULT_PREVIEW_RESOLUTION, DEFAULT_STREAMING_RESOLUTION,
 };
 use super::focus_mode::FocusModeSnapshot;
+use super::indi_server::IndiServerMode;
 use super::StreamKind;
 use night_amplifier_core::background::BackgroundExtractionAlgorithm;
 use night_amplifier_core::camera::{CaptureConfig, DualSamplingMode};
@@ -155,7 +156,9 @@ pub struct CaptureSettings {
     pub last_camera_name: Option<String>,
     /// Whether the user has accepted the End User License Agreement
     pub eula_accepted: bool,
-    /// INDI server host
+    /// Who chooses the INDI server: detection, the user, or nobody (off).
+    pub indi_server_mode: IndiServerMode,
+    /// INDI server host: the user's in `Manual`, the last one detected in `Auto`.
     pub indi_server_host: String,
     /// INDI server port
     pub indi_server_port: u16,
@@ -231,6 +234,7 @@ impl Default for CaptureSettings {
             guide_camera: hw,
             last_camera_name: None,
             eula_accepted: false,
+            indi_server_mode: IndiServerMode::Auto,
             indi_server_host: "127.0.0.1".to_string(),
             indi_server_port: 7624,
             focus_mode: false,
@@ -247,6 +251,9 @@ impl CaptureSettings {
         self.auto_stretch_intensity = self.auto_stretch_intensity.clamp(0.0, 1.0);
         self.saturation_boost_strength = self.saturation_boost_strength.clamp(0.0, 1.0);
         self.simulated_preload_images = self.simulated_preload_images.max(1);
+        if self.indi_server_host.trim().len() != self.indi_server_host.len() {
+            self.indi_server_host = self.indi_server_host.trim().to_string();
+        }
         self.main_camera_profile().sanitized().apply_to(&mut self);
         self.guide_camera = self.guide_camera.sanitized();
         for profile in self.camera_profiles.values_mut() {

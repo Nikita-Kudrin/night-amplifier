@@ -12,7 +12,7 @@ use night_amplifier_core::render::StretchAggressiveness;
 use crate::settings_persistence::{SettingsFile, SettingsPersistence, SettingsWriter};
 use crate::state::{
     CameraCaptureProfile, CaptureSettings, EyepieceSettings, EyepieceStreamResolution,
-    FocusModeSnapshot, RawFrameSaving, Resolution,
+    FocusModeSnapshot, IndiServerMode, RawFrameSaving, Resolution,
 };
 use night_amplifier_core::stacking::{RejectionMethod, StackingType, WeightingPreset};
 
@@ -166,6 +166,7 @@ fn non_default_settings() -> CaptureSettings {
         cooler_fast_mode: true,
         sensor_mode_override: Some(night_amplifier_core::camera::DualSamplingMode::LowReadoutNoise),
         eula_accepted: false,
+        indi_server_mode: IndiServerMode::Manual,
         indi_server_host: "127.0.0.1".to_string(),
         indi_server_port: 7624,
         // Focus/Finder mode live: the snapshot is the only record of what the six
@@ -468,6 +469,7 @@ fn test_save_and_load_settings() {
         daylight_balance: night_amplifier_core::render::planetary::DaylightBalance { red: 1.0, green: 1.3, blue: 2.5 },
         daylight_balance_source: night_amplifier_core::render::planetary::DaylightBalanceSource::Moon,
         eula_accepted: false,
+        indi_server_mode: IndiServerMode::Manual,
         indi_server_host: "127.0.0.1".to_string(),
         indi_server_port: 7624,
         focus_mode: false,
@@ -1118,4 +1120,30 @@ fn a_null_raw_frame_saving_falls_back_to_the_legacy_switch() {
 #[test]
 fn a_file_that_is_not_an_object_is_refused() {
     assert!(SettingsFile::from_json(serde_json::json!([1, 2, 3])).is_err());
+}
+
+/// A file from before the mode: the default server may be replaced by detection, a server
+/// set by hand (or `--indi-host`) is kept, and an empty host meant INDI was off.
+#[test]
+fn a_file_without_the_indi_mode_migrates_by_its_server() {
+    let cases = [
+        (serde_json::json!({}), IndiServerMode::Auto),
+        (serde_json::json!({"indi_server_host": "127.0.0.1", "indi_server_port": 7624}), IndiServerMode::Auto),
+        (serde_json::json!({"indi_server_host": "stellarmate.local", "indi_server_port": 7624}), IndiServerMode::Manual),
+        (serde_json::json!({"indi_server_host": "127.0.0.1", "indi_server_port": 7625}), IndiServerMode::Manual),
+        (serde_json::json!({"indi_server_host": "  "}), IndiServerMode::Off),
+        (serde_json::json!({"indi_server_mode": "auto", "indi_server_host": "pi.lan"}), IndiServerMode::Auto),
+    ];
+    for (file, mode) in cases {
+        assert_eq!(SettingsFile::from_json(file.clone()).unwrap().settings.indi_server_mode, mode, "{file}");
+    }
+}
+
+#[test]
+fn the_indi_mode_round_trips() {
+    for mode in [IndiServerMode::Auto, IndiServerMode::Manual, IndiServerMode::Off] {
+        let settings = CaptureSettings { indi_server_mode: mode, ..CaptureSettings::default() };
+        let back = SettingsFile::from_json(written(&settings)).unwrap().settings;
+        assert_eq!(back.indi_server_mode, mode);
+    }
 }

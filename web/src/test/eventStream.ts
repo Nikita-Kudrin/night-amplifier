@@ -2,7 +2,7 @@ import {computed, isRef, ref} from 'vue'
 import type {UnwrapRef} from 'vue'
 import {vi} from 'vitest'
 import type {Mock} from 'vitest'
-import type {EventOf, ServerEvent, ServerEventType, SyncedEvent} from '../composables/api.events'
+import type {EventOf, IndiDetectionStatus, ServerEvent, ServerEventType, SyncedEvent} from '../composables/api.events'
 import type {CameraRole, CaptureState} from '../composables/api.types'
 import type {EventHandlers, EventStream, Sync} from '../composables/useEventStream'
 import {handlerOf} from '../composables/events/handlers'
@@ -94,6 +94,7 @@ function stub(wiring: Wiring): EventStream {
         solvingMessage: computed<string | null>(() => null),
         astapInstallProgress: ref<AstapInstallProgress | null>(null),
         catalogInstallProgress: ref<CatalogInstallProgress | null>(null),
+        indiDetection: ref<IndiDetectionStatus>({state: 'idle'}),
         on: spy(on),
         onSync: vi.fn((fn: (sync: Sync) => void) =>
             on('synced', ({cause, dropped}) => fn({cause, dropped, first: wiring.syncs === 1}))),

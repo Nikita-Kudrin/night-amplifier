@@ -103,6 +103,12 @@ pub enum ApiError {
     #[error("Stop the capture to measure the hardware again")]
     BenchmarkDuringCapture,
 
+    #[error("Invalid INDI server: {0}")]
+    InvalidIndiServer(&'static str),
+
+    #[error("INDI support is not compiled into this build")]
+    IndiNotSupported,
+
     #[error("Internal error: {0}")]
     Internal(String),
 }

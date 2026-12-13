@@ -64,7 +64,22 @@ impl SettingsFile {
 ///
 /// `stretch_aggressiveness: "high"` (Nebulae) was removed; it reads as Deep Sky, the mode
 /// that replaced it, rather than failing the whole file and resetting every setting.
+///
+/// `indi_server_mode` arrived with automatic detection. A file without it either never
+/// left the default server, which detection may now replace, or holds a server set by
+/// hand (or by `--indi-host`), which it must keep; an empty host meant INDI was off.
 fn migrate(file: &mut Map<String, Value>) {
+    if !file.contains_key("indi_server_mode") {
+        let host = file.get("indi_server_host").and_then(Value::as_str);
+        let port = file.get("indi_server_port").and_then(Value::as_u64);
+        let mode = match (host, port) {
+            (Some(host), _) if host.trim().is_empty() => "off",
+            (Some(host), _) if host.trim() != "127.0.0.1" => "manual",
+            (_, Some(port)) if port != 7624 => "manual",
+            _ => "auto",
+        };
+        file.insert("indi_server_mode".to_string(), Value::from(mode));
+    }
     if file.get("stretch_aggressiveness").and_then(Value::as_str) == Some("high") {
         file.insert("stretch_aggressiveness".to_string(), Value::from("medium"));
     }
