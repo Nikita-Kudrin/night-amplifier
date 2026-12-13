@@ -12,12 +12,16 @@ use crate::camera::{
     RawFrame,
 };
 use crate::indi::client::{BlobWatch, IndiClient};
+use crate::indi::device::{IndiDevice, CONNECTION};
 use crate::indi::error::IndiError;
 use crate::indi::fits_decoder::FitsDecoder;
 use crate::indi::xml::{BlobEnable, SwitchState};
 
 /// The BLOB property an INDI CCD sends its frames on.
 const FRAME_BLOB: &str = "CCD1";
+
+/// How long a driver may take to open its device and define the CCD's properties.
+const DEVICE_CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// How long one poll waits for a BLOB before checking for a cancel.
 const POLL_WAIT: Duration = Duration::from_millis(5);
@@ -67,8 +71,8 @@ impl IndiCamera {
             ));
         }
 
-        let device = &ccd_devices[index];
-        let device_name = device.name.clone();
+        let device_name = ccd_devices[index].name.clone();
+        let device = &connect_device(&client, &ccd_devices[index]).await?;
 
         // Ensure BLOBs are enabled for this connection
         client
@@ -146,6 +150,31 @@ impl IndiCamera {
         } else {
             Ok(())
         }
+    }
+}
+
+/// The device as it reads once its driver holds it open. A CCD driver defines `CCD_INFO`,
+/// `CCD_EXPOSURE` and the frame BLOB only after `CONNECTION.CONNECT`, so a device nothing
+/// has connected yet (no Ekos session before ours) is switched on here and waited for.
+async fn connect_device(client: &IndiClient, device: &IndiDevice) -> CameraResult<IndiDevice> {
+    if device.is_connected() || !device.properties.contains_key(CONNECTION) {
+        return Ok(device.clone());
+    }
+    let switches = vec![("CONNECT", SwitchState::On), ("DISCONNECT", SwitchState::Off)];
+    client
+        .set_switch(&device.name, CONNECTION, switches)
+        .await
+        .map_err(|e| CameraError::OpenFailed(e.to_string()))?;
+    let deadline = tokio::time::Instant::now() + DEVICE_CONNECT_TIMEOUT;
+    loop {
+        let ready = client.get_device(&device.name).await.filter(|d| d.properties.contains_key("CCD_INFO"));
+        if let Some(ready) = ready {
+            return Ok(ready);
+        }
+        if tokio::time::Instant::now() >= deadline {
+            return Err(CameraError::OpenFailed(format!("{} did not connect", device.name)));
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
     }
 }
 

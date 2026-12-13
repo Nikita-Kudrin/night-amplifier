@@ -2,12 +2,14 @@
 //!
 //! This module contains request and response types used by the REST API handlers.
 
+mod indi;
 mod install;
 mod push_to;
 
 pub use crate::session::events::{CameraInfoResponse, CameraListEntry, CaptureStateDto, SensorModeDto};
 pub use crate::session::services::UpdateSettingsRequest;
 
+pub use indi::*;
 pub use install::*;
 pub use push_to::*;
 
@@ -299,7 +301,7 @@ mod tests {
             "background_extraction_algorithm", "background_neutralization", "background_subtraction", "bin",
             "cooler_enabled", "cooler_fast_mode", "daylight_balance", "daylight_balance_source", "denoise", "dew_heater_enabled",
             "dew_heater_power", "eula_accepted", "exposure_us", "eyepiece", "focus_mode",
-            "force_focus_image_now", "gain", "guide_camera", "indi_server_host",
+            "force_focus_image_now", "gain", "guide_camera", "indi_server_host", "indi_server_mode",
             "indi_server_port", "offset", "planetary_auto_tracking",
             "planetary_multi_point_alignment", "preview_resolution", "raw_frame_saving",
             "rejection_method", "rejection_sigma", "saturation_boost",

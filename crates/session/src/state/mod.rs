@@ -22,6 +22,7 @@ mod display_settings;
 pub mod focus_mode;
 mod frame_stream;
 mod guide_loop;
+mod indi_server;
 mod installs;
 mod push_to_announcer;
 mod reopen_hold;
@@ -55,6 +56,10 @@ pub use display_settings::{
 pub use focus_mode::FocusModeSnapshot;
 pub use frame_stream::FrameStream;
 pub use guide_loop::{GuideLoopTicket, GuideLoops};
+pub use indi_server::{
+    IndiDetection, IndiDetectionConfig, IndiDetectionStatus, IndiServerMode, IndiServerSource,
+    DETECTION_TIMEOUT, STARTUP_DETECTION_DELAY,
+};
 pub use installs::{InstallEvents, InstallStatus, Installer, Installs};
 pub use push_to_announcer::PushToAnnouncer;
 pub use reopen_hold::ReopenHold;
@@ -114,6 +119,10 @@ pub struct AppState {
     pub disk_warning: DiskWarning,
     /// Whether the last capture's files are on the device. See [`StorageSync`].
     pub storage_sync: StorageSync,
+    /// What automatic INDI server detection last told clients. See [`IndiDetection`].
+    pub indi_detection: IndiDetection,
+    /// How INDI detection runs; tests isolate it from real servers.
+    pub indi_config: IndiDetectionConfig,
     /// What the last camera enumeration found, for lists that do not enumerate again.
     pub discovered_cameras: DiscoveredCameras,
     /// Push-To's solve bookkeeping; `None` for a server without it. Synchronized inside,
@@ -230,6 +239,7 @@ impl AppState {
 
         let disk_warning = DiskWarning::new(events_tx.clone());
         let storage_sync = StorageSync::new(events_tx.clone());
+        let indi_detection = IndiDetection::new(events_tx.clone());
         let state = Self {
             roster: CameraRoster::default(),
             capture: CaptureControl::default(),
@@ -249,6 +259,8 @@ impl AppState {
             disk_writer: disk_writer_handle,
             disk_warning,
             storage_sync,
+            indi_detection,
+            indi_config: IndiDetectionConfig::default(),
             discovered_cameras: DiscoveredCameras::default(),
             push_to,
             push_to_tasks: std::sync::OnceLock::new(),
@@ -360,6 +372,12 @@ impl AppState {
         self.settings_writer.flush();
     }
 
+    /// Saves to `persistence` from now on, for a test that reads the file back.
+    #[cfg(all(test, feature = "indi"))]
+    pub(crate) fn persist_to(&mut self, persistence: SettingsPersistence) {
+        self.settings_writer = SettingsWriter::new(persistence);
+    }
+
     /// Create new application state for testing
     ///
     /// Captures go to a directory of their own under the system temp dir, not to the
@@ -388,6 +406,8 @@ impl AppState {
         // Discovery would otherwise call every vendor SDK installed on the machine, and open
         // its cameras, from tests running in parallel.
         state.device_catalog = Arc::new(night_amplifier_core::camera::RegistryCatalog::simulator_only());
+        // Likewise for INDI: only the saved server is asked, never this machine's 7624.
+        state.indi_config = IndiDetectionConfig::isolated();
         (state, disk_writer)
     }
 

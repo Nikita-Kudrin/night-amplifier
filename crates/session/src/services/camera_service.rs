@@ -12,7 +12,7 @@ use night_amplifier_core::camera::{CameraEntry, CameraInfo};
 use crate::camera::lifecycle;
 use crate::error::{ApiError, ApiResult};
 use crate::events::{CameraInfoResponse, CameraListEntry, ServerEvent};
-use crate::state::{AppState, CameraPhase, CameraRole, ConnectedCameraInfo, ViewSelection};
+use crate::state::{AppState, CameraPhase, CameraRole, ConnectedCameraInfo, IndiServerMode, ViewSelection};
 
 /// Service for managing camera operations
 pub struct CameraService;
@@ -90,11 +90,12 @@ impl CameraService {
     /// Ask the INDI server for its cameras in the background — it takes seconds to answer —
     /// and announce the ones the last discovery did not find. A server that does not answer
     /// lists none: its cameras stayed listed after it had gone.
-    fn spawn_indi_discovery(state: &Arc<AppState>) {
+    pub(crate) fn spawn_indi_discovery(state: &Arc<AppState>) {
         let settings = state.settings.snapshot();
         let (host, port) = (settings.indi_server_host.clone(), settings.indi_server_port);
+        let off = settings.indi_server_mode == IndiServerMode::Off;
         drop(settings);
-        if host.is_empty() {
+        if off || host.is_empty() {
             state.discovered_cameras.replace_indi(Vec::new());
             return;
         }

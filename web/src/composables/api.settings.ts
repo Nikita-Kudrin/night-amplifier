@@ -109,6 +109,7 @@ export const SERVER_DEFAULT_SETTINGS = {
     "daylight_balance_source": "prior"
   },
   "eula_accepted": false,
+  "indi_server_mode": "auto",
   "indi_server_host": "127.0.0.1",
   "indi_server_port": 7624,
   "focus_mode": false

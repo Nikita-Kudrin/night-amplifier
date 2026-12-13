@@ -5,12 +5,16 @@
 
 mod camera_service;
 mod capture_service;
+mod indi_service;
 mod push_to_service;
 mod settings_request;
 mod settings_service;
 
 pub use camera_service::{CameraService, DiscoveredCameras};
 pub use capture_service::CaptureService;
+pub use indi_service::{
+    DetectedIndiServer, IndiDetectionResult, IndiProbeOutcome, IndiServerProbe, IndiService,
+};
 pub use push_to_service::{
     PushToService, PushToState, PushToStatus, PushToStatusDirection, SolveLatch, WatchLatch,
 };

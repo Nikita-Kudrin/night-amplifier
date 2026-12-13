@@ -17,6 +17,8 @@ import DaylightBalanceStatus from './DaylightBalanceStatus.vue'
 import DewHeaterControl from './DewHeaterControl.vue'
 import EyepieceSettings from './EyepieceSettings.vue'
 import ImageQualitySettings from './ImageQualitySettings.vue'
+import IndiSettings from './IndiSettings.vue'
+import type {IndiPatch} from './IndiSettings.vue'
 import ProcessingSettings from './ProcessingSettings.vue'
 import ReconnectSettings from './ReconnectSettings.vue'
 import ResetSettings from './ResetSettings.vue'
@@ -91,6 +93,14 @@ function keepLocal<K extends SettingKey>(key: K, value: Settings[K]) {
   localSettings.value[key] = value
 }
 
+/** The INDI server's mode, host and port: one save, the panel's copy kept in step. */
+function applyIndi(patch: IndiPatch) {
+  if (patch.indi_server_mode) keepLocal('indi_server_mode', patch.indi_server_mode)
+  if (patch.indi_server_host != null) keepLocal('indi_server_host', patch.indi_server_host)
+  if (patch.indi_server_port != null) keepLocal('indi_server_port', patch.indi_server_port)
+  return applySetting(patch)
+}
+
 /** Persist a setting a section edited, keeping the panel's own copy in step. */
 function applyGroup(...[key, value]: SettingApply) {
   if (key === 'eyepiece') return applyEyepiece(value)
@@ -132,6 +142,8 @@ function applyGroup(...[key, value]: SettingApply) {
     <StorageSettings :settings="localSettings" :has-guide-camera="hasGuideCamera" @apply="applyGroup"/>
 
     <ReconnectSettings :settings="localSettings" @apply="applyGroup"/>
+
+    <IndiSettings :settings="localSettings" :save="applyIndi"/>
 
     <EyepieceSettings :eyepiece="localSettings.eyepiece" @apply="applyGroup"/>
 

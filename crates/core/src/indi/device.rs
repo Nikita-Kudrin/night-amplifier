@@ -3,8 +3,13 @@
 use std::collections::HashMap;
 
 use crate::indi::xml::{
-    DefBlob, DefLight, DefNumber, DefSwitch, DefText, PropertyState, SwitchRule,
+    DefBlob, DefLight, DefNumber, DefSwitch, DefText, PropertyState, SwitchRule, SwitchState,
 };
+
+pub const CONNECTION: &str = "CONNECTION";
+pub const DRIVER_INFO: &str = "DRIVER_INFO";
+/// `INDI::BaseDevice::CCD_INTERFACE`.
+pub const CCD_INTERFACE: u32 = 1 << 1;
 
 #[derive(Debug, Clone)]
 pub enum IndiProperty {
@@ -45,8 +50,28 @@ impl IndiDevice {
         }
     }
 
+    /// A camera, connected or not: a CCD driver defines `CCD_EXPOSURE` only once its
+    /// device is connected, but announces `CCD_INTERFACE` in `DRIVER_INFO` from the start.
     pub fn is_ccd(&self) -> bool {
         self.properties.contains_key("CCD_EXPOSURE")
+            || self.driver_interface().is_some_and(|bits| bits & CCD_INTERFACE != 0)
+    }
+
+    /// Defines a property every libindi driver defines from the start (`INDI::DefaultDevice`):
+    /// the evidence a server probe takes as proof that it is talking to INDI.
+    pub fn has_driver_identity(&self) -> bool {
+        matches!(self.properties.get(CONNECTION), Some(IndiProperty::Switch { .. }))
+            || matches!(self.properties.get(DRIVER_INFO), Some(IndiProperty::Text { .. }))
+    }
+
+    /// `DRIVER_INFO.DRIVER_INTERFACE`, the bitmask of what the driver is.
+    pub fn driver_interface(&self) -> Option<u32> {
+        self.get_text(DRIVER_INFO, "DRIVER_INTERFACE")?.value.trim().parse().ok()
+    }
+
+    /// `CONNECTION.CONNECT` is on: the driver holds its device open.
+    pub fn is_connected(&self) -> bool {
+        self.get_switch(CONNECTION, "CONNECT").is_some_and(|s| s.value == SwitchState::On)
     }
 
     pub fn is_telescope(&self) -> bool {
@@ -85,5 +110,67 @@ impl IndiDevice {
             IndiProperty::Light { state, .. } => state.clone(),
             IndiProperty::Blob { state, .. } => state.clone(),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::indi::client::apply_message;
+    use crate::indi::xml::parse_message;
+
+    /// As `indi_simulator_ccd` and `indi_simulator_telescope` define them before connecting
+    /// (captured 2026-12-13): values on lines of their own, interface 22 and 5.
+    fn driver(name: &str, interface: u32) -> String {
+        format!(
+            "<defSwitchVector device=\"{name}\" name=\"CONNECTION\" state=\"Idle\" rule=\"OneOfMany\">\n\
+             <defSwitch name=\"CONNECT\" label=\"Connect\">\nOff\n    </defSwitch>\n\
+             <defSwitch name=\"DISCONNECT\" label=\"Disconnect\">\nOn\n    </defSwitch>\n</defSwitchVector>\n\
+             <defTextVector device=\"{name}\" name=\"DRIVER_INFO\" state=\"Idle\">\n\
+             <defText name=\"DRIVER_NAME\" label=\"Name\">\n{name}\n    </defText>\n\
+             <defText name=\"DRIVER_INTERFACE\" label=\"Interface\">\n{interface}\n    </defText>\n</defTextVector>"
+        )
+    }
+
+    fn device(xml: &[&str]) -> IndiDevice {
+        let mut devices = HashMap::new();
+        for element in xml.iter().flat_map(|x| split(x)) {
+            apply_message(&mut devices, &parse_message(&element).unwrap_or_else(|e| panic!("{element}: {e}")));
+        }
+        assert_eq!(devices.len(), 1);
+        devices.into_values().next().unwrap()
+    }
+
+    fn split(xml: &str) -> Vec<String> {
+        let mut buffer = xml.as_bytes().to_vec();
+        crate::indi::xml_stream::drain_elements(&mut buffer).into_iter().map(|e| e.xml).collect()
+    }
+
+    #[test]
+    fn a_driver_announcing_the_ccd_interface_is_a_camera_before_it_connects() {
+        let ccd = device(&[&driver("CCD Simulator", 22)]);
+        assert!(ccd.is_ccd());
+        assert!(ccd.has_driver_identity());
+        assert!(!ccd.is_connected());
+    }
+
+    #[test]
+    fn a_telescope_driver_is_not_a_camera() {
+        let mount = device(&[&driver("Telescope Simulator", 5)]);
+        assert!(!mount.is_ccd());
+        assert!(mount.has_driver_identity());
+    }
+
+    #[test]
+    fn a_connected_ccd_without_driver_info_is_still_a_camera() {
+        let ccd = device(&[r#"<defNumberVector device="CCD" name="CCD_EXPOSURE" state="Idle"><defNumber name="CCD_EXPOSURE_VALUE" min="0" max="3600" step="1">1</defNumber></defNumberVector>"#]);
+        assert!(ccd.is_ccd());
+        assert!(!ccd.has_driver_identity(), "CCD_EXPOSURE alone is no proof of a libindi driver");
+    }
+
+    #[test]
+    fn a_connected_driver_reads_as_connected() {
+        let xml = driver("CCD Simulator", 22).replacen("\nOff\n", "\nOn\n", 1).replacen("\nOn\n    </defSwitch>\n</def", "\nOff\n    </defSwitch>\n</def", 1);
+        assert!(device(&[&xml]).is_connected());
     }
 }

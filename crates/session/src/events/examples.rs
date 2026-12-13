@@ -9,7 +9,8 @@ use super::{
     SolveStage, SolveStatus, StreamCrop, StreamFrameSize, SyncCause,
 };
 use crate::state::{
-    CameraPhase, CameraRole, CaptureState, FrameCounts, InstallStatus, StorageSyncState, StorageSyncStatus,
+    CameraPhase, CameraRole, CaptureState, FrameCounts, IndiDetectionStatus, InstallStatus, StorageSyncState,
+    StorageSyncStatus,
 };
 use night_amplifier_core::push_to::{DirectionHint, InstallStage};
 
@@ -65,6 +66,9 @@ impl ServerEvent {
             E::camera_connected("ASI533MC Pro"),
             E::camera_disconnected("ASI533MC Pro"),
             E::camera_discovered(camera()),
+            E::IndiDetection {
+                status: IndiDetectionStatus::Found { host: "stellarmate.local".into(), port: 7624, cameras: 1 },
+            },
             E::camera_status_updated("ASI533MC Pro", -9.8, Some(42.0), true, false, Some(-10.0)),
             E::camera_phase_changed("ASI533MC Pro", CameraRole::Main, CameraPhase::WarmingUp, Some(WARMUP)),
             E::CameraPhases {

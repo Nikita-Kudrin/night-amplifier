@@ -178,91 +178,95 @@ impl IndiClient {
         devices: &Arc<RwLock<HashMap<String, IndiDevice>>>,
         msg: &IndiMessage,
     ) {
-        let mut devs = devices.write().await;
+        apply_message(&mut *devices.write().await, msg);
+    }
+}
 
-        match msg {
-            IndiMessage::DefNumberVector(v) => {
-                let elements = by_name(&v.elements, |el| &el.name);
-                let property = IndiProperty::Number { state: v.state.clone(), elements };
-                define(&mut devs, &v.device, &v.name, property);
-            }
-            IndiMessage::DefSwitchVector(v) => {
-                let elements = by_name(&v.elements, |el| &el.name);
-                let (state, rule) = (v.state.clone(), v.rule.clone());
-                define(&mut devs, &v.device, &v.name, IndiProperty::Switch { state, rule, elements });
-            }
-            IndiMessage::DefTextVector(v) => {
-                let elements = by_name(&v.elements, |el| &el.name);
-                let property = IndiProperty::Text { state: v.state.clone(), elements };
-                define(&mut devs, &v.device, &v.name, property);
-            }
-            IndiMessage::DefLightVector(v) => {
-                let elements = by_name(&v.elements, |el| &el.name);
-                let property = IndiProperty::Light { state: v.state.clone(), elements };
-                define(&mut devs, &v.device, &v.name, property);
-            }
-            IndiMessage::DefBlobVector(v) => {
-                let elements = by_name(&v.elements, |el| &el.name);
-                let property = IndiProperty::Blob { state: v.state.clone(), elements };
-                define(&mut devs, &v.device, &v.name, property);
-            }
-            IndiMessage::SetNumberVector(v) => {
-                let property = defined(&mut devs, &v.device, &v.name);
-                if let Some(IndiProperty::Number { state, elements }) = property {
-                    *state = v.state.clone();
-                    for el in &v.elements {
-                        if let Some(def) = elements.get_mut(&el.name) {
-                            def.value = el.value;
-                        }
-                    }
-                }
-            }
-            IndiMessage::SetSwitchVector(v) => {
-                let property = defined(&mut devs, &v.device, &v.name);
-                if let Some(IndiProperty::Switch { state, elements, .. }) = property {
-                    *state = v.state.clone();
-                    for el in &v.elements {
-                        if let Some(def) = elements.get_mut(&el.name) {
-                            def.value = el.value.clone();
-                        }
-                    }
-                }
-            }
-            IndiMessage::SetTextVector(v) => {
-                let property = defined(&mut devs, &v.device, &v.name);
-                if let Some(IndiProperty::Text { state, elements }) = property {
-                    *state = v.state.clone();
-                    for el in &v.elements {
-                        if let Some(def) = elements.get_mut(&el.name) {
-                            def.value = el.value.clone();
-                        }
-                    }
-                }
-            }
-            IndiMessage::SetLightVector(v) => {
-                let property = defined(&mut devs, &v.device, &v.name);
-                if let Some(IndiProperty::Light { state, elements }) = property {
-                    *state = v.state.clone();
-                    for el in &v.elements {
-                        if let Some(def) = elements.get_mut(&el.name) {
-                            def.value = el.value.clone();
-                        }
-                    }
-                }
-            }
-            IndiMessage::DelProperty(v) => match &v.name {
-                Some(name) => {
-                    if let Some(dev) = devs.get_mut(&v.device) {
-                        dev.properties.remove(name);
-                    }
-                }
-                // Delete entire device
-                None => {
-                    devs.remove(&v.device);
-                }
-            },
-            _ => {}
+/// Folds one message into the device model: a `def*` (re)defines, a `set*` moves only
+/// what was defined, a `delProperty` removes. Shared with the server probe.
+pub fn apply_message(devs: &mut HashMap<String, IndiDevice>, msg: &IndiMessage) {
+    match msg {
+        IndiMessage::DefNumberVector(v) => {
+            let elements = by_name(&v.elements, |el| &el.name);
+            let property = IndiProperty::Number { state: v.state.clone(), elements };
+            define(devs, &v.device, &v.name, property);
         }
+        IndiMessage::DefSwitchVector(v) => {
+            let elements = by_name(&v.elements, |el| &el.name);
+            let (state, rule) = (v.state.clone(), v.rule.clone());
+            define(devs, &v.device, &v.name, IndiProperty::Switch { state, rule, elements });
+        }
+        IndiMessage::DefTextVector(v) => {
+            let elements = by_name(&v.elements, |el| &el.name);
+            let property = IndiProperty::Text { state: v.state.clone(), elements };
+            define(devs, &v.device, &v.name, property);
+        }
+        IndiMessage::DefLightVector(v) => {
+            let elements = by_name(&v.elements, |el| &el.name);
+            let property = IndiProperty::Light { state: v.state.clone(), elements };
+            define(devs, &v.device, &v.name, property);
+        }
+        IndiMessage::DefBlobVector(v) => {
+            let elements = by_name(&v.elements, |el| &el.name);
+            let property = IndiProperty::Blob { state: v.state.clone(), elements };
+            define(devs, &v.device, &v.name, property);
+        }
+        IndiMessage::SetNumberVector(v) => {
+            let property = defined(devs, &v.device, &v.name);
+            if let Some(IndiProperty::Number { state, elements }) = property {
+                *state = v.state.clone();
+                for el in &v.elements {
+                    if let Some(def) = elements.get_mut(&el.name) {
+                        def.value = el.value;
+                    }
+                }
+            }
+        }
+        IndiMessage::SetSwitchVector(v) => {
+            let property = defined(devs, &v.device, &v.name);
+            if let Some(IndiProperty::Switch { state, elements, .. }) = property {
+                *state = v.state.clone();
+                for el in &v.elements {
+                    if let Some(def) = elements.get_mut(&el.name) {
+                        def.value = el.value.clone();
+                    }
+                }
+            }
+        }
+        IndiMessage::SetTextVector(v) => {
+            let property = defined(devs, &v.device, &v.name);
+            if let Some(IndiProperty::Text { state, elements }) = property {
+                *state = v.state.clone();
+                for el in &v.elements {
+                    if let Some(def) = elements.get_mut(&el.name) {
+                        def.value = el.value.clone();
+                    }
+                }
+            }
+        }
+        IndiMessage::SetLightVector(v) => {
+            let property = defined(devs, &v.device, &v.name);
+            if let Some(IndiProperty::Light { state, elements }) = property {
+                *state = v.state.clone();
+                for el in &v.elements {
+                    if let Some(def) = elements.get_mut(&el.name) {
+                        def.value = el.value.clone();
+                    }
+                }
+            }
+        }
+        IndiMessage::DelProperty(v) => match &v.name {
+            Some(name) => {
+                if let Some(dev) = devs.get_mut(&v.device) {
+                    dev.properties.remove(name);
+                }
+            }
+            // Delete entire device
+            None => {
+                devs.remove(&v.device);
+            }
+        },
+        _ => {}
     }
 }
 
