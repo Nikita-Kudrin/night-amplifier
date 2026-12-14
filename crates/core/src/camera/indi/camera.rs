@@ -215,8 +215,14 @@ impl Camera for IndiCamera {
         })
     }
 
+    /// A driver without `CCD_COOLER` (the CCD simulator, many CCDs) regulates once it has a
+    /// target temperature; a switch it never defined is not sent.
     fn set_cooler(&mut self, on: bool) -> CameraResult<()> {
         self.block_on(async {
+            let device = self.client.get_device(&self.device_name).await;
+            if !device.is_some_and(|device| device.properties.contains_key("CCD_COOLER")) {
+                return Ok(());
+            }
             let state = if on {
                 SwitchState::On
             } else {
@@ -313,9 +319,14 @@ impl SdkExposure for IndiExposure<'_> {
         let bin = f64::from(config.bin);
         self.set_numbers("CCD_BINNING", vec![("HOR_BIN", bin), ("VER_BIN", bin)]);
 
+        // `CCD_FRAME` is in unbinned pixels; a config's ROI is in binned ones, as the SDKs take
+        // it. Sent as-is, a binned crop read half its size from the wrong place.
+        let scale = u32::from(config.bin.max(1));
         let (x, y, w, h) = config
             .roi
-            .unwrap_or((0, 0, self.info.max_width, self.info.max_height));
+            .map_or((0, 0, self.info.max_width, self.info.max_height), |(x, y, w, h)| {
+                (x * scale, y * scale, w * scale, h * scale)
+            });
         self.set_numbers(
             "CCD_FRAME",
             vec![

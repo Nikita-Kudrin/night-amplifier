@@ -120,6 +120,16 @@ impl Server {
         }
     }
 
+    /// A server over a state the caller built and whose disk writer it runs: an external
+    /// test binary serves the real routes over `AppState::new_for_testing`'s isolated state
+    /// (`tests/indi_sim/server_tests.rs`), not the machine's cameras and settings.
+    pub fn with_state(config: ServerConfig, state: Arc<AppState>) -> Self {
+        if let Some(plugin) = state.plugins.push_to_solver() {
+            plugin.init(state.push_to_announcer.clone());
+        }
+        Self { config, state, disk_writer: None }
+    }
+
     /// Create a new server with default configuration
     pub fn with_defaults() -> Self {
         Self::new(ServerConfig::default())

@@ -22,10 +22,13 @@ impl ExternalProcess {
     /// Spawn a new command in a process group (Unix) or Job Object (Windows)
     pub fn spawn(program: &str, args: &[&str]) -> std::io::Result<Self> {
         let mut cmd = Command::new(program);
-        for arg in args {
-            cmd.arg(arg);
-        }
+        cmd.args(args);
+        Self::spawn_command(cmd)
+    }
 
+    /// `cmd` as the caller set it up (environment, redirections), in a process group (Unix)
+    /// or Job Object (Windows) of its own.
+    pub fn spawn_command(cmd: Command) -> std::io::Result<Self> {
         let child: Box<dyn process_wrap::tokio::ChildWrapper> = {
             #[cfg(unix)]
             {

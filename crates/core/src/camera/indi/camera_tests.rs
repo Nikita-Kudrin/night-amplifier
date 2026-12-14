@@ -8,7 +8,7 @@ use std::time::Duration;
 use super::IndiCamera;
 use crate::camera::{AcquisitionMode, Camera, CameraError, CaptureConfig, ImageFormat, IndiEndpoint, SensorType};
 use crate::debayer::CfaPattern;
-use crate::indi::testing::{FakeCcd, FAKE_CCD, FAKE_CCD_HEIGHT as HEIGHT, FAKE_CCD_WIDTH as WIDTH};
+use crate::indi::testing::{fake_ccd_pixels, FakeCcd, FAKE_CCD, FAKE_CCD_HEIGHT as HEIGHT, FAKE_CCD_WIDTH as WIDTH};
 
 /// The fake defines everything at once, so a short wait reads all of it.
 fn endpoint(port: u16) -> IndiEndpoint {
@@ -45,7 +45,8 @@ async fn a_single_exposure_is_configured_once_and_returns_the_frame_it_triggered
     let frame = camera.capture(&snap).unwrap();
     assert_eq!((frame.width, frame.height), (WIDTH as u32, HEIGHT as u32));
     assert_eq!(frame.format, ImageFormat::Raw16);
-    assert_eq!(&frame.data[..4], &[0xE8, 0x03, 0xE9, 0x03], "1000, 1001 little-endian");
+    let pixels: Vec<u16> = frame.data.as_chunks::<2>().0.iter().map(|pair| u16::from_le_bytes(*pair)).collect();
+    assert_eq!(pixels, fake_ccd_pixels(), "the driver's values, the one past half scale too");
     assert_eq!(
         driver.settled().await,
         [
@@ -238,4 +239,30 @@ async fn a_busy_server_does_not_hold_the_open_back() {
     let camera = IndiCamera::connect(&endpoint(port), 0).await.unwrap();
     assert!(started.elapsed() < Duration::from_secs(2), "waited {:?}", started.elapsed());
     assert_eq!(camera.info().bayer_pattern, Some(CfaPattern::Rggb));
+}
+
+/// The fake, like the CCD simulator, defines no `CCD_COOLER`: switching the cooler sends
+/// nothing, and the target temperature still goes out.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_cooler_switch_the_driver_lacks_is_not_sent() {
+    let driver = Arc::new(FakeCcd::default());
+    let mut camera = camera_on(&driver).await;
+
+    camera.set_cooler(true).unwrap();
+    camera.set_target_temperature(-10.0).unwrap();
+    assert_eq!(driver.settled().await, ["newNumberVector CCD_TEMPERATURE"]);
+}
+
+/// A config's ROI is in binned pixels, `CCD_FRAME` in unbinned ones.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_binned_roi_is_sent_in_unbinned_pixels() {
+    let driver = Arc::new(FakeCcd::default());
+    let mut camera = camera_on(&driver).await;
+    let binned = CaptureConfig { bin: 2, roi: Some((2, 0, 2, 2)), ..config(AcquisitionMode::Snap, 1_000) };
+
+    camera.capture(&binned).unwrap();
+    driver.settled().await;
+    let frame: Vec<_> = driver.last_numbers("CCD_FRAME").into_iter().map(|(name, value)| (name, value as u32)).collect();
+    let expected = [("X", 4), ("Y", 0), ("WIDTH", 4), ("HEIGHT", 4)].map(|(name, value)| (name.to_string(), value));
+    assert_eq!(frame, expected);
 }

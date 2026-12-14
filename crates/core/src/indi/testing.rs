@@ -203,6 +203,21 @@ impl FakeCcd {
         self.log().iter().map(|xml| summary(xml)).collect()
     }
 
+    /// The elements of the last `newNumberVector` sent for `property`, as `(name, value)`.
+    pub fn last_numbers(&self, property: &str) -> Vec<(String, f64)> {
+        let log = self.log();
+        let sent = log.iter().rev().find(|xml| summary(xml) == format!("newNumberVector {property}"));
+        let Some(sent) = sent else { return Vec::new() };
+        sent.split("<oneNumber ")
+            .skip(1)
+            .filter_map(|element| {
+                let name = attribute(element, "name")?.to_string();
+                let value = element.split_once('>')?.1.split('<').next()?.trim().parse().ok()?;
+                Some((name, value))
+            })
+            .collect()
+    }
+
     pub fn count(&self, summary: &str) -> usize {
         self.sent().iter().filter(|sent| *sent == summary).count()
     }
@@ -248,26 +263,43 @@ fn summary(xml: &str) -> String {
     summary.trim_end().to_string()
 }
 
-/// A FITS file of 16-bit pixels counting up from 1000.
-fn fits_frame() -> Vec<u8> {
+/// The fake's pixels: counting up from 1000, the last one past half scale.
+pub fn fake_ccd_pixels() -> Vec<u16> {
+    let mut pixels: Vec<u16> = (0..(FAKE_CCD_WIDTH * FAKE_CCD_HEIGHT) as u16).map(|i| 1000 + i).collect();
+    if let Some(last) = pixels.last_mut() {
+        *last = 60000;
+    }
+    pixels
+}
+
+/// A FITS file of the fake's pixels, encoded as libindi encodes 16-bit frames (cfitsio's
+/// unsigned type): stored signed, `BZERO = 32768`.
+pub fn fits_frame() -> Vec<u8> {
     let mut header = String::new();
     for record in [
         "SIMPLE  =                    T".to_string(),
-        "BITPIX  =                   16".to_string(),
-        "NAXIS   =                    2".to_string(),
-        format!("NAXIS1  = {FAKE_CCD_WIDTH:>20}"),
-        format!("NAXIS2  = {FAKE_CCD_HEIGHT:>20}"),
+        "BITPIX  =                   16 / number of bits per data pixel".to_string(),
+        "NAXIS   =                    2 / number of data axes".to_string(),
+        format!("NAXIS1  = {FAKE_CCD_WIDTH:>20} / length of data axis 1"),
+        format!("NAXIS2  = {FAKE_CCD_HEIGHT:>20} / length of data axis 2"),
+        "BZERO   =                32768 / offset data range to that of unsigned short".to_string(),
+        "BSCALE  =                    1 / default scaling factor".to_string(),
         "END".to_string(),
     ] {
         header.push_str(&format!("{record:<80}"));
     }
     let mut fits = format!("{header:<2880}").into_bytes();
-    for value in 0..(FAKE_CCD_WIDTH * FAKE_CCD_HEIGHT) as u16 {
-        fits.extend_from_slice(&(1000 + value).to_be_bytes());
+    for value in fake_ccd_pixels() {
+        fits.extend_from_slice(&((i32::from(value) - 32768) as i16).to_be_bytes());
     }
     fits.resize(2880 * 2, 0);
     fits
 }
+
+/// The BLOB formats the fake sends: an exposure, one with `CCD_COMPRESSION` on, a video frame.
+const EXPOSURE_FORMAT: &str = ".fits";
+const COMPRESSED_FORMAT: &str = ".fits.fz";
+const STREAM_FORMAT: &str = ".stream";
 
 /// Formatted as indiserver writes it: single quotes, each value on a line of its own.
 fn blob_message(format: &str, bytes: &[u8]) -> String {
@@ -280,12 +312,12 @@ fn blob_message(format: &str, bytes: &[u8]) -> String {
 
 /// A video stream's frame: raw 8-bit pixels, no header.
 fn stream_frame() -> String {
-    blob_message(".stream", &[0x80; FAKE_CCD_WIDTH * FAKE_CCD_HEIGHT])
+    blob_message(STREAM_FORMAT, &[0x80; FAKE_CCD_WIDTH * FAKE_CCD_HEIGHT])
 }
 
 impl FakeCcd {
     fn exposure(&self) -> String {
-        let format = if self.compressed { ".fits.fz" } else { ".fits" };
+        let format = if self.compressed { COMPRESSED_FORMAT } else { EXPOSURE_FORMAT };
         let frame = blob_message(format, &fits_frame());
         if self.video { stream_frame() + &frame } else { frame }
     }
@@ -295,12 +327,16 @@ fn definitions(video: bool, cfa: Option<&str>) -> String {
     let number = |name: &str, value: usize| {
         format!("  <defNumber name='{name}' min='0' max='10000' step='1'>\n{value}\n  </defNumber>\n")
     };
+    let bin = |name: &str| format!("  <defNumber name='{name}' min='1' max='4' step='1'>\n1\n  </defNumber>\n");
     let mut xml = format!(
         "<defNumberVector device='{FAKE_CCD}' name='CCD_EXPOSURE' state='Idle'>\n{}</defNumberVector>\n\
-         <defNumberVector device='{FAKE_CCD}' name='CCD_INFO' state='Idle'>\n{}{}</defNumberVector>\n",
+         <defNumberVector device='{FAKE_CCD}' name='CCD_INFO' state='Idle'>\n{}{}</defNumberVector>\n\
+         <defNumberVector device='{FAKE_CCD}' name='CCD_BINNING' state='Idle'>\n{}{}</defNumberVector>\n",
         number("CCD_EXPOSURE_VALUE", 1),
         number("CCD_MAX_X", FAKE_CCD_WIDTH),
         number("CCD_MAX_Y", FAKE_CCD_HEIGHT),
+        bin("HOR_BIN"),
+        bin("VER_BIN"),
     );
     if let Some(cfa) = cfa {
         xml.push_str(&format!(
@@ -396,10 +432,7 @@ async fn serve_ccd(driver: Arc<FakeCcd>, socket: TcpStream) {
 
 /// A temperature report every 20 ms until the client goes away.
 fn chatter(out: mpsc::UnboundedSender<String>) {
-    let report = format!(
-        "<setNumberVector device='{FAKE_CCD}' name='CCD_TEMPERATURE' state='Busy'>\n  \
-         <oneNumber name='CCD_TEMPERATURE_VALUE'>\n-10\n  </oneNumber>\n</setNumberVector>\n"
-    );
+    let report = shapes::temperature_report();
     tokio::spawn(async move {
         while out.send(report.clone()).is_ok() {
             tokio::time::sleep(Duration::from_millis(20)).await;
@@ -414,4 +447,39 @@ fn stream_blobs(streaming: Arc<AtomicBool>, out: mpsc::UnboundedSender<String>) 
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
     });
+}
+
+/// What the fake sends, for `tests/indi_sim/fake_contract_tests.rs` to hold against
+/// `indi_simulator_ccd`: a fake that invents a property or a format passes tests a real
+/// driver fails (its FITS once lacked the `BZERO` every libindi frame carries).
+pub mod shapes {
+    use super::{definitions, driver_identity, fits_frame, COMPRESSED_FORMAT, EXPOSURE_FORMAT, FAKE_CCD, STREAM_FORMAT};
+
+    /// Every property the fake defines once connected: its identity, the CCD, colour, video.
+    pub fn connected_definitions() -> String {
+        driver_identity(true) + &definitions(true, Some("RGGB"))
+    }
+
+    /// What it defines before a client connects it.
+    pub fn unconnected_definitions() -> String {
+        driver_identity(false)
+    }
+
+    /// A cooler report, as `FakeCcd::chatty` sends them.
+    pub fn temperature_report() -> String {
+        format!(
+            "<setNumberVector device='{FAKE_CCD}' name='CCD_TEMPERATURE' state='Busy'>\n  \
+             <oneNumber name='CCD_TEMPERATURE_VALUE'>\n-10\n  </oneNumber>\n</setNumberVector>\n"
+        )
+    }
+
+    /// An exposure's FITS, as sent (base64 aside).
+    pub fn exposure_fits() -> Vec<u8> {
+        fits_frame()
+    }
+
+    /// The BLOB formats it sends: `(exposure, compressed exposure, video frame)`.
+    pub fn blob_formats() -> (&'static str, &'static str, &'static str) {
+        (EXPOSURE_FORMAT, COMPRESSED_FORMAT, STREAM_FORMAT)
+    }
 }
