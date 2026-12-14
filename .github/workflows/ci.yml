@@ -148,14 +148,22 @@ jobs:
 
   # Our INDI client against real libindi drivers (`tests/indi_simulator.rs`): an indiserver per
   # test, running the simulators. Two libindi builds: the PPA's current one, which astro-Pi
-  # images track, and Ubuntu 24.04's own 1.9.9, the oldest we support. Built here, as the test
-  # archive is `--no-default-features`, without INDI; the logs of a failing test are uploaded.
+  # images track, and Ubuntu 24.04's own 1.9.9, the oldest we support. The PPA builds libindi
+  # only for the newest Ubuntu (by 2026-12 its noble series held `indi-nut` alone, and apt
+  # quietly installed the archive's 1.9.9 instead), so that leg runs on 26.04 and checks where
+  # `indi-bin` came from. Built here, as the test archive is `--no-default-features`, without
+  # INDI; the logs of a failing test are uploaded.
   rust-indi-simulator:
+    name: rust-indi-simulator (${{ matrix.libindi }})
     strategy:
       fail-fast: false
       matrix:
-        libindi: [ppa, noble]
-    runs-on: ubuntu-24.04
+        include:
+          - libindi: ppa
+            runner: ubuntu-26.04
+          - libindi: noble
+            runner: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
@@ -170,8 +178,21 @@ jobs:
         uses: taiki-e/install-action@nextest
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
+        with:
+          # The legs link different system libraries (cfitsio, glibc)
+          key: ${{ matrix.runner }}
       - name: libindi version
-        run: indiserver --help 2>&1 | grep "INDI Library" || dpkg -s indi-bin | grep Version
+        env:
+          LIBINDI: ${{ matrix.libindi }}
+        run: |
+          indiserver --help 2>&1 | grep "INDI Library" || true
+          version=$(dpkg-query -W -f='${Version}' indi-bin)
+          echo "indi-bin $version"
+          # PPA builds are versioned `<upstream>+<timestamp>~ubuntu<release>.1`; the archive's are not
+          if [ "$LIBINDI" = ppa ] && [[ "$version" != *"~ubuntu"* ]]; then
+            echo "::error::indi-bin $version is not the PPA's build: the PPA has no libindi for this Ubuntu release"
+            exit 1
+          fi
       - name: Run the INDI simulator tests
         run: cargo nextest run --no-default-features --features indi --test indi_simulator --run-ignored all
       - name: Upload simulator logs
