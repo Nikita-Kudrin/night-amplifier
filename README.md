@@ -166,6 +166,7 @@ cargo build --release       # or `cargo build` for a debug build
 
 ```bash
 cargo test --no-fail-fast   # or `cargo nextest run`, which never stops early here
+cargo test --test indi_simulator -- --ignored   # INDI against real libindi simulators (needs indi-bin)
 ```
 
 Camera SDK installation and udev rules: see [System dependencies](system-dependencies.md#camera-sdks).

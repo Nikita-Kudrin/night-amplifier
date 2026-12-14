@@ -118,6 +118,14 @@ value moves it). A test rendering a stack's depths renders every one through `in
 (one `PreviewAnalysis` and `StackCrop` per order, cut by `cut_for_render` as the render task holds and cuts them,
 so its crop moves are probed), never a fresh analysis per depth:
 fresh renders gave M33 back 4 levels production never shows, and hid the deep dumbbell's 3 at an auto-crop change.
+**INDI runs against real libindi drivers** (`tests/indi_simulator.rs`, `tests/indi_sim/`): an `indiserver` per test
+on its own port, abstract socket and `HOME` (drivers write `~/.indi`), drivers started by name through its fifo, its
+log kept under `target/tmp/indi-sim/` when the test fails. Ignored by default (`cargo test --test indi_simulator --
+--ignored`), **failing** without `indiserver`; CI's `rust-indi-simulator` runs it on the PPA's libindi and Ubuntu's
+1.9.9. Frames are checked against cfitsio reading the same BLOB (a second client gets it too), never fixed values:
+the simulator's noise is random. `FakeCcd` stays for what no driver does on demand, held to the simulator's shapes
+by `fake_contract_tests` — its FITS lacked the `BZERO` every libindi frame carries, so no test saw the decode bug.
+A harness readiness check reads the server's own log: a bare connect reached another test's server on a shared port.
 Server tests fake cameras with `camera::testing::FakeCamera` (builder, plus shared `CameraControls` to script or
 count calls at runtime), not a hand-written `Camera` impl; Pro's tests get it, `FakeCatalog` and
 `AppState::new_for_testing` via `test-support`.
@@ -346,6 +354,9 @@ the server sends no display text the UI does not show.
   the driver puts `CONNECTION` in Alert. `xml_stream` resumes its scan per read (a 24 MB BLOB re-scanned per 64 KB
   read took 2.4 s) and the buffer fits the camera's frame (`BufferLimit`; 100 MB dropped 61 MP frames). A host is
   `is_valid_indi_host`, the rule `parseHostPort` holds the UI to; `--indi-host` is saved like a typed one.
+  libindi writes 16-bit FITS stored signed with `BZERO = 32768`: read as plain `u16` (until 2026-12-14) every INDI
+  frame was `value XOR 0x8000`, a dark sky mid-grey. `CCD_FRAME` is in unbinned pixels, a config's ROI in binned
+  ones. A driver without `CCD_COOLER` is sent no cooler switch; its target temperature alone regulates.
   `build-dist.sh` and Pro's defaults ship every Community default feature (both repos test it); INDI shipped in none.
 - **Fault detection**: one detector with a per-role+name streak serves all watchdogs, so alternating faults still
   escalate. Recovery is a ladder (stream restart → quiet suspend → supervisor retry → give-up), silent before 10 s;

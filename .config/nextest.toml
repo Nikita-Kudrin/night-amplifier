@@ -2,3 +2,13 @@
 # default stops at the first failure, which once left 114 of Pro's 156 tests unrun.
 [profile.default]
 fail-fast = false
+
+# A real indiserver per test (`tests/indi_simulator.rs`): each runs its drivers' processes, so
+# a few at a time; the recovery tests wait out shipped timings (~15 s).
+[test-groups]
+indi-simulator = { max-threads = 4 }
+
+[[profile.default.overrides]]
+filter = 'binary(indi_simulator)'
+test-group = 'indi-simulator'
+slow-timeout = { period = "60s", terminate-after = 3 }

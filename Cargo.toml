@@ -160,6 +160,8 @@ insta = { workspace = true }
 reqwest = { workspace = true }
 zip = { workspace = true }
 regex = { workspace = true }
+# The INDI simulator harness (`tests/indi_sim`): mkfifo and kill
+libc = { workspace = true }
 
 # Tests render real 3008² frames. On Pro's 12 heaviest: 496 s at opt-level 0, 70 s here and 54 s
 # at 2 — for 2.1x / 3.5x the compile. Debug assertions and overflow checks stay on. Pro builds
@@ -180,6 +182,12 @@ strip = true
 inherits = "release"
 strip = false
 debug = 1
+
+# Real `indiserver` + simulators (`tests/indi_sim`); ignored by default, run by CI's
+# rust-indi-simulator job.
+[[test]]
+name = "indi_simulator"
+required-features = ["indi"]
 
 [[bench]]
 name = "cfa_benchmark"
