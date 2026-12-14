@@ -6,7 +6,7 @@ export const STACKING_HELP = {
     weighting_preset:
         'Determines how much each frame contributes based on quality:\n• Disabled: All frames weighted equally.\n• Balanced: General purpose blending.\n• Galaxies: Favors sharpest frames (FWHM).\n• Nebulae: Favors highest signal (SNR).\n• FWHM Only: Ignores SNR, prioritizes sharpness.\n• SNR Only: Ignores sharpness, prioritizes signal.\nChanges apply immediately to subsequent frames.',
     rejection_method:
-        'Outlier rejection algorithm to remove satellites, planes, or hot pixels from the stack:\n• None: Simple average. Fast and clean for noise-free data.\n• Sigma Clipping: Statistically rejects values too far from the mean. Great for satellite trails.\n• Winsorized: Clips extreme values to the rejection threshold rather than discarding. More stable for smaller stacks.\n• Min-Max: Discards the highest and lowest pixel values. Simple and effective for sparse satellite trails.\nChanges apply immediately to subsequent frames.',
+        'Outlier rejection algorithm to remove satellites, planes, or hot pixels from the stack:\n• None: Simple average. Fast and clean for noise-free data.\n• Sigma Clipping: Statistically rejects values too far from the mean. Great for satellite trails.\n• Winsorized: Clips extreme values to the rejection threshold rather than discarding. More stable for smaller stacks.\nChanges apply immediately to subsequent frames.',
     rejection_sigma:
         'Controls the sensitivity of the rejection algorithm. Lower values (e.g., 2.0) are more aggressive; higher values (e.g., 4.0) preserve more signal. Changes apply immediately to subsequent frames.',
     auto_crop:

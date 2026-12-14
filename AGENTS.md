@@ -204,6 +204,17 @@ have answered mid-test.
 
 Axum: REST `/api/*`; WS `/ws/stream` + `/ws/guest` (JPEG), `/ws/eyepiece` (lossless LZ4), `/ws/events`
 (JSON). `GET /api/cameras` carries `phase`/`warmup_remaining_s` for every client, not just the one that acted.
+Routes (`server/api/mod.rs` is the source of truth; 🔒 = needs the Pro plugin, 403 without it):
+
+| Group        | Routes under `/api`                                                                              |
+|--------------|---------------------------------------------------------------------------------------------------|
+| About        | `about/license` GET/POST, `about/software-licenses`, `capabilities`, `ai-compute`, `ai-compute/benchmark` POST |
+| Cameras      | `cameras`, `cameras/{id}`, `cameras/{id}/connect`·`disconnect` POST, `cameras/recovery/{role}` DELETE, `view/camera` PUT |
+| INDI / sim   | `indi/test`·`detect` POST, `simulator/configure` POST, `simulator/config`, `simulator/{index}` DELETE |
+| Capture      | `capture/start`·`stop` POST, `capture/status`, `eyepiece/snapshot`, `streams/viewers`             |
+| Settings     | `settings` GET/POST, `settings/reset` POST, `settings/stacking-types`                             |
+| Push-To 🔒   | `push-to/status`·`direction`, `push-to/target` POST/DELETE, `push-to/cancel`·`config` POST, `push-to/catalog/{search,messier,ngc,ic}` |
+| Installs 🔒  | `astap/status`·`databases`, `astap/install` POST, `catalog/status`, `catalog/install` POST         |
 
 **Every `/ws/events` event is a topic or a notice** (`session::events::sync`). A topic is state the server can always
 restate, *including "none"* (`target_cleared`, `camera_recovery_cleared`), and is changed before its event is sent —
@@ -389,6 +400,17 @@ noticed and a doomed search abandoned. Loops offer frames via `offer_plate_solve
 consumer and is dropped otherwise — never queued (spawning a task per offer once kept 27 of 32 frames alive and
 stale). `PushToBlocker` announces why nothing is happening, one event per transition; the UI ranks a live blocker
 above the last verdict.
+
+**Solve lifecycle**: a frame is offered at most once a second, once the view has settled. The movement detector
+(re-solve?) and the solve gate (try at all?) are separate — conflating them caused the worst Push-To bugs. Gate
+states: *open* (startup, a success); *backing off* after a failure (5 s doubling to 120 s; cleared by expiry or any
+arming event); *suppressed* by a cancel or a cleared target (cleared by a new target, a slew, an equipment change).
+A cancel keeps the last solved position (it still drives the arrow); a failure discards it and retries. A focal
+length, sensor or binning change calls `restart_solve`, which also resets the movement detector, or the field
+looks unchanged and nothing re-solves. `position_solved` means a solve **on this frame**, never a cached position;
+`plate_solving_cancelled` keeps the position, `plate_solving_restarted` promises a retry. Target, direction, solve
+state and blocker are Value topics, and `GET /api/push-to/status` carries solve and blocker too, so a lost event
+never leaves "Searching…" or a stale arrow up.
 
 ## Storage Formats
 
