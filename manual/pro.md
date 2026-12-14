@@ -1,0 +1,26 @@
+# Night Amplifier Pro
+
+Pro controls are visible in every build and show a lock without a licence. Get Pro at [skycontrast.com](https://skycontrast.com/software/night-amplifier-pro).
+
+## What Pro adds
+
+| Feature | Page |
+|---|---|
+| Push-To navigation | [Push-To](/push-to) |
+| Comet stacking | [Comet](/stacking#comet-pro) |
+| Multi-Point Alignment (Planetary) | [Planetary](/stacking#planetary) |
+| Outlier rejection | [Outlier rejection](/stacking#outlier-rejection-pro) |
+| Background Subtraction | [Background](/processing#background) |
+| Shadow Saturation Boost | [Colour](/processing#colour) |
+| Noise reduction and AI denoising | [Noise Reduction](/noise-reduction) |
+
+## Activating
+
+1. Click **ⓘ** (About) in the header → **Pro License**.
+2. Paste the licence under **Update License Key** → **Update License**.
+
+The tab then shows **Licensed to**, **Expires** and the days left.
+
+## When it expires
+
+Pro features switch off from the next frame and their controls lock. Your Pro settings are kept and come back on renewal.

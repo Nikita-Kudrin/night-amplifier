@@ -9,18 +9,41 @@ export default defineConfig({
     // https://vitepress.dev/reference/default-theme-config
     nav: [
       { text: 'Home', link: '/' },
-      { text: 'Getting Started', link: '/getting-started' }
+      { text: 'Getting Started', link: '/getting-started' },
+      { text: 'Push-To', link: '/push-to' },
+      { text: 'Pro', link: '/pro' }
     ],
 
     sidebar: [
       {
-        text: 'User Guide',
+        text: 'Setup',
         items: [
+          { text: 'Installation', link: '/installation' },
           { text: 'Getting Started', link: '/getting-started' },
+          { text: 'Camera & Capture', link: '/camera-and-capture' }
+        ]
+      },
+      {
+        text: 'Observing',
+        items: [
           { text: 'Live Stacking', link: '/stacking' },
+          { text: 'Push-To (Pro)', link: '/push-to' },
+          { text: 'Eyepiece Display', link: '/eyepiece-display' }
+        ]
+      },
+      {
+        text: 'Image Settings',
+        items: [
+          { text: 'Processing', link: '/processing' },
           { text: 'Sensor Corrections', link: '/sensor-corrections' },
-          { text: 'Noise Reduction', link: '/noise-reduction' },
-          { text: 'Eyepiece Display', link: '/eyepiece-display' },
+          { text: 'Noise Reduction', link: '/noise-reduction' }
+        ]
+      },
+      {
+        text: 'Reference',
+        items: [
+          { text: 'Night Amplifier Pro', link: '/pro' },
+          { text: 'Troubleshooting', link: '/troubleshooting' },
           { text: 'System Dependencies', link: '/system-dependencies' }
         ]
       }

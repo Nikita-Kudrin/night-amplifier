@@ -15,7 +15,10 @@ features:
   - title: Live Stacking
     details: Real-time image alignment, stacking, and rendering for deep sky and planetary observation.
   - title: Hardware Support
-    details: Built-in support for ZWO, PlayerOne, QHY, and ToupTek astronomy cameras.
+    details: ZWO, Player One, QHY, ToupTek, SVBony and INDI cameras, plus a simulator.
+  - title: Push-To (Pro)
+    details: Plate solving points you to any catalogued target, for Dobsonians and other manual mounts.
+    link: /push-to
   - title: Performance
     details: High performance multi-threaded Rust backend with a fast, modern web frontend.
 ---
