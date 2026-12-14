@@ -84,8 +84,6 @@ fn non_default_settings() -> CaptureSettings {
         streaming_resolution: Resolution::Uhd2160,
         denoise: DenoiseSettings {
             enabled: true,
-            chroma: true,
-            chroma_strength: 0.8,
             background_grain: 0.25,
             luma_strength: 0.5,
             detail: 0.8,
@@ -169,14 +167,13 @@ fn non_default_settings() -> CaptureSettings {
         indi_server_mode: IndiServerMode::Manual,
         indi_server_host: "127.0.0.1".to_string(),
         indi_server_port: 7624,
-        // Focus/Finder mode live: the snapshot is the only record of what the six
+        // Focus/Finder mode live: the snapshot is the only record of what the five
         // managed settings were, so losing it in the file loses them for good.
         focus_mode: true,
         focus_mode_snapshot: Some(FocusModeSnapshot {
             background_subtraction: true,
             saturation_boost: false,
             fpn_removal: false,
-            denoise_chroma: false,
             denoise_luma_strength: 1.0,
             dither: true,
         }),
@@ -372,13 +369,12 @@ fn test_a_snapshot_missing_a_field_restores_that_settings_default() {
     assert!(!snapshot.dither);
     assert_eq!(snapshot.background_subtraction, defaults.background_subtraction);
     assert_eq!(snapshot.fpn_removal, defaults.sensor_correction.fpn_removal);
-    assert_eq!(snapshot.denoise_chroma, defaults.denoise.chroma);
     assert_eq!(snapshot.denoise_luma_strength, defaults.denoise.luma_strength);
     assert_eq!(snapshot.saturation_boost, defaults.saturation_boost);
 }
 
 /// A flag with no snapshot has nothing to restore from, so it must not come back on —
-/// otherwise the six settings are stuck off with no record of what they were.
+/// otherwise the five settings are stuck off with no record of what they were.
 #[test]
 fn test_focus_mode_without_a_snapshot_loads_as_off() {
     let json = serde_json::json!({

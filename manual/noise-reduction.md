@@ -2,9 +2,6 @@
 
 **Settings → Noise Reduction.** **Denoise** toggles all filters; off shows the unfiltered stack. Not applied to Planetary.
 
-## Colour Mottle
-Smooths colour blotches in the background (off by default). **Colour strength**: lower if target colour washes out.
-
 ## Background Grain
 One dial, default 50 %.
 - **Above 50 %**: removes broad blotchy grain.
@@ -16,11 +13,9 @@ One dial, default 50 %.
 Boosts nebula and galaxy structure without affecting background or stars. Default 25 %. Lower if grainy. Disabled when Structure strength is 0 %.
 
 ## AI denoising
-**Settings → Advanced → AI denoising**. Neural network for fine grain; replaces Structure strength and Detail. Costly, so it's skipped in Focus/Finder mode, on the guide camera and for Planetary.
+**Settings → Advanced → AI denoising**. Removes the fine grain and the colour speckle of a short stack; it replaces Structure strength and Detail while it runs. Costly, so it's skipped in Focus/Finder mode, on the guide camera and for Planetary.
 
 **Settings → Advanced → AI compute**: **Auto** picks the fastest non-CPU unit (benchmarked on first start). Override or **Measure again** here. Drivers: [System dependencies](/system-dependencies).
-
-Model: "train_13" from [Astro Denoiser](https://github.com/andriymelnykov/astro_denoiser_N2N_N2S) (MIT).
 
 ## Processing Resolution
 **Settings → Preview**. **Native** (default) uses all pixels. Lower it only if the live view lags (e.g. Raspberry Pi); it changes shadow brightness.
@@ -36,3 +31,5 @@ Native (default) is best quality, capped at 3840 px. Lower for weak Wi-Fi, small
 
 ## Not noise
 Coloured dots: hot pixels, see [Sensor Corrections](/sensor-corrections#hot-pixels). Banding: Row/Column Pattern Removal.
+
+There is deliberately no colour smoothing: a Colour Mottle filter existed until 2026-12 and was removed because it toned the colours of targets and stars down dramatically.

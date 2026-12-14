@@ -592,18 +592,10 @@ fn every_disabled_denoise_config_is_byte_identical_through_both_kernels() {
                 enabled: false,
                 ..Default::default()
             },
-            chroma: crate::render::ChromaDenoiseConfig {
-                enabled: false,
-                ..Default::default()
-            },
             ..crate::render::DenoiseConfig::OFF
         },
         crate::render::DenoiseConfig {
             luma: crate::render::LumaDenoiseConfig {
-                strength: 0.0,
-                ..Default::default()
-            },
-            chroma: crate::render::ChromaDenoiseConfig {
                 strength: 0.0,
                 ..Default::default()
             },
@@ -612,10 +604,6 @@ fn every_disabled_denoise_config_is_byte_identical_through_both_kernels() {
         crate::render::DenoiseConfig {
             luma: crate::render::LumaDenoiseConfig {
                 k: [0.0; crate::render::MAX_WAVELET_LEVELS],
-                ..Default::default()
-            },
-            chroma: crate::render::ChromaDenoiseConfig {
-                radius: 0,
                 ..Default::default()
             },
             ..crate::render::DenoiseConfig::OFF
@@ -672,16 +660,15 @@ fn the_staged_path_still_applies_the_stretch_before_quantizing() {
 
     ready.pipeline_config.denoise = crate::render::DenoiseConfig {
         luma: crate::render::LumaDenoiseConfig::default(),
-        chroma: crate::render::ChromaDenoiseConfig::default(),
         ..crate::render::DenoiseConfig::OFF
     };
     let (staged, _, _) = frame_to_rgb8_downsampled(&ready, 3840, 2160).unwrap();
 
-    // A constant frame has nothing for either filter to remove, so the staged
+    // A constant frame has nothing for the filter to remove, so the staged
     // path must reproduce the fused one exactly — including the stretch.
     assert_eq!(
         unfiltered, staged,
-        "staged path disagrees with the fused one on a frame neither filter can change"
+        "staged path disagrees with the fused one on a frame the filter cannot change"
     );
     assert!(
         unfiltered.iter().any(|&b| b > 26),

@@ -706,13 +706,12 @@ fn display_transform_preserves_channel_order_in_both_fused_kernels() {
 fn denoised_staged_traversal_preserves_channel_order_in_both_sources() {
     let denoise = crate::render::DenoiseConfig {
         luma: crate::render::LumaDenoiseConfig::default(),
-        chroma: crate::render::ChromaDenoiseConfig::default(),
         ..crate::render::DenoiseConfig::OFF
     };
 
-    // A constant frame has no detail at any scale and no chroma structure, so
-    // neither filter may change it — which makes an exact sweep the right
-    // assertion and any channel mixing immediately visible.
+    // A constant frame has no detail at any scale, so the filter may not change
+    // it — which makes an exact sweep the right assertion and any channel mixing
+    // immediately visible.
     let mut ready = passthrough_ready(tricolour_frame(W, H));
     ready.pipeline_config.denoise = denoise;
     let (expanded, w, h) =
