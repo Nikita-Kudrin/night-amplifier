@@ -136,10 +136,14 @@ async fn binning_roi_gain_and_offset_reach_the_driver() {
     let mut camera = opened(&sim).await;
     let watcher = sim.client().await;
 
-    let config = CaptureConfig { bin: 2, roi: Some((32, 16, 320, 240)), gain: 150, offset: 20, ..snap(100_000) };
+    // Mid-range: the simulator's gain tops out at 100 on libindi 1.9.9 and 300 on 2.x. Not
+    // its default (90), which would arrive without us.
+    let gain = (camera.info().min_gain + camera.info().max_gain) / 2;
+    assert_ne!(gain, 90, "the driver's default gain proves nothing");
+    let config = CaptureConfig { bin: 2, roi: Some((32, 16, 320, 240)), gain, offset: 20, ..snap(100_000) };
     let frame = camera.capture(&config).unwrap();
     assert_eq!((frame.width, frame.height), (320, 240), "a binned crop");
-    let device = watcher.wait_for(CCD, "configured", READY_WITHIN, |d| d.get_number("CCD_GAIN", "GAIN").is_some_and(|g| g.value == 150.0)).await;
+    let device = watcher.wait_for(CCD, "configured", READY_WITHIN, |d| d.get_number("CCD_GAIN", "GAIN").is_some_and(|g| g.value == f64::from(gain))).await;
     let number = |property: &str, element: &str| device.get_number(property, element).map(|n| n.value);
     assert_eq!((number("CCD_BINNING", "HOR_BIN"), number("CCD_BINNING", "VER_BIN")), (Some(2.0), Some(2.0)));
     let frame_box = ["X", "Y", "WIDTH", "HEIGHT"].map(|element| number("CCD_FRAME", element));
