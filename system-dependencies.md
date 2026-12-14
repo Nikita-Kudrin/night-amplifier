@@ -66,6 +66,11 @@ to `/usr/local/lib/`, add udev rules, then replug.
 
 **SVBony**: copy `libSVBony.so` to `/usr/local/lib/`, add udev rules, then replug.
 
+**INDI**: nothing on the machine running Night Amplifier; the camera's driver runs under an INDI server, here or
+on the network. The INDI integration tests (`tests/indi_simulator.rs`) start `indiserver` and its simulators
+themselves: `sudo apt install indi-bin` (Ubuntu ships libindi 1.9; `ppa:mutlaqja/ppa` has the current one), or set
+`NA_INDISERVER` to an `indiserver` whose drivers sit beside it.
+
 ## AI denoising compute units (Pro)
 
 The CPU always works. GPUs and NPUs are optional speed-ups, benchmarked on first start; choose under **Settings → Advanced → AI compute**. Results are cached in `ai_compute.json`.

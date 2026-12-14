@@ -343,6 +343,10 @@ impl BlobWatch {
                     return Err(IndiError::Disconnected);
                 }
                 Err(broadcast::error::RecvError::Closed) => return Err(IndiError::Disconnected),
+                // A frame among the skipped messages is lost: the capture stalls on it.
+                Err(broadcast::error::RecvError::Lagged(skipped)) => {
+                    warn!(device = %self.device, skipped, "INDI BLOB watch fell behind the server");
+                }
                 _ => {}
             }
         }

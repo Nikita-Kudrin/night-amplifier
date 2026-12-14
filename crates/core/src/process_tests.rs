@@ -71,3 +71,15 @@ fn a_disarmed_guard_leaves_the_process_running() {
         process.kill().await.unwrap();
     });
 }
+
+/// A command set up by its caller keeps its environment and working directory.
+#[tokio::test]
+async fn a_prepared_command_runs_as_it_was_set_up() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut command = Command::new("sh");
+    command.args(["-c", "test \"$NA_PROBE\" = yes && test \"$(pwd -P)\" = \"$1\"", "sh"]);
+    command.arg(dir.path().canonicalize().unwrap()).env("NA_PROBE", "yes").current_dir(dir.path());
+
+    let mut process = ExternalProcess::spawn_command(command).unwrap();
+    assert!(process.wait().await.unwrap().success());
+}

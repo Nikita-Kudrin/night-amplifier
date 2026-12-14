@@ -146,6 +146,42 @@ jobs:
             NA_REPLAY_CACHE=elsewhere cargo nextest run --archive-file tests.tar.zst -E "binary(integration_pipeline) and not ($REPLAY_MODULES)" --run-ignored all --test-threads 1 --partition "hash:$PARTITION/3"
           fi
 
+  # Our INDI client against real libindi drivers (`tests/indi_simulator.rs`): an indiserver per
+  # test, running the simulators. Two libindi builds: the PPA's current one, which astro-Pi
+  # images track, and Ubuntu 24.04's own 1.9.9, the oldest we support. Built here, as the test
+  # archive is `--no-default-features`, without INDI; the logs of a failing test are uploaded.
+  rust-indi-simulator:
+    strategy:
+      fail-fast: false
+      matrix:
+        libindi: [ppa, noble]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install dependencies
+        timeout-minutes: ${{ fromJSON(env.INSTALL_TIMEOUT) }}
+        uses: ./.github/actions/system-deps
+        with:
+          extra-apt-packages: indi-bin
+          apt-ppas: ${{ matrix.libindi == 'ppa' && 'ppa:mutlaqja/ppa' || '' }}
+      - name: Install nextest
+        timeout-minutes: ${{ fromJSON(env.INSTALL_TIMEOUT) }}
+        uses: taiki-e/install-action@nextest
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+      - name: libindi version
+        run: indiserver --help 2>&1 | grep "INDI Library" || dpkg -s indi-bin | grep Version
+      - name: Run the INDI simulator tests
+        run: cargo nextest run --no-default-features --features indi --test indi_simulator --run-ignored all
+      - name: Upload simulator logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: indi-sim-logs-${{ matrix.libindi }}
+          path: target/tmp/indi-sim/
+          retention-days: 7
+
   rust-benchmarks:
     needs: rust-build-benches
     runs-on: ubuntu-24.04

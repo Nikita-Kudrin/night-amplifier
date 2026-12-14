@@ -14,6 +14,9 @@ pub enum IndiError {
     DeviceNotFound(String),
     #[error("Property not found: {0}")]
     PropertyNotFound(String),
+    /// A frame BLOB that does not decode: bad base64, or FITS this reader does not take.
+    #[error("Invalid frame: {0}")]
+    InvalidFrame(String),
     #[error("Timeout waiting for {0}")]
     Timeout(String),
 }
