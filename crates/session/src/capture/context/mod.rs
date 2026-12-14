@@ -106,6 +106,10 @@ pub struct StackSettings {
     /// below 2, it streams from sub 1 as it did before probation existed. Not a setting:
     /// tests compare the two.
     pub probation_subs: usize,
+    /// The first sub stays the reference whatever follows: no warm-up re-base onto a
+    /// sharper one. Not a setting: a tool stacking two sets on one chosen sub so they
+    /// share a pixel grid (Pro's denoise lab) needs the grid it asked for.
+    pub pinned_reference: bool,
 }
 
 impl StackSettings {
@@ -118,6 +122,7 @@ impl StackSettings {
             planetary_multi_point_alignment: settings.planetary_multi_point_alignment,
             plugins: plugins.clone(),
             probation_subs: PROBATION_SUBS,
+            pinned_reference: false,
         }
     }
 

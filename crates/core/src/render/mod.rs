@@ -28,7 +28,7 @@ pub use black_point::{
 };
 pub use denoise::{
     take, AiComputePreference, AiComputeReport, AiDenoiseConfig, AiDenoisePlugin,
-    BenchmarkProgress, BenchmarkState, ChromaDenoiseConfig, ComputeRung, DenoiseConfig,
+    BenchmarkProgress, BenchmarkState, ComputeRung, DenoiseConfig,
     DenoisePlugin, DenoiseScratch, DenoiseSettings, LumaDenoiseConfig, RungReport,
     MAX_LEVELS as MAX_WAVELET_LEVELS,
 };

@@ -58,8 +58,6 @@ export const SERVER_DEFAULT_SETTINGS = {
   },
   "denoise": {
     "enabled": true,
-    "chroma": false,
-    "chroma_strength": 1.0,
     "background_grain": 0.5,
     "luma_strength": 0.5,
     "detail": 0.25,
@@ -155,10 +153,6 @@ export const SERVER_SETTING_RANGES = {
   "sensor_correction.hot_pixel_sigma": {
     "min": 3.0,
     "max": 12.0
-  },
-  "denoise.chroma_strength": {
-    "min": 0.0,
-    "max": 1.0
   },
   "denoise.background_grain": {
     "min": 0.0,

@@ -7,9 +7,10 @@ use super::AiComputePreference;
 ///
 /// Runs in the encoders at the resolution the client asked for, not at sensor
 /// resolution: the filters cost `1/4.5` as much there and the box downsample
-/// has already halved the noise before they start. Both are off for
+/// has already halved the noise before they start. All are off for
 /// `StackingType::Planetary`, where the fine detail lucky imaging exists to
-/// recover is exactly what a denoiser removes.
+/// recover is exactly what a denoiser removes. Nothing here smooths colour: see
+/// the module doc of `render::denoise` for why that stays out.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[cfg_attr(feature = "api-schema", derive(schemars::JsonSchema))]
 pub struct DenoiseSettings {
@@ -17,20 +18,12 @@ pub struct DenoiseSettings {
     /// `DenoiseConfig::OFF`, which the encoders guarantee is *byte-identical* to the
     /// pre-denoise output rather than merely equivalent, so the toggle costs nothing.
     ///
-    /// Deliberately **not** managed by Focus/Finder mode, unlike `chroma` and
-    /// `luma_strength` (the mode already reaches off through those): forcing this one
+    /// Deliberately **not** managed by Focus/Finder mode, unlike `luma_strength` (the
+    /// mode already reaches off through that): forcing this one
     /// false once made a saved file migrate the Background Grain dial to `0.0` with
     /// nothing to put it back. The observer's master switch stays theirs.
     #[serde(default = "default_denoise_enabled")]
     pub enabled: bool,
-    /// Guided-filter smoothing of the chroma planes, against luminance as the
-    /// guide. Removes colour mottle; the eye resolves little chroma detail, so
-    /// this is the cheap half with almost nothing to lose. Off by default.
-    #[serde(default)]
-    pub chroma: bool,
-    /// How far the chroma planes move toward the filtered result, `0..=1`.
-    #[serde(default = "default_denoise_strength", deserialize_with = "nullable_f32")]
-    pub chroma_strength: f32,
     /// How hard the render fights sky grain, `0..=1`: the "Background Grain" control, `0.5` its
     /// middle ([`DEFAULT_BACKGROUND_GRAIN`]). Spent cheapest-first by *scale* reached; on a
     /// 1440p IMX533 stack the 16-32 and 32-64 px bands dominate perceived grain.
@@ -119,10 +112,6 @@ fn default_denoise_enabled() -> bool {
     true
 }
 
-fn default_denoise_strength() -> f32 {
-    1.0
-}
-
 fn default_luma_strength() -> f32 {
     DEFAULT_LUMA_STRENGTH
 }
@@ -139,8 +128,6 @@ impl Default for DenoiseSettings {
     fn default() -> Self {
         Self {
             enabled: default_denoise_enabled(),
-            chroma: false,
-            chroma_strength: default_denoise_strength(),
             background_grain: default_background_grain(),
             luma_strength: default_luma_strength(),
             detail: default_detail(),
@@ -160,8 +147,6 @@ impl DenoiseSettings {
     pub fn sanitized(&self) -> Self {
         Self {
             enabled: self.enabled,
-            chroma: self.chroma,
-            chroma_strength: finite_or(self.chroma_strength, 1.0).clamp(0.0, 1.0),
             background_grain: finite_or(self.background_grain, DEFAULT_BACKGROUND_GRAIN)
                 .clamp(0.0, 1.0),
             luma_strength: finite_or(self.luma_strength, DEFAULT_LUMA_STRENGTH).clamp(0.0, 1.0),
@@ -185,8 +170,6 @@ mod tests {
     fn community_keeps_the_pro_only_keys_it_does_not_read() {
         let tuned = DenoiseSettings {
             enabled: true,
-            chroma: false,
-            chroma_strength: 0.4,
             background_grain: 0.82,
             luma_strength: 0.3,
             detail: 0.9,
@@ -205,8 +188,6 @@ mod tests {
     fn sanitizing_takes_the_nonsense_out_wherever_it_came_from() {
         let wild = DenoiseSettings {
             enabled: true,
-            chroma: true,
-            chroma_strength: f32::NAN,
             background_grain: 7.0,
             luma_strength: -3.0,
             detail: f32::INFINITY,
@@ -214,7 +195,6 @@ mod tests {
             ai_compute: AiComputePreference::Npu,
         };
         let clean = wild.sanitized();
-        assert_eq!(clean.chroma_strength, 1.0, "NaN must fall back, not propagate");
         assert!(clean.ai, "sanitising must not drop the network switch");
         assert_eq!(clean.ai_compute, AiComputePreference::Npu, "nor the compute choice");
         assert_eq!(clean.background_grain, 1.0);
@@ -223,15 +203,20 @@ mod tests {
         assert!(clean.sanitized() == clean, "sanitising must be idempotent");
 
         let nan_dial = DenoiseSettings { background_grain: f32::NAN, ..Default::default() };
-        assert_eq!(nan_dial.sanitized().background_grain, DEFAULT_BACKGROUND_GRAIN);
+        assert_eq!(
+            nan_dial.sanitized().background_grain,
+            DEFAULT_BACKGROUND_GRAIN,
+            "NaN must fall back, not propagate"
+        );
         let negative_detail = DenoiseSettings { detail: -0.5, ..Default::default() };
         assert_eq!(negative_detail.sanitized().detail, 0.0);
     }
 
     /// The dial is the only grain key there is, and a file missing it takes the middle.
     ///
-    /// There is no migration behind this any more: the `luma` switch and the
-    /// `star_protection` slider it replaced are gone from the format, so a file carrying
+    /// There is no migration behind this any more: the `luma` switch, the
+    /// `star_protection` slider it replaced and the Colour Mottle keys (`chroma`,
+    /// `chroma_strength`, removed 2026-12) are gone from the format, so a file carrying
     /// them is a file from a build that no longer exists and its extra keys are ignored
     /// like any other unknown field. What still has to hold is that a partial or absent
     /// block lands on the defaults rather than on zero, since every one of these feeds a
@@ -244,8 +229,8 @@ mod tests {
 
         assert_eq!(read(serde_json::json!({})), DenoiseSettings::default());
         assert_eq!(
-            read(serde_json::json!({ "chroma": true })),
-            DenoiseSettings { chroma: true, ..Default::default() },
+            read(serde_json::json!({ "ai": true })),
+            DenoiseSettings { ai: true, ..Default::default() },
             "one key present must not zero the rest"
         );
 
@@ -253,7 +238,7 @@ mod tests {
             "chroma": true, "chroma_strength": 0.8,
             "background_grain": 0.75, "luma_strength": 0.5,
         }));
-        assert_eq!(written.background_grain, 0.75);
+        assert_eq!(written.background_grain, 0.75, "the old Colour Mottle keys are ignored, not an error");
         assert_eq!(written.luma_strength, 0.5);
         assert_eq!(
             written.detail, DEFAULT_DETAIL,
@@ -272,8 +257,6 @@ mod tests {
     fn the_denoise_block_round_trips() {
         let settings = DenoiseSettings {
             enabled: true,
-            chroma: false,
-            chroma_strength: 0.25,
             background_grain: 0.8,
             luma_strength: 0.6,
             detail: 0.3,
@@ -289,8 +272,6 @@ mod tests {
                 "ai",
                 "ai_compute",
                 "background_grain",
-                "chroma",
-                "chroma_strength",
                 "detail",
                 "enabled",
                 "luma_strength"

@@ -30,9 +30,6 @@ export const SATURATION_BOOST_LIMITS = serverLimits('saturation_boost_strength',
  */
 export const HOT_PIXEL_SIGMA_LIMITS = serverLimits('sensor_correction.hot_pixel_sigma', {step: 0.5})
 
-/** How far the chroma planes move toward the guided-filter result: a blend, so 100% is the whole way. */
-export const DENOISE_CHROMA_STRENGTH_LIMITS = serverLimits('denoise.chroma_strength', {step: 0.05})
-
 /**
  * Multiplier on the wavelet thresholds for the mid scales. Stops at 100%, the tuned value
  * and the point past which the filter stops helping: above it the mottle moves out past

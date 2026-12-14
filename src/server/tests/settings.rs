@@ -743,8 +743,6 @@ async fn test_denoise_settings_are_sanitised_on_the_way_in() {
         "/api/settings",
         json!({ "denoise": {
             "enabled": true,
-            "chroma": true,
-            "chroma_strength": 3.0,
             "background_grain": 7.0,
             "luma_strength": -3.0,
             "detail": 5.0,
@@ -753,7 +751,6 @@ async fn test_denoise_settings_are_sanitised_on_the_way_in() {
     .await;
 
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(json["data"]["denoise"]["chroma_strength"], 1.0);
     assert_eq!(json["data"]["denoise"]["background_grain"], 1.0);
     assert_eq!(json["data"]["denoise"]["luma_strength"], 0.0);
     assert_eq!(json["data"]["denoise"]["detail"], 1.0);
@@ -769,8 +766,6 @@ async fn test_an_overflowing_denoise_value_does_not_arrive_as_infinity() {
         "/api/settings",
         json!({ "denoise": {
             "enabled": true,
-            "chroma": true,
-            "chroma_strength": 1.0,
             "background_grain": 1e39,
             "luma_strength": 1.0,
         }}),
@@ -803,11 +798,11 @@ async fn test_an_overflowing_eyepiece_value_does_not_arrive_as_infinity() {
 
 // --- Focus/Finder mode ---------------------------------------------------------
 //
-// The mode is a snapshot-and-restore over six settings, so what these cover is the
+// The mode is a snapshot-and-restore over five settings, so what these cover is the
 // restore: the values the observer chose have to survive a toggle, a second toggle,
 // and a write that arrives while the mode is on.
 
-/// Seed the six managed settings to a mix of on and off, so a restore that blanket-sets
+/// Seed the five managed settings to a mix of on and off, so a restore that blanket-sets
 /// them either way fails rather than passing by luck. Returns nothing — read it back from
 /// `/api/settings`.
 async fn seed_managed_settings(app: &axum::Router) {
@@ -822,8 +817,7 @@ async fn seed_managed_settings(app: &axum::Router) {
                 "superpixel_debayer": true,
             },
             "denoise": {
-                "chroma": false,
-                "chroma_strength": 0.25,
+                "detail": 0.25,
                 "background_grain": 0.8,
                 "luma_strength": 0.75,
             },
@@ -900,7 +894,6 @@ async fn test_focus_mode_disables_the_managed_settings() {
     assert_eq!(json["data"]["background_subtraction"], false);
     assert_eq!(json["data"]["saturation_boost"], false);
     assert_eq!(json["data"]["sensor_correction"]["fpn_removal"], false);
-    assert_eq!(json["data"]["denoise"]["chroma"], false);
     assert_eq!(json["data"]["denoise"]["luma_strength"], 0.0);
     assert_eq!(json["data"]["eyepiece"]["dither"], false);
 }
@@ -915,7 +908,7 @@ async fn test_focus_mode_leaves_unmanaged_settings_alone() {
 
     assert_eq!(json["data"]["sensor_correction"]["superpixel_debayer"], true);
     assert_eq!(json["data"]["sensor_correction"]["hot_pixel_sigma"], 7.5);
-    assert_eq!(json["data"]["denoise"]["chroma_strength"], 0.25);
+    assert_eq!(json["data"]["denoise"]["detail"], 0.25);
     // The dial moves the tone curve as well as the wavelet, so the mode leaves it be.
     assert_eq!(json["data"]["denoise"]["background_grain"], 0.8);
 }
@@ -933,7 +926,6 @@ async fn test_focus_mode_round_trip_restores_the_managed_settings() {
     assert_eq!(json["data"]["focus_mode"], false);
     assert_eq!(json["data"]["background_subtraction"], true);
     assert_eq!(json["data"]["sensor_correction"]["fpn_removal"], true);
-    assert_eq!(json["data"]["denoise"]["chroma"], false);
     assert_eq!(json["data"]["denoise"]["luma_strength"], 0.75);
     assert_eq!(json["data"]["eyepiece"]["dither"], true);
 }
@@ -993,29 +985,28 @@ async fn test_write_while_focus_mode_is_on_is_absorbed_into_the_snapshot() {
         "/api/settings",
         json!({
             "denoise": {
-                "chroma": true,
-                "chroma_strength": 0.9,
+                "detail": 0.9,
                 "background_grain": 0.8,
-                "luma_strength": 0.75,
+                "luma_strength": 0.6,
             },
         }),
     )
     .await;
     assert_eq!(
-        json["data"]["denoise"]["chroma"], false,
+        json["data"]["denoise"]["luma_strength"], 0.0,
         "the mode must re-force it off"
     );
     assert_eq!(
-        json["data"]["denoise"]["chroma_strength"], 0.9,
+        json["data"]["denoise"]["detail"], 0.9,
         "an unmanaged sibling is not the mode's business"
     );
 
     let (_, json) = post_json(&app, "/api/settings", json!({ "focus_mode": false })).await;
     assert_eq!(
-        json["data"]["denoise"]["chroma"], true,
+        json["data"]["denoise"]["luma_strength"], 0.6,
         "the write must survive as the restored value"
     );
-    assert_eq!(json["data"]["denoise"]["chroma_strength"], 0.9);
+    assert_eq!(json["data"]["denoise"]["detail"], 0.9);
 }
 
 #[tokio::test]

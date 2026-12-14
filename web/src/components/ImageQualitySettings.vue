@@ -11,7 +11,6 @@ import {computed, reactive, watch} from 'vue'
 import {BaseToggle, BaseSlider, BaseProLock, SettingSelect} from './ui'
 import {formatPercent, formatSigma} from '../utils/format'
 import {
-  DENOISE_CHROMA_STRENGTH_LIMITS,
   BACKGROUND_GRAIN_LIMITS,
   DENOISE_LUMA_STRENGTH_LIMITS,
   DETAIL_LIMITS,
@@ -73,7 +72,7 @@ const filtersLocked = computed(() => !props.denoiseAvailable || !local.denoise.e
 
 /**
  * While the network runs it has the fine and mid scales, so Structure strength and Detail
- * grey out; Colour Mottle and Background Grain keep working. A switch saved on a build
+ * grey out; Background Grain keeps working. A switch saved on a build
  * without the network, or held off by Focus/Finder mode, replaces nothing.
  */
 const aiReplacing = computed(
@@ -207,31 +206,6 @@ function applyValue(key: Choice, value: Resolution) {
       />
     </div>
 
-    <div class="control-group">
-      <BaseToggle
-          v-model="local.denoise.chroma"
-          label="Colour Mottle"
-          :help="HELP.denoise_chroma"
-          :disabled="filtersLocked || focusMode"
-          @update:model-value="apply('denoise')"
-      />
-    </div>
-
-    <div v-if="local.denoise.chroma" class="control-group control-group-roomy">
-      <BaseSlider
-          v-model="local.denoise.chroma_strength"
-          label="Colour strength"
-          large-gap
-          :min="DENOISE_CHROMA_STRENGTH_LIMITS.min"
-          :max="DENOISE_CHROMA_STRENGTH_LIMITS.max"
-          :step="DENOISE_CHROMA_STRENGTH_LIMITS.step"
-          :format-value="formatPercent"
-          :help="HELP.denoise_chroma_strength"
-          :disabled="filtersLocked"
-          @change="apply('denoise')"
-      />
-    </div>
-
     <div class="control-group control-group-roomy">
       <BaseSlider
           v-model="local.denoise.background_grain"
@@ -246,7 +220,7 @@ function applyValue(key: Choice, value: Resolution) {
           @change="apply('denoise')"
       />
       <span v-if="aiReplacing" class="hint">
-        Above 50% it also smooths the larger mottle the network cannot reach.
+        Above 50% it also smooths the larger mottle AI denoising does not reach.
       </span>
     </div>
 

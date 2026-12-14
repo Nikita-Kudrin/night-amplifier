@@ -539,9 +539,9 @@ export interface DeepSkyCapabilities {
     background_subtraction: boolean
     saturation_boost: boolean
     /**
-     * The spatial denoisers and every control over them — Denoise, Colour Mottle,
-     * Background Grain, Structure strength. Without them the Noise Reduction section is
-     * locked and the render is the plain one.
+     * The spatial denoisers and every control over them — Denoise, Background Grain,
+     * Structure strength, Detail. Without them the Noise Reduction section is locked
+     * and the render is the plain one.
      */
     denoise: boolean
     /** The AI denoiser behind the "AI denoising" switch; locked without it. */
@@ -553,9 +553,10 @@ export interface DeepSkyCapabilities {
  *
  * Runs in the encoders at the resolution the client asked for, not at sensor
  * resolution: the filters cost `1/4.5` as much there and the box downsample
- * has already halved the noise before they start. Both are off for
+ * has already halved the noise before they start. All are off for
  * `StackingType::Planetary`, where the fine detail lucky imaging exists to
- * recover is exactly what a denoiser removes.
+ * recover is exactly what a denoiser removes. Nothing here smooths colour: see
+ * the module doc of `render::denoise` for why that stays out.
  */
 export interface DenoiseSettings {
     /**
@@ -563,20 +564,12 @@ export interface DenoiseSettings {
      * `DenoiseConfig::OFF`, which the encoders guarantee is *byte-identical* to the
      * pre-denoise output rather than merely equivalent, so the toggle costs nothing.
      *
-     * Deliberately **not** managed by Focus/Finder mode, unlike `chroma` and
-     * `luma_strength` (the mode already reaches off through those): forcing this one
+     * Deliberately **not** managed by Focus/Finder mode, unlike `luma_strength` (the
+     * mode already reaches off through that): forcing this one
      * false once made a saved file migrate the Background Grain dial to `0.0` with
      * nothing to put it back. The observer's master switch stays theirs.
      */
     enabled: boolean
-    /**
-     * Guided-filter smoothing of the chroma planes, against luminance as the
-     * guide. Removes colour mottle; the eye resolves little chroma detail, so
-     * this is the cheap half with almost nothing to lose. Off by default.
-     */
-    chroma: boolean
-    /** How far the chroma planes move toward the filtered result, `0..=1`. */
-    chroma_strength: number
     /**
      * How hard the render fights sky grain, `0..=1`: the "Background Grain" control, `0.5` its
      * middle ([`DEFAULT_BACKGROUND_GRAIN`]). Spent cheapest-first by *scale* reached; on a
@@ -1187,9 +1180,10 @@ export interface CameraCaptureProfileInput {
  *
  * Runs in the encoders at the resolution the client asked for, not at sensor
  * resolution: the filters cost `1/4.5` as much there and the box downsample
- * has already halved the noise before they start. Both are off for
+ * has already halved the noise before they start. All are off for
  * `StackingType::Planetary`, where the fine detail lucky imaging exists to
- * recover is exactly what a denoiser removes.
+ * recover is exactly what a denoiser removes. Nothing here smooths colour: see
+ * the module doc of `render::denoise` for why that stays out.
  */
 export interface DenoiseSettingsInput {
     /**
@@ -1197,20 +1191,12 @@ export interface DenoiseSettingsInput {
      * `DenoiseConfig::OFF`, which the encoders guarantee is *byte-identical* to the
      * pre-denoise output rather than merely equivalent, so the toggle costs nothing.
      *
-     * Deliberately **not** managed by Focus/Finder mode, unlike `chroma` and
-     * `luma_strength` (the mode already reaches off through those): forcing this one
+     * Deliberately **not** managed by Focus/Finder mode, unlike `luma_strength` (the
+     * mode already reaches off through that): forcing this one
      * false once made a saved file migrate the Background Grain dial to `0.0` with
      * nothing to put it back. The observer's master switch stays theirs.
      */
     enabled?: boolean
-    /**
-     * Guided-filter smoothing of the chroma planes, against luminance as the
-     * guide. Removes colour mottle; the eye resolves little chroma detail, so
-     * this is the cheap half with almost nothing to lose. Off by default.
-     */
-    chroma?: boolean
-    /** How far the chroma planes move toward the filtered result, `0..=1`. */
-    chroma_strength?: number
     /**
      * How hard the render fights sky grain, `0..=1`: the "Background Grain" control, `0.5` its
      * middle ([`DEFAULT_BACKGROUND_GRAIN`]). Spent cheapest-first by *scale* reached; on a

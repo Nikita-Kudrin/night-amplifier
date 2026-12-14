@@ -839,7 +839,6 @@ mod tests {
             auto_stretch: false,
             ..Default::default()
         };
-        settings.denoise.chroma = false;
         settings.denoise.luma_strength = 0.0;
         let plugins = Plugins::none().with_background(std::sync::Arc::new(FakeBackground::sloped(0.0, 0.15, 0.0))).always_licensed();
 
@@ -886,7 +885,6 @@ mod tests {
         settings.eyepiece.intensity = 0.7;
         settings.eyepiece.black_floor = -0.03;
         settings.eyepiece.dither = true;
-        settings.denoise.chroma = true;
         settings.denoise.luma_strength = 1.0;
 
         let (exported, _, _) =
@@ -931,7 +929,6 @@ mod tests {
             auto_stretch: true,
             ..Default::default()
         };
-        settings.denoise.chroma = false;
         settings.denoise.luma_strength = 0.0;
 
         let (shallow, _, _) = render_stacked_png(gradient_frame(), &settings, &Plugins::none(), 1, None, 1.0).unwrap();

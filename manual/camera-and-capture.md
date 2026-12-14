@@ -25,7 +25,6 @@ Trades quality for frame rate by pausing:
 - Background Subtraction *(Pro)*
 - Shadow Saturation Boost *(Pro)*
 - Row/Column Pattern Removal
-- Colour Mottle *(Pro)*
 - Structure strength *(Pro)*
 - Dithering
 - AI denoising *(Pro)*

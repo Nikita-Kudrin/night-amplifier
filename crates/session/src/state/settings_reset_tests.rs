@@ -99,7 +99,7 @@ fn edited() -> CaptureSettings {
             ..defaults.sensor_correction.clone()
         },
         denoise: DenoiseSettings {
-            chroma: !defaults.denoise.chroma,
+            luma_strength: 0.9,
             detail: 0.9,
             ai_compute: AiComputePreference::Npu,
             ..defaults.denoise.clone()

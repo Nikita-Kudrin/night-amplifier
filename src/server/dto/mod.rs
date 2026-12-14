@@ -50,9 +50,9 @@ pub struct DeepSkyCapabilities {
     /// Background removal, both algorithms; locked without it, as the boost is.
     pub background_subtraction: bool,
     pub saturation_boost: bool,
-    /// The spatial denoisers and every control over them — Denoise, Colour Mottle,
-    /// Background Grain, Structure strength. Without them the Noise Reduction section is
-    /// locked and the render is the plain one.
+    /// The spatial denoisers and every control over them — Denoise, Background Grain,
+    /// Structure strength, Detail. Without them the Noise Reduction section is locked
+    /// and the render is the plain one.
     pub denoise: bool,
     /// The AI denoiser behind the "AI denoising" switch; locked without it.
     pub ai_denoise: bool,

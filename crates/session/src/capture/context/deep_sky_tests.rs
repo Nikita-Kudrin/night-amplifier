@@ -40,6 +40,41 @@ fn the_star_width_follows_the_subs_and_counts_wide_stars() {
     assert_eq!(ctx.star_fwhm(), Some(night_amplifier_core::detection::widest_measurable_fwhm()));
 }
 
+/// A sharper sub in the warm-up window re-bases a blind reference, unless the settings
+/// pin it: a tool stacking two sets on one chosen sub needs that sub's grid kept.
+#[test]
+fn a_pinned_reference_is_not_rebased_on_a_sharper_sub() {
+    // Nine stars off any symmetry, so the triangle matcher has one answer.
+    fn field(sigma: f32) -> Frame {
+        let mut frame = Frame::filled(96, 96, 1, 0.05).unwrap();
+        let stars = [(11.0f32, 17.0f32), (40.0, 9.0), (73.0, 21.0), (22.0, 44.0), (58.0, 39.0), (84.0, 55.0), (15.0, 76.0), (47.0, 68.0), (70.0, 85.0)];
+        for (cx, cy) in stars {
+            for y in 0..96 {
+                for x in 0..96 {
+                    let r2 = (x as f32 - cx).powi(2) + (y as f32 - cy).powi(2);
+                    let v = frame.get_pixel(x, y, 0) + 0.6 * (-r2 / (2.0 * sigma * sigma)).exp();
+                    frame.set_pixel(x, y, 0, v);
+                }
+            }
+        }
+        frame
+    }
+    let mut settings = StackSettings::of(&CaptureSettings::default(), &Plugins::none());
+    settings.probation_subs = 0;
+    for pinned in [false, true] {
+        settings.pinned_reference = pinned;
+        let mut ctx = StackingContext::new(96, 96, 1, &settings).expect("context builds");
+        ctx.initialize_with_reference(&field(2.0)).expect("reference");
+        // Two subs as soft as the reference first: the rule judges a candidate against
+        // the session's median width (within 0.6-0.75 of it), not the reference alone.
+        assert!(ctx.add_frame(&field(2.0)).expect("offered").added);
+        assert!(ctx.add_frame(&field(2.0)).expect("offered").added);
+        let admission = ctx.add_frame(&field(1.45)).expect("offered");
+        assert!(admission.added, "pinned {pinned}: the sharper sub registers, not {:?}", admission.rejected_because);
+        assert_eq!(admission.rebased, !pinned, "pinned {pinned}");
+    }
+}
+
 /// A starless reference cannot anchor registration, and says so by count rather than
 /// as a generic stack failure.
 #[test]
