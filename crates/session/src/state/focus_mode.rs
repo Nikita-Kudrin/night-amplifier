@@ -1,6 +1,6 @@
 //! Focus/Finder mode: hold the cosmetic pipeline stages off while framing.
 //!
-//! Focusing/star-hopping need frame rate, not a clean image — six settings cost
+//! Focusing/star-hopping need frame rate, not a clean image — five settings cost
 //! per-frame work for nothing at a focus mask; reversible, so leaving restores them.
 //!
 //! Deliberately *not* managed: `superpixel_debayer` (cheap 2x2-bin demosaic, trading
@@ -14,7 +14,7 @@ use super::settings::CaptureSettings;
 use super::types::CaptureState;
 use night_amplifier_core::plugins::Plugins;
 
-/// The six settings Focus/Finder mode forces off, as they were before it did. One is a
+/// The five settings Focus/Finder mode forces off, as they were before it did. One is a
 /// strength not a boolean (`denoise_luma_strength`), hence `PartialEq` not `Eq`.
 /// Stored rather than recomputed: once live values are off they no longer say what
 /// the observer chose.
@@ -29,7 +29,6 @@ pub struct FocusModeSnapshot {
     pub background_subtraction: bool,
     pub saturation_boost: bool,
     pub fpn_removal: bool,
-    pub denoise_chroma: bool,
     /// The wavelet's strength, which is what turns it off — zeroing it is how the mode
     /// holds the filter down, so a boolean could not say what to hand back. Note this is
     /// the *strength* and not the Background Grain dial: the dial also moves the tone
@@ -50,7 +49,6 @@ impl FocusModeSnapshot {
             background_subtraction: settings.background_subtraction,
             saturation_boost: settings.saturation_boost,
             fpn_removal: settings.sensor_correction.fpn_removal,
-            denoise_chroma: settings.denoise.chroma,
             denoise_luma_strength: settings.denoise.luma_strength,
             dither: settings.eyepiece.dither,
         }
@@ -63,7 +61,6 @@ impl FocusModeSnapshot {
         settings.background_subtraction = self.background_subtraction && plugins.background().is_some();
         settings.saturation_boost = self.saturation_boost && plugins.saturation().is_some();
         settings.sensor_correction.fpn_removal = self.fpn_removal;
-        settings.denoise.chroma = self.denoise_chroma;
         settings.denoise.luma_strength = self.denoise_luma_strength;
         settings.eyepiece.dither = self.dither;
     }
@@ -71,9 +68,9 @@ impl FocusModeSnapshot {
 
 /// Whether the mode would damage a stack integrated by this capture.
 ///
-/// One of the six — `fpn_removal` — runs on the raw mosaic *before* demosaic, so
+/// One of the five — `fpn_removal` — runs on the raw mosaic *before* demosaic, so
 /// turning it off mid-session mixes row/column banding into an existing master, a
-/// defect averaging cannot remove. The other five are render-only: no conflict there,
+/// defect averaging cannot remove. The other four are render-only: no conflict there,
 /// nor wherever no affected frame reaches an accumulator (live view integrates
 /// nothing, planetary has no line flattening to lose, idle/stopping takes no new
 /// frame). Leaving the mode is never a conflict.
@@ -166,7 +163,6 @@ fn force_off(settings: &mut CaptureSettings) {
     settings.background_subtraction = false;
     settings.saturation_boost = false;
     settings.sensor_correction.fpn_removal = false;
-    settings.denoise.chroma = false;
     // The strength, not the Background Grain dial: the dial also sets the tone curve's
     // split, and this mode has no business moving the tone curve. Zeroing the strength
     // is exactly what the old `luma` boolean did and nothing more.
@@ -224,7 +220,6 @@ pub fn reconcile(settings: &mut CaptureSettings) {
         &mut settings.sensor_correction.fpn_removal,
         &mut snapshot.fpn_removal,
     );
-    absorb(&mut settings.denoise.chroma, &mut snapshot.denoise_chroma);
     // The same shape as `absorb`, on the one managed setting that is a strength rather
     // than a boolean: whatever the write asked for becomes what the mode hands back.
     if settings.denoise.luma_strength > 0.0 {
@@ -252,7 +247,6 @@ mod tests {
         // The one pre-demosaic value the mode manages, set on so a restore that
         // blanket-forces it off fails.
         settings.sensor_correction.fpn_removal = true;
-        settings.denoise.chroma = false;
         settings.denoise.luma_strength = 0.75;
         settings.eyepiece.dither = true;
         settings
@@ -269,7 +263,6 @@ mod tests {
         !settings.background_subtraction
             && !settings.saturation_boost
             && !settings.sensor_correction.fpn_removal
-            && !settings.denoise.chroma
             && settings.denoise.luma_strength == 0.0
             && !settings.eyepiece.dither
     }
@@ -289,7 +282,7 @@ mod tests {
         let mut settings = mixed();
         settings.sensor_correction.superpixel_debayer = true;
         settings.sensor_correction.hot_pixel_sigma = 7.5;
-        settings.denoise.chroma_strength = 0.25;
+        settings.denoise.detail = 0.9;
         settings.denoise.background_grain = 0.8;
         settings.stacking = true;
 
@@ -297,7 +290,7 @@ mod tests {
 
         assert!(settings.sensor_correction.superpixel_debayer);
         assert_eq!(settings.sensor_correction.hot_pixel_sigma, 7.5);
-        assert_eq!(settings.denoise.chroma_strength, 0.25);
+        assert_eq!(settings.denoise.detail, 0.9);
         // The dial is unmanaged on purpose: it moves the tone curve as well as the
         // wavelet, and the mode holds only the wavelet off.
         assert_eq!(settings.denoise.background_grain, 0.8);
@@ -347,7 +340,6 @@ mod tests {
             settings.sensor_correction.fpn_removal,
             before.sensor_correction.fpn_removal
         );
-        assert_eq!(settings.denoise.chroma, before.denoise.chroma);
         assert_eq!(settings.denoise.luma_strength, before.denoise.luma_strength);
         assert_eq!(settings.eyepiece.dither, before.eyepiece.dither);
     }
@@ -416,18 +408,18 @@ mod tests {
     #[test]
     fn reconcile_absorbs_a_drifted_value_into_the_snapshot() {
         let mut settings = CaptureSettings::default();
-        settings.denoise.chroma = false;
+        settings.eyepiece.dither = false;
         set(&mut settings, true, &Plugins::none());
 
         // A stale client re-enables it behind the mode's back.
-        settings.denoise.chroma = true;
+        settings.eyepiece.dither = true;
         reconcile(&mut settings);
 
-        assert!(!settings.denoise.chroma, "the mode must re-force it off");
+        assert!(!settings.eyepiece.dither, "the mode must re-force it off");
 
         set(&mut settings, false, &Plugins::none());
         assert!(
-            settings.denoise.chroma,
+            settings.eyepiece.dither,
             "the write must survive as the restored value"
         );
     }
@@ -456,7 +448,7 @@ mod tests {
         );
     }
 
-    /// The dial is deliberately outside the mode's six, because it moves the tone
+    /// The dial is deliberately outside the mode's five, because it moves the tone
     /// curve's split as well as the wavelet — so neither entering, nor a write while the
     /// mode is on, nor leaving may touch it.
     #[test]
@@ -482,12 +474,12 @@ mod tests {
         let mut settings = CaptureSettings::default();
         set(&mut settings, true, &Plugins::none());
 
-        settings.denoise.chroma_strength = 0.75;
+        settings.denoise.detail = 0.75;
         settings.sensor_correction.hot_pixel_sigma = 9.0;
         settings.sensor_correction.superpixel_debayer = true;
         reconcile(&mut settings);
 
-        assert_eq!(settings.denoise.chroma_strength, 0.75);
+        assert_eq!(settings.denoise.detail, 0.75);
         assert_eq!(settings.sensor_correction.hot_pixel_sigma, 9.0);
         assert!(settings.sensor_correction.superpixel_debayer);
     }

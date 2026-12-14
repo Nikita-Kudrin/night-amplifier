@@ -27,17 +27,13 @@ describe('SettingsPanel noise reduction', () => {
             capabilities: {deep_sky: {advanced_rejection: false, background_subtraction: false, denoise: true}},
         }
 
-        const denoiseControls = (wrapper: VueWrapper) => [
-            findToggleByLabel(wrapper, 'Colour Mottle').attributes('disabled'),
-            ...wrapper
+        const denoiseControls = (wrapper: VueWrapper) =>
+            wrapper
                 .findAllComponents(BaseSlider)
                 .filter((s) =>
-                    ['Colour strength', 'Background Grain', 'Structure strength', 'Detail'].includes(
-                        s.props('label') ?? ''
-                    )
+                    ['Background Grain', 'Structure strength', 'Detail'].includes(s.props('label') ?? '')
                 )
-                .map((s) => (s.props('disabled') ? '' : undefined)),
-        ]
+                .map((s) => (s.props('disabled') ? '' : undefined))
 
         // Denoising is a Pro feature: the filters live in the Pro plugin, and so does
         // every control over them. The section stays visible, locked, so the build says
@@ -55,8 +51,6 @@ describe('SettingsPanel noise reduction', () => {
                 settings: {
                     denoise: {
                         enabled: false,
-                        chroma: true,
-                        chroma_strength: 1.0,
                         background_grain: 0.5,
                         luma_strength: 1.0,
                     },
@@ -88,36 +82,18 @@ describe('SettingsPanel noise reduction', () => {
             expect(findToggleByLabel(wrapper, 'Denoise').attributes('disabled')).toBeUndefined()
         })
 
-        it('sends the whole denoise object when a filter is toggled', async () => {
+        it('sends the whole denoise object when a filter strength is changed', async () => {
             const wrapper = mountSettingsPanel(WITH_DENOISE)
+            await flushPromises()
 
-            await findToggleByLabel(wrapper, 'Colour Mottle').setValue(true)
+            const slider = findSliderByLabel(wrapper, 'Structure strength')
+            slider.vm.$emit('update:modelValue', 0.3)
+            slider.vm.$emit('change')
             await flushPromises()
 
             expect(updateSettings).toHaveBeenCalledWith({
-                denoise: expect.objectContaining({chroma: true, background_grain: 0.5}),
+                denoise: expect.objectContaining({luma_strength: 0.3, background_grain: 0.5}),
             })
-        })
-
-        it('hides the colour slider while colour mottle is off', async () => {
-            const wrapper = mountSettingsPanel({
-                settings: {
-                    denoise: {
-                        chroma: false,
-                        chroma_strength: 1.0,
-                        background_grain: 0.5,
-                        luma_strength: 1.0,
-                    },
-                },
-            })
-            await flushPromises()
-
-            const labels = wrapper
-                .findAllComponents(BaseSlider)
-                .map((s) => s.props('label'))
-            expect(labels).not.toContain('Colour strength')
-            expect(labels).toContain('Background Grain')
-            expect(labels).toContain('Structure strength')
         })
 
         // One dial over the wavelet's finest scale and the tone curve's split, because
@@ -148,8 +124,6 @@ describe('SettingsPanel noise reduction', () => {
             const wrapper = mountSettingsPanel({
                 settings: {
                     denoise: {
-                        chroma: false,
-                        chroma_strength: 1.0,
                         background_grain: 0.0,
                         luma_strength: 0.0,
                     },
@@ -203,7 +177,7 @@ describe('SettingsPanel noise reduction', () => {
         it('holds Detail while the brightness denoiser is off', async () => {
             const wrapper = mountSettingsPanel({
                 ...WITH_DENOISE,
-                settings: {denoise: {enabled: true, chroma: true, luma_strength: 0.0, detail: 0.5}},
+                settings: {denoise: {enabled: true, luma_strength: 0.0, detail: 0.5}},
             })
             await flushPromises()
 
@@ -215,7 +189,6 @@ describe('SettingsPanel noise reduction', () => {
             const wrapper = mountSettingsPanel()
             await flushPromises()
 
-            expect(findToggleByLabel(wrapper, 'Colour Mottle').element.checked).toBe(false)
             const grain = findSliderByLabel(wrapper, 'Background Grain')
             expect(grain.props('modelValue')).toBe(0.5)
             const detail = findSliderByLabel(wrapper, 'Detail')
@@ -277,7 +250,6 @@ describe('SettingsPanel noise reduction', () => {
             expect(slider(wrapper, 'Structure strength').props('disabled')).toBe(true)
             expect(slider(wrapper, 'Detail').props('disabled')).toBe(true)
             expect(slider(wrapper, 'Background Grain').props('disabled')).toBe(false)
-            expect(findToggleByLabel(wrapper, 'Colour Mottle').attributes('disabled')).toBeUndefined()
             expect(wrapper.text()).toContain('replaces Structure strength and Detail')
         })
 
@@ -299,13 +271,12 @@ describe('SettingsPanel noise reduction', () => {
         // reverted on the next toggle or overwrite what the observer chose.
         const MANAGED = [
             'Row/Column Pattern Removal',
-            'Colour Mottle',
             'Dithering',
             'Background Subtraction',
             'Shadow Saturation Boost',
         ]
 
-        // The sixth is a slider now: the wavelet's off switch is a zero strength, since
+        // The fifth is a slider now: the wavelet's off switch is a zero strength, since
         // the toggle it used to have became part of the Background Grain dial.
         const grainSlider = (wrapper: VueWrapper) =>
             findSliderByLabel(wrapper, 'Structure strength')

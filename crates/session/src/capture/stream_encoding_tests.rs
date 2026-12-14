@@ -155,11 +155,11 @@ fn native_lossless_is_capped_only_at_the_stream_edge() {
 #[test]
 fn the_denoise_scratch_follows_the_frames_that_used_it() {
     let mut frame = ready_frame(2000, 2000, 3);
-    frame.pipeline_config.denoise.chroma = night_amplifier_core::render::ChromaDenoiseConfig {
+    frame.pipeline_config.denoise.luma = night_amplifier_core::render::LumaDenoiseConfig {
         enabled: true,
-        radius: 8,
         strength: 1.0,
-        ..night_amplifier_core::render::ChromaDenoiseConfig::OFF
+        k: [1.0; night_amplifier_core::render::MAX_WAVELET_LEVELS],
+        ..night_amplifier_core::render::LumaDenoiseConfig::OFF
     };
     let stream = Arc::new(FrameStream::default());
     let _lossless = watch(&stream, StreamKind::Lossless);
@@ -255,11 +255,11 @@ fn a_denoised_frame_is_streamed_at_the_denoised_quality_on_both_paths() {
     for denoised in [false, true] {
         let mut frame = ready_frame(3008, 3008, 3);
         if denoised {
-            frame.pipeline_config.denoise.chroma = night_amplifier_core::render::ChromaDenoiseConfig {
+            frame.pipeline_config.denoise.luma = night_amplifier_core::render::LumaDenoiseConfig {
                 enabled: true,
-                radius: 8,
                 strength: 1.0,
-                ..night_amplifier_core::render::ChromaDenoiseConfig::OFF
+                k: [1.0; night_amplifier_core::render::MAX_WAVELET_LEVELS],
+                ..night_amplifier_core::render::LumaDenoiseConfig::OFF
             };
         }
         assert_eq!(frame.pipeline_config.denoise.is_enabled(), denoised);

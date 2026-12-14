@@ -388,7 +388,7 @@ the server sends no display text the UI does not show.
   neither `Suspended` nor past that **monitor's generation** (`claim_monitor_epoch`, retired by a suspension):
   closing on `Installing` closed the live reopened camera. Only a *named, different* camera discards the FOV cache,
   since a stale FOV *fails* hinted solves.
-- **Focus/Finder mode** forces six settings off, recorded only in `focus_mode_snapshot` — **entering must be
+- **Focus/Finder mode** forces five settings off, recorded only in `focus_mode_snapshot` — **entering must be
   idempotent**, or re-snapshotting destroys the observer's values. **Mutually exclusive with an accumulating
   stack**: starting/resuming a stacking capture drops the mode instead; *leaving* is never refused.
 
@@ -734,18 +734,21 @@ taken off — open, the histogram cannot tell it from maria without a daylight f
 
 Everything below runs in the streaming encoders at display resolution, not in the pipeline proper.
 
-**Spatial denoising** (Pro's denoise plugin): guided chroma + à trous wavelet luma, tuned in Pro
-(`plugins::denoise`). Community owns the boundary — `DenoiseConfig` (`Default` is always `OFF`, byte-identical
-output without the plugin) and the gates: Planetary is refused before the plugin is asked; the switch is unmanaged
-by Focus/Finder mode. The **grain-split dial** (`background_grain`) spends three levers in order — below the
+**Spatial denoising** (Pro's denoise plugin): à trous wavelet luma, tuned in Pro (`plugins::denoise`).
+Community owns the boundary — `DenoiseConfig` (`Default` is always `OFF`, byte-identical output without the
+plugin) and the gates: Planetary is refused before the plugin is asked; the switch is unmanaged by Focus/Finder
+mode.
+**No chroma smoothing, in any form**: the luminance-guided Cb/Cr filter ("Colour Mottle") was removed in
+2026-12 because it tones the colours of targets and stars down dramatically; do not add colour smoothing back. The **grain-split dial** (`background_grain`) spends three levers in order — below the
 middle only the cheap finest wavelet level moves (fine speckle), above it the coarse pair (levels 5-6) takes over,
 the only mechanism reaching 16-64 px noise; the dial's own tone-curve split never runs past `DEFAULT_GRAIN_SPLIT`
 (1/8, not an even 1/4), since spending more there costs target brightness 1:1 with the grain removed. **Detail**
 (levels 2-4 local contrast) ships on by default, held off the sky/stars by the plugin.
 
 **The AI denoiser** (Pro's AI denoise plugin) is display-referred, not linear — it runs after the
-stretch, before saturation/S-curve/floor (trained on stretched RGB; after the S-curve it over-softened stars).
-Gated like the classic filters; its compute-unit benchmark never runs under a capture (Pro AGENTS.md "AI compute").
+stretch, before saturation/S-curve/floor (why: Pro AGENTS.md "AI denoising"). Gated like the classic filters;
+its compute-unit benchmark never runs under a capture (Pro AGENTS.md "AI compute"). Community and its user docs
+name the feature and its controls only — nothing about the model, its training or its data.
 
 **The stack's noise map** (`frame::NoiseField`) carries **coverage, never the full variance** — the variance's
 brightness term fattened every star, so the per-frame path carries only a 1/8-grid coverage plane. Coverage counts

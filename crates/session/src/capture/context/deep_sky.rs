@@ -32,6 +32,8 @@ pub struct StackingContext {
     /// The reference is elected from a probation, so no later sub re-bases it: the
     /// re-base exists because sub 1 was picked blind, and once discarded 7 subs at sub 8.
     elected: bool,
+    /// [`StackSettings::pinned_reference`]: the re-base below never runs.
+    pinned: bool,
 }
 
 impl StackingContext {
@@ -62,6 +64,7 @@ impl StackingContext {
             last_transform: None,
             star_widths: Default::default(),
             elected: probation.is_some(),
+            pinned: settings.pinned_reference,
             probation,
         })
     }
@@ -238,7 +241,7 @@ impl StackingContext {
         // integration it costs: the reference sets a hard sharpness floor on
         // everything that follows, and frame one is picked blind. A probation elects
         // its reference from the whole batch instead, and keeps what this discards.
-        if !self.elected && self.gate.should_rebase(quality.fwhm) {
+        if !self.elected && !self.pinned && self.gate.should_rebase(quality.fwhm) {
             let previous = self.gate.reference_fwhm();
             self.rebase_on(frame, target_stars.to_vec(), quality, field.doubling)?;
             span.record("registered", true);

@@ -263,7 +263,6 @@ async fn the_saved_png_of_a_cropped_stack_is_what_the_live_view_streams() {
     settings.eyepiece.intensity = 0.7;
     settings.eyepiece.black_floor = -0.03;
     settings.eyepiece.dither = true;
-    settings.denoise.chroma = true;
     settings.denoise.luma_strength = 1.0;
 
     let state = Arc::new(AppState::new_for_testing().0);

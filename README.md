@@ -55,8 +55,8 @@ The [user manual](manual/index.md) covers every setting.
 > - **Outlier Rejection** - removes satellite trails, aircraft and cosmic rays (Sigma clipping, Winsorized)
 > - **Background removal** - the gradient model (light pollution, moon, vignetting), Grid or RBF, with catalog protection
 > - **Shadow Saturation Boost** - colour in faint nebulae and galaxy arms without over-saturating stars
-> - **Noise Reduction** - colour mottle smoothing, scale-selective grain removal and detail boost at your viewing resolution
-> - **AI Denoising** - a neural network on the fastest NPU or GPU found by a one-time hardware benchmark
+> - **Noise Reduction** - scale-selective grain removal and detail boost at your viewing resolution
+> - **AI Denoising** - runs on the fastest NPU or GPU found by a one-time hardware benchmark
 
 ## Frame Storage
 

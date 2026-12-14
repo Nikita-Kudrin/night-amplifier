@@ -2,10 +2,9 @@
 //! the encoder makes. Network, weights, and every tuned number live in Pro's
 //! `plugins::ai_denoise`; without that plugin, config is always [`AiDenoiseConfig::OFF`].
 //! Runs **display-referred** (after stretch, before saturation/S-curve/floor), unlike the
-//! classic filters' linear light — the model trained on stretched, background-compensated
-//! RGB, which linear light never matches. After the S-curve instead, it softened stars
-//! more (M27 excess at r=5px: +43% vs +26%), so the S-curve stays out of the fused scale
-//! LUT (`session::capture::pipeline`) and the encoder stages the stretch first.
+//! classic filters' linear light (why: Pro AGENTS.md "AI denoising"). So the S-curve stays
+//! out of the fused scale LUT (`session::capture::pipeline`) and the encoder stages the
+//! stretch first.
 
 use super::ai_compute::{AiComputePreference, AiComputeReport, BenchmarkState};
 use super::DenoiseScratch;

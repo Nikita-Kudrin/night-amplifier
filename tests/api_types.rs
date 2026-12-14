@@ -378,7 +378,6 @@ const CLAMPED: &[Probe] = &[
     ("guide_camera.target_temp_c", |s, v| s.guide_camera.target_temp_c = Some(v)),
     ("guide_camera.dew_heater_power", |s, v| s.guide_camera.dew_heater_power = v as i32),
     ("sensor_correction.hot_pixel_sigma", |s, v| s.sensor_correction.hot_pixel_sigma = v as f32),
-    ("denoise.chroma_strength", |s, v| s.denoise.chroma_strength = v as f32),
     ("denoise.background_grain", |s, v| s.denoise.background_grain = v as f32),
     ("denoise.luma_strength", |s, v| s.denoise.luma_strength = v as f32),
     ("denoise.detail", |s, v| s.denoise.detail = v as f32),

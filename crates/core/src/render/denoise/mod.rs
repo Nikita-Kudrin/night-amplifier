@@ -6,6 +6,10 @@
 //! traffic (576MB/frame vs ~128MB); pre-stretch, in linear light, since post-stretch the
 //! same noise spans wildly different amplitudes by brightness. AI denoising alone runs
 //! post-stretch via its own plugin ([`ai`]); [`ai_compute`] carries its NPU/GPU/CPU pick.
+//!
+//! There is no chroma filter, on purpose: a luminance-guided smoothing of the Cb/Cr
+//! planes ("Colour Mottle") was removed in 2026-12 because it tones the colours of
+//! targets and stars down dramatically. Do not add colour smoothing back in any form.
 
 pub mod ai;
 pub mod ai_compute;
@@ -70,57 +74,11 @@ impl Default for LumaDenoiseConfig {
     }
 }
 
-/// Guided-filter smoothing of the chroma planes.
-///
-/// A data carrier, like [`LumaDenoiseConfig`].
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct ChromaDenoiseConfig {
-    pub enabled: bool,
-    /// Filter radius in **display** pixels.
-    ///
-    /// Display, not sensor: this stage runs after the encoder's downsample, so a radius
-    /// carried over from full resolution would cover a quarter of the intended area.
-    pub radius: usize,
-    /// Edge threshold, in multiples of the guide's noise sigma on the subsampled grid.
-    pub noise_k: f32,
-    /// Resolution divisor for the coefficient solve.
-    pub subsample: usize,
-    /// Blend between the original and filtered chroma, `0..=1`.
-    pub strength: f32,
-    /// Window of a coarse correction folded into the pass, in display pixels; `0` for
-    /// none. It reaches the half-degree colour blobs `radius` cannot, solving on the
-    /// pass's own grid halved.
-    pub wide_radius: usize,
-}
-
-impl ChromaDenoiseConfig {
-    pub const OFF: Self = Self {
-        enabled: false,
-        radius: 0,
-        noise_k: 0.0,
-        subsample: 1,
-        strength: 0.0,
-        wide_radius: 0,
-    };
-
-    pub fn is_enabled(&self) -> bool {
-        self.enabled && self.strength > 0.0 && self.radius > 0
-    }
-}
-
-impl Default for ChromaDenoiseConfig {
-    fn default() -> Self {
-        Self::OFF
-    }
-}
-
 /// Every spatial denoiser, as the encoders see them.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DenoiseConfig {
     /// À trous wavelet denoising of the luminance plane.
     pub luma: LumaDenoiseConfig,
-    /// Guided-filter smoothing of the two chroma planes.
-    pub chroma: ChromaDenoiseConfig,
     /// The network, run after the stretch rather than in linear light — see [`ai`].
     pub ai: AiDenoiseConfig,
 }
@@ -132,13 +90,12 @@ impl Default for DenoiseConfig {
 }
 
 impl DenoiseConfig {
-    /// Neither filter runs — and, without the plugin, the only config there is.
+    /// Nothing runs — and, without the plugin, the only config there is.
     ///
     /// The encoders take their original fused path for this, so it is byte-identical to
     /// the pre-denoise output rather than merely equivalent.
     pub const OFF: Self = Self {
         luma: LumaDenoiseConfig::OFF,
-        chroma: ChromaDenoiseConfig::OFF,
         ai: AiDenoiseConfig::OFF,
     };
 
@@ -148,10 +105,10 @@ impl DenoiseConfig {
         self.linear_enabled() || self.ai.is_enabled()
     }
 
-    /// Whether either linear-light filter would run. The network alone must not reach
-    /// them: their colour transform is exact only to f32 rounding.
+    /// Whether the linear-light filter would run. The network alone must not reach
+    /// it: its colour transform is exact only to f32 rounding.
     pub fn linear_enabled(&self) -> bool {
-        self.luma.is_enabled() || self.chroma.is_enabled()
+        self.luma.is_enabled()
     }
 
     /// This config for an output `scale` times the size of the frame it was filled for.
@@ -221,7 +178,8 @@ pub struct DenoiseScratch {
     /// Filled by the encoder, not by the filters, so it is taken out rather than
     /// borrowed.
     pub(crate) staged: Vec<f32>,
-    /// Three full-size planes: the filters' working colour space.
+    /// Three full-size planes: the luma filter's working colour space (Y and the two
+    /// chroma planes it carries through untouched).
     pub planes: [Vec<f32>; 3],
     /// Three more, for whatever the luma filter needs to ping-pong through.
     pub aux: [Vec<f32>; 3],
@@ -296,7 +254,7 @@ pub fn denoise_rgb_interleaved(
 /// A no-op without the plugin, which is also why the encoders check
 /// [`DenoiseConfig::is_enabled`] first: `OFF` is the only config Community can produce,
 /// so the staged traversal is never entered and the fused path stays byte-identical to
-/// what it was before denoising existed. Only the linear filters run here; the network
+/// what it was before denoising existed. Only the linear filter runs here; the network
 /// is [`ai::denoise_display_rgb_with`], after the stretch.
 pub fn denoise_rgb_interleaved_with(
     plugins: &Plugins,
@@ -397,12 +355,11 @@ mod tests {
     fn every_community_default_is_off() {
         assert!(!DenoiseConfig::default().is_enabled());
         assert!(!LumaDenoiseConfig::default().is_enabled());
-        assert!(!ChromaDenoiseConfig::default().is_enabled());
         assert!(!AiDenoiseConfig::default().is_enabled());
         assert_eq!(DenoiseConfig::default(), DenoiseConfig::OFF);
     }
 
-    /// The network alone stages the image but must not reach the linear filters, whose
+    /// The network alone stages the image but must not reach the linear filter, whose
     /// colour round trip would drift the picture for nothing.
     #[test]
     fn the_network_alone_stages_but_asks_nothing_of_the_linear_filters() {

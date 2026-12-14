@@ -456,7 +456,7 @@ describe('CaptureControls', () => {
             expect(updateSettings).toHaveBeenCalledWith({focus_mode: false})
         })
 
-        // The six settings are greyed in the Settings panel off the *server* value, so
+        // The five settings are greyed in the Settings panel off the *server* value, so
         // an optimistic local ref left behind by a failed save has the two panels
         // disagreeing about the same setting.
         it('puts the toggle back when the save fails', async () => {
@@ -474,7 +474,7 @@ describe('CaptureControls', () => {
             )
         })
 
-        // One of the six runs before demosaic, so the frames the accumulator integrates
+        // One of the five runs before demosaic, so the frames the accumulator integrates
         // lose their banding correction — and averaging is exactly what cannot take that
         // back out. The backend answers 409; the toggle never gets there.
         it('is disabled while a stacking capture runs', async () => {

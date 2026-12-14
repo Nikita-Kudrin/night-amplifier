@@ -236,9 +236,9 @@ fn black_floor_removes_every_off_pixel_from_a_real_frame() {
         };
         measured += 1;
 
-        // Denoising off: this test is about the black floor, and the chroma
-        // filter redistributes the clipped samples enough to hide the defect
-        // being measured.
+        // Denoising off: this test is about the black floor, and a filter
+        // redistributes the clipped samples enough to hide the defect being
+        // measured.
         ready.pipeline_config.denoise = night_amplifier::render::DenoiseConfig::OFF;
 
         // Without a floor, a meaningful share of the sky clamps to zero.
@@ -330,7 +330,7 @@ fn eyepiece_intensity_reduces_visible_sky_grain() {
 #[serial]
 #[ignore = "integration test - run with: cargo test --test integration_pipeline -- --ignored --test-threads=1"]
 fn every_disabled_denoise_config_reproduces_the_stream_byte_for_byte() {
-    use night_amplifier::render::{ChromaDenoiseConfig, DenoiseConfig, LumaDenoiseConfig};
+    use night_amplifier::render::{DenoiseConfig, LumaDenoiseConfig};
 
     let Some(mut ready) = prepare_fixture(&FIXTURES[0], 1.0) else {
         println!("Fixture {} not present. Skipping.", FIXTURES[0].dir);
@@ -348,18 +348,10 @@ fn every_disabled_denoise_config_reproduces_the_stream_byte_for_byte() {
                 enabled: false,
                 ..Default::default()
             },
-            chroma: ChromaDenoiseConfig {
-                enabled: false,
-                ..Default::default()
-            },
             ..DenoiseConfig::OFF
         },
         DenoiseConfig {
             luma: LumaDenoiseConfig {
-                strength: 0.0,
-                ..Default::default()
-            },
-            chroma: ChromaDenoiseConfig {
                 strength: 0.0,
                 ..Default::default()
             },
@@ -835,7 +827,7 @@ fn the_deferred_floor_adds_no_disagreement_to_the_fused_one() {
     /// Bounds the body of the distribution, not the worst sample: the two orders differ by
     /// tens of levels on a few dozen of 6.2 M samples (bright star cores where one path clips
     /// a step before the other) — true with the floor off, on, and at 33 levels when written
-    /// (39 now that the chroma denoiser stopped flattening star colour). A floor in the wrong
+    /// (39 once the since-removed chroma denoiser stopped flattening star colour). A floor in the wrong
     /// place/order moves the *sky* instead, which is what these two numbers catch.
     const FLOOR_PATH_MAX_SHARE: f64 = 0.001;
     const FLOOR_PATH_MAX_MEAN: f64 = 0.1;
@@ -880,9 +872,9 @@ fn the_deferred_floor_adds_no_disagreement_to_the_fused_one() {
         // sample clips: one path reaches 255 a step earlier than the other, and a
         // handful of star cores then differ by tens of levels on a frame where nothing
         // else differs by one. A `max` over 6.2 M samples is a measurement of those
-        // three pixels — it moved from 34 to 50 when the chroma denoiser stopped
-        // flattening star colour, which is a change in how colourful stars are, not in
-        // where the floor is applied.
+        // three pixels — it moved from 34 to 50 when the (since-removed) chroma denoiser
+        // stopped flattening star colour, which is a change in how colourful stars are,
+        // not in where the floor is applied.
         let mut over_a_few = 0usize;
         let mut total = 0i64;
         for (x, y) in a.iter().zip(b.iter()) {
