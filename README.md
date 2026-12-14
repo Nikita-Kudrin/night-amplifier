@@ -30,22 +30,32 @@ hostnames) or set under **Settings → INDI server**; `--indi-host`/`--indi-port
 ## Features
 
 - **Stacking modes** - Deep Sky, Planetary (![Testing](https://img.shields.io/badge/🚀_Testing-green)).
+- **Frame weighting and rejection** - quality-weighted stacking (presets for galaxies or nebulae); trailed,
+  unaligned or bloated frames are dropped, and the first six are re-judged together to pick the reference.
+- **Wanderer mode** - the stack restarts when you slew to a new target; clouds and bumps don't trigger it.
+- **Auto crop** - trims a drifting stack's thin borders, in every view and in saved files.
 - **Auto stretching** - colour-preserving stretch, with neutralisation of the sky's colour cast (switchable).
+- **Focus/Finder mode** - trades quality for frame rate while you focus or find a target.
 - **Cooled camera control** - target-temperature setpoint, pre-cooling/warm-up.
 - **Guide camera** - a second camera on a guide scope free-runs, plate-solves from its own optics and can be previewed
   instead of the main image. Start/Stop act on the selected camera, so each runs independently.
 - **Eyepiece view** - `/eyepiece` streams losslessly and follows the binocular/monocular setting; `/guest`, for
   guests' phones, is monocular JPEG with pinch zoom. Both have fullscreen, auto-hiding controls and PNG download
-  (round or uncropped).
-- **Sensor corrections** - hot-pixel rejection and row/column pattern removal on the raw mosaic, before demosaic.
-- **Noise reduction** - guided-filter colour smoothing and scale-selective grain removal at your viewing resolution.
+  (round or uncropped). The `/eyepiece` page can run unattended as a kiosk.
+- **Sensor corrections** - hot-pixel rejection and row/column pattern removal on the raw mosaic, before demosaic;
+  optional superpixel debayer.
+
+The [user manual](manual/index.md) covers every setting.
 
 > [!NOTE]
-> Pro features, in 'Night Amplifier Pro':
+> Pro features, in 'Night Amplifier Pro' (their controls show a lock without a licence):
 > - **Push-To Navigation** (via ASTAP) - real-time directions for centering objects by hand ![Testing](https://img.shields.io/badge/🚀_Testing-green)
 > - **Comet Stacking** - aligns frames on the comet's nucleus ![Testing](https://img.shields.io/badge/🚀_Testing-green)
-> - **Advanced Outlier Rejection** - removes satellites, planes and hot pixels (Sigma clipping, Winsorized, Min-Max)
+> - **Multi-Point Alignment** (Planetary) - aligns many points across the disc to undo seeing distortion
+> - **Outlier Rejection** - removes satellite trails, aircraft and cosmic rays (Sigma clipping, Winsorized)
 > - **Background removal** - the gradient model (light pollution, moon, vignetting), Grid or RBF, with catalog protection
+> - **Shadow Saturation Boost** - colour in faint nebulae and galaxy arms without over-saturating stars
+> - **Noise Reduction** - colour mottle smoothing, scale-selective grain removal and detail boost at your viewing resolution
 > - **AI Denoising** - a neural network on the fastest NPU or GPU found by a one-time hardware benchmark
 
 ## Frame Storage
@@ -186,78 +196,10 @@ cargo run --release -- 3000
 cargo run --release --features telemetry -- --telemetry
 ```
 
-The server provides:
-
-| Endpoint                       | Method | Description                                                                          |
-|--------------------------------|--------|--------------------------------------------------------------------------------------|
-| `/api/cameras`                 | GET    | List available cameras                                                               |
-| `/api/cameras/{id}/connect`    | POST   | Connect to a camera                                                                  |
-| `/api/cameras/{id}/disconnect` | POST   | Disconnect from a camera                                                             |
-| `/api/cameras/{id}`            | GET    | Get camera info                                                                      |
-| `/api/capture/start`           | POST   | Start capture session                                                                |
-| `/api/capture/stop`            | POST   | Stop capture session                                                                 |
-| `/api/capture/status`          | GET    | Get capture status                                                                   |
-| `/api/settings`                | GET    | Get current settings                                                                 |
-| `/api/settings`                | POST   | Update settings                                                                      |
-| `/ws/stream`                   | WS     | Live image stream (dynamic JPEG)                                                     |
-| `/ws/guest`                    | WS     | Guest image stream (dynamic JPEG)                                                    |
-| `/ws/eyepiece`                 | WS     | Eyepiece image stream (LZ4 compressed RGB8) at Eyepiece Streaming Resolution         |
-| `/ws/events`                   | WS     | Server events (JSON)                                                                 |
-
-> [!IMPORTANT]
-> The following endpoints require the **Night Amplifier Pro** plugin to be installed and configured:
-
-| Endpoint                       | Method | Description                                                         |
-|--------------------------------|--------|---------------------------------------------------------------------|
-| `/api/push-to/status`          | GET    | Get Push-To navigation status                                       |
-| `/api/push-to/target`          | POST   | Set target by name or coordinates                                   |
-| `/api/push-to/target`          | DELETE | Clear current target                                                |
-| `/api/push-to/direction`       | GET    | Get push direction to target                                        |
-| `/api/push-to/catalog/search`  | GET    | Search by any name, Messier/Caldwell number or catalog identifier   |
-| `/api/push-to/catalog/messier` | GET    | List M1–M110 in number order                                        |
-| `/api/push-to/catalog/ngc`     | GET    | List NGC objects                                                    |
-| `/api/push-to/catalog/ic`      | GET    | List IC objects                                                     |
-| `/api/astap/status`            | GET    | Get ASTAP installation status                                       |
-| `/api/astap/install`           | POST   | Start ASTAP installation                                            |
-| `/api/catalog/status`          | GET    | Get OpenNGC catalog status                                          |
-| `/api/catalog/install`         | POST   | Start OpenNGC catalog install                                       |
+REST under `/api`, WebSocket streams under `/ws`; the Push-To routes need the **Night Amplifier Pro** plugin. The
+route list and the Push-To solve lifecycle are developer reference, kept in [AGENTS.md](AGENTS.md).
 
 The Vue 3 frontend is embedded in the binary; `--static-dir web/dist` serves it from disk instead.
-
-#### Push-To Solve Lifecycle
-
-A plate solve is offered a frame at most once a second, once the view has settled. Two independent checks decide: the
-**movement detector** (has the star field changed enough to re-solve?) and the **solve gate** (should we try at all?)
-— conflating them caused some of the worst Push-To bugs. The gate's three states:
-
-| State       | Set by                                      | Cleared by                                           |
-|-------------|---------------------------------------------|------------------------------------------------------|
-| open        | success, startup                            | —                                                    |
-| backing off | a failed solve (5 s, doubling, capped 120s) | the delay expiring, or any of the "arming" events    |
-| suppressed  | a user cancel, clearing the target          | a new target, slewing the scope, an equipment change |
-
-A cancel keeps the last solved position (still the best guess and what drives the guide arrow) until fresh user intent;
-a failure discards it and schedules a retry. Changing focal length, sensor or binning calls `restart_solve`, which also
-resets the movement detector — otherwise the field looks unchanged and nothing re-solves against the new optics.
-
-Push-To events on `/ws/events`:
-
-| Event                     | Meaning                                                             |
-|---------------------------|---------------------------------------------------------------------|
-| `plate_solving_started`   | A solve began; carries the target name                              |
-| `plate_solving_progress`  | Which strategy in the ladder is in flight                           |
-| `position_solved`         | A solve **on this frame** succeeded — never a cached position       |
-| `position_solve_failed`   | The sky could not be matched                                        |
-| `plate_solving_cancelled` | Abandoned on request; the last position is still good               |
-| `plate_solving_restarted` | Abandoned because something it depended on changed; a retry follows |
-| `push_to_blocked`         | Why solving is idle (`reason: null` clears the notice)              |
-| `push_direction_updated`  | Sent only when the direction actually changes                       |
-| `push_direction_cleared`  | No direction (the target changed or was cleared)                    |
-| `plate_solving_status`    | The whole solve state: running, stage, last verdict                 |
-
-Target, direction, solve and blocker are each restated in the sync snapshot a client gets on connect and after a lag
-(`target_*`, `push_direction_*`, `plate_solving_status`, `push_to_blocked`), and `GET /api/push-to/status` carries the
-same solve and blocker, so a lost event never leaves "Searching…" or a stale arrow up.
 
 #### Live Stream Scaling
 
