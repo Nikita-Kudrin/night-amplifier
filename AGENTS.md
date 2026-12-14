@@ -52,6 +52,8 @@ SOLID Principles:
 - Update docs (*.md, especially the VitePress manual in `manual/`) after code changes, concisely.
 - After big changes, run backend and frontend tests.
 
+For review use `code-review` skill. For refactoring use `refactoring` skill.
+
 ## Architecture
 
 When designing new features or refactoring, adhere to the following architectural principles:
