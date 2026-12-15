@@ -37,6 +37,19 @@ runs:
             sleep $((10 * attempt))
           done
         done
+        # 26.04 runners turn on the amd64v3 architecture variant: apt then reads only a source's
+        # binary-amd64v3 index, and Launchpad's holds a PPA's `Architecture: all` packages alone.
+        # The PPA's own builds went unseen and apt installed the archive's older ones (libindi
+        # 1.9.9 beside the PPA's 2.2.6 data). PPAs are pinned to the baseline architecture; the
+        # archive keeps its variant.
+        if [ -n "$PPAS" ]; then
+          arch=$(dpkg --print-architecture)
+          for sources in /etc/apt/sources.list.d/*.sources; do
+            if [ -f "$sources" ] && grep -q 'ppa\.launchpadcontent\.net' "$sources" && ! grep -q '^Architectures:' "$sources"; then
+              sudo sed -i "/^URIs:/a Architectures: $arch" "$sources"
+            fi
+          done
+        fi
         apt_options=(-o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20)
         sudo apt-get update "${apt_options[@]}"
         # shellcheck disable=SC2086 # PACKAGES is a space-separated list
