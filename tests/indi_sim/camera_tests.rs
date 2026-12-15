@@ -230,8 +230,7 @@ async fn a_simulated_colour_sensor_opens_as_colour() {
     let sim = IndiSim::with(&[Driver::Ccd]).await;
     let panel = sim.client().await;
     panel.connect_device(CCD).await;
-    panel.switch_on(CCD, "SIMULATE_BAYER", "INDI_ENABLED").await;
-    panel.wait_for(CCD, "in Bayer mode", READY_WITHIN, |d| d.get_switch("SIMULATE_BAYER", "INDI_ENABLED").is_some_and(|s| s.value == SwitchState::On)).await;
+    panel.simulate_bayer(CCD).await;
     panel.disconnect_device(CCD).await;
 
     let mut camera = opened(&sim).await;

@@ -87,9 +87,7 @@ async fn the_fake_s_connected_definitions_are_the_simulator_s() {
     let sim = IndiSim::with(&[Driver::Ccd]).await;
     let client = sim.client().await;
     client.connect_device(CCD).await;
-    client.switch_on(CCD, "SIMULATE_BAYER", "INDI_ENABLED").await;
-    let bayer = |d: &IndiDevice| d.get_switch("SIMULATE_BAYER", "INDI_ENABLED").is_some_and(|s| s.value == SwitchState::On);
-    client.wait_for(CCD, "in Bayer mode", READY_WITHIN, bayer).await;
+    client.simulate_bayer(CCD).await;
     client.disconnect_device(CCD).await;
     client.connect_device(CCD).await;
     let real = client.wait_for(CCD, "colour", READY_WITHIN, |d| d.properties.contains_key("CCD_CFA")).await;

@@ -58,6 +58,25 @@ impl SimClient {
         self.client.set_switch(device, property, elements).await.expect("send a switch vector");
     }
 
+    /// Turns the CCD simulator's Bayer mode on; `CCD_CFA` follows at its next connect.
+    /// libindi 2.2.4 folded `SIMULATE_BAYER` into `SIM_TESTS`, an any-of-many switch whose
+    /// `CRASH` aborts the driver, so `BAYER` is sent alone.
+    pub async fn simulate_bayer(&self, device: &str) {
+        let offers = |d: &IndiDevice, property: &str| d.properties.contains_key(property);
+        let defined = self
+            .wait_for(device, "offering Bayer mode", Duration::from_secs(15), |d| {
+                offers(d, "SIM_TESTS") || offers(d, "SIMULATE_BAYER")
+            })
+            .await;
+        let (property, element) =
+            if offers(&defined, "SIM_TESTS") { ("SIM_TESTS", "BAYER") } else { ("SIMULATE_BAYER", "INDI_ENABLED") };
+        self.switch_on(device, property, element).await;
+        self.wait_for(device, "in Bayer mode", Duration::from_secs(15), |d| {
+            d.get_switch(property, element).is_some_and(|s| s.value == SwitchState::On)
+        })
+        .await;
+    }
+
     /// Switches `CONNECTION` on and waits until the driver says it is.
     pub async fn connect_device(&self, device: &str) -> IndiDevice {
         self.switch_on(device, "CONNECTION", "CONNECT").await;
