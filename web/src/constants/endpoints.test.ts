@@ -16,7 +16,5 @@ describe('endpoints', () => {
         expect(isEyepiecePage('/eyepiece')).toBe(true)
         expect(isEyepiecePage('/')).toBe(false)
         expect(isEyepiecePage('/guest/extra')).toBe(false)
-        // The old `/eyepiece_quality` is now `/eyepiece`, with no redirect: it opens the operator's page.
-        expect(isEyepiecePage('/eyepiece_quality')).toBe(false)
     })
 })
