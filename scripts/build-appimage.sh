@@ -3,6 +3,7 @@
 #
 # Called by build-dist.sh --appimage or standalone:
 #   ./scripts/build-appimage.sh --binary dist/night-amplifier --version 0.1.0 --arch x86_64-unknown-linux-gnu
+#   --doc <file> (repeatable) installs a file under usr/share/doc/<app-id>/ (licences, notices).
 #
 # Requires: appimagetool (downloaded automatically if not on PATH)
 
@@ -18,6 +19,7 @@ CPU_SUFFIX=""
 APP_NAME="Night Amplifier"
 APP_ID="night-amplifier"
 ICON_SRC=""
+DOCS=()
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -28,6 +30,7 @@ while [[ $# -gt 0 ]]; do
         --app-name)   APP_NAME="$2"; shift 2 ;;
         --app-id)     APP_ID="$2"; shift 2 ;;
         --icon)       ICON_SRC="$2"; shift 2 ;;
+        --doc)        DOCS+=("$2"); shift 2 ;;
         *) echo "Unknown argument: $1" >&2; exit 1 ;;
     esac
 done
@@ -59,6 +62,12 @@ mkdir -p "${APPDIR}/usr/bin"
 # ── Binary ───────────────────────────────────────────────────────────
 cp "${BINARY}" "${APPDIR}/usr/bin/${APP_ID}"
 chmod +x "${APPDIR}/usr/bin/${APP_ID}"
+
+# ── Licences and notices ─────────────────────────────────────────────
+if [[ ${#DOCS[@]} -gt 0 ]]; then
+    mkdir -p "${APPDIR}/usr/share/doc/${APP_ID}"
+    cp "${DOCS[@]}" "${APPDIR}/usr/share/doc/${APP_ID}/"
+fi
 
 # ── Desktop entry ────────────────────────────────────────────────────
 cat > "${APPDIR}/${APP_ID}.desktop" <<EOF

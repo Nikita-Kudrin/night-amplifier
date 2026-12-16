@@ -1,0 +1,179 @@
+{{!--
+  Template for licenses.txt, shared by Community and Pro. Rendered by scripts/licenses.sh,
+  which replaces the @@...@@ lines: the repo's own notices (Pro's licenses-extra.txt), then
+  the npm notices the web UI and manual builds write. Edit this, never licenses.txt.
+  The native-library entries print only for -sys crates in the graph (about.toml clarifies them).
+--}}
+========================================================================
+DISCLAIMER OF LIABILITY FOR THIRD-PARTY COMPONENTS
+========================================================================
+The third-party software, libraries, and data catalogs listed below are
+provided "AS IS", without warranty of any kind by Nikita Kudrin. Any
+warranties, express or implied, regarding these third-party components
+are disclaimed. Nikita Kudrin shall not be liable for any damages arising
+from the use of these third-party components.
+
+The community edition of Night Amplifier source code is available at:
+https://github.com/Nikita-Kudrin/night-amplifier/
+
+========================================================================
+OPEN SOURCE LICENSES AND ATTRIBUTIONS
+========================================================================
+This software, Night Amplifier, relies on the open-source projects,
+libraries, and data listed below. This list is generated from the
+components the application is built from, and gives each license text
+in full.
+
+========================================================================
+NATIVE LIBRARIES COMPILED INTO THE APPLICATION
+========================================================================
+These C libraries are compiled into the application by the Rust crates
+named below; their license texts are listed under those crates in the
+"RUST CRATES" section.
+
+{{#each crates}}
+{{#if (eq package.name "turbojpeg-sys")}}
+* libjpeg-turbo (via turbojpeg-sys {{package.version}})
+  IJG License and Modified (3-clause) BSD License.
+  This software is based in part on the work of the Independent JPEG
+  Group.
+{{/if}}
+{{#if (eq package.name "fitsio-sys")}}
+* CFITSIO, with the copy of zlib it includes (via fitsio-sys
+  {{package.version}})
+  CFITSIO License (NASA) and zlib License. Linux and macOS builds compile
+  the CFITSIO and zlib sources fitsio-sys carries; Windows builds link
+  the CFITSIO and zlib that vcpkg builds, under the same licenses.
+{{/if}}
+{{#if (eq package.name "zstd-sys")}}
+* Zstandard (via zstd-sys {{package.version}})
+  BSD 3-Clause License (Zstandard is dual-licensed BSD/GPLv2; the BSD
+  license is used).
+{{/if}}
+{{#if (eq package.name "aws-lc-sys")}}
+* AWS-LC, a fork of BoringSSL and OpenSSL (via aws-lc-sys
+  {{package.version}})
+  Apache License 2.0, ISC, MIT and BSD 3-Clause licenses; its notices,
+  including the OpenSSL and SSLeay copyrights, are under aws-lc-sys.
+{{/if}}
+{{/each}}
+
+* The Rust standard library
+  Copyright (c) The Rust Project Contributors. MIT License or Apache
+  License 2.0, at your option; the MIT License text is listed under the
+  "RUST CRATES" section.
+
+========================================================================
+FONTS
+========================================================================
+* Inter (embedded in the user manual)
+  Copyright (c) 2016 The Inter Project Authors
+  (https://github.com/rsms/inter)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is copied below, and is also available with a FAQ at:
+http://scripts.sil.org/OFL
+
+-----------------------------------------------------------
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded,
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION AND CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+@@PROJECT_NOTICES@@
+========================================================================
+RUST CRATES
+========================================================================
+The application is written in Rust and statically links the crates
+below. Each license text is given once, after the crates that use it.
+{{#each licenses}}
+
+------------------------------------------------------------------------
+{{name}} ({{id}}), used by:
+{{#each used_by}}
+    * {{crate.name}} {{crate.version}}
+{{/each}}
+
+{{{text}}}
+{{/each}}
+@@WEB_NOTICES@@

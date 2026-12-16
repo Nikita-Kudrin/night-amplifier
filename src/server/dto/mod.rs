@@ -269,7 +269,7 @@ pub struct UpdateLicenseRequest {
 pub struct SoftwareLicensesResponse {
     pub version: String,
     pub core_license: String,
-    pub third_party_licenses: Option<String>,
+    pub third_party_licenses: String,
 }
 
 #[cfg(test)]

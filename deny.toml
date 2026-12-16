@@ -1,15 +1,21 @@
-# cargo-deny configuration for night-amplifier-pro
+# cargo-deny configuration, shared by Pro (it runs this file from its Community checkout).
 # https://embarkstudios.github.io/cargo-deny/
 #
-# Install: cargo install cargo-deny
-# Run:     cargo deny check
+# Licences: `scripts/licenses.sh` runs `cargo deny check licenses`, as CI does.
 
 [graph]
+# Every target release.yml builds.
 targets = [
     "x86_64-unknown-linux-gnu",
     "aarch64-unknown-linux-gnu", # Raspberry Pi
+    "x86_64-pc-windows-msvc",
+    "aarch64-pc-windows-msvc",
+    "x86_64-apple-darwin",
+    "aarch64-apple-darwin",
 ]
-all-features = false
+# Tool features (Pro's `show_case`) and test support included: a copyleft dependency there
+# still deserves a look before it reaches a build that ships.
+all-features = true
 no-default-features = false
 
 [output]
@@ -32,20 +38,45 @@ allow = [
     "ISC",
     "Zlib",
     "Unicode-3.0",
-    "OpenSSL",
     "BSL-1.0",
     "CC0-1.0",
     "MIT-0",
     "bzip2-1.0.6",
-    "CDLA-Permissive-2.0",
+    "IJG",     # libjpeg-turbo, via turbojpeg-sys
+    "CFITSIO", # bundled-cfitsio, via fitsio-sys
 ]
 confidence-threshold = 0.8
+# One list for both repos: bzip2 is only in Pro's graph.
+unused-allowed-license = "allow"
 exceptions = []
 
+# C libraries compiled into the binary by `-sys` crates whose manifest names only the crate's
+# own licence; about.toml carries the same expressions for the notice. A hash that no longer
+# matches makes cargo-deny fall back to the manifest *silently*, so about.toml's checksums
+# (which fail `licenses.sh`) are the alarm for a changed licence; update both together.
 [[licenses.clarify]]
-crate = "ring"
-expression = "MIT AND ISC AND OpenSSL"
-license-files = [{ path = "LICENSE", hash = 0xbd0eed23 }]
+crate = "turbojpeg-sys"
+expression = "(Unlicense OR MIT) AND IJG AND BSD-3-Clause"
+license-files = [
+    { path = "libjpeg-turbo/LICENSE.md", hash = 0x0e160ee6 },
+    { path = "libjpeg-turbo/README.ijg", hash = 0xef3cc3a9 },
+]
+
+[[licenses.clarify]]
+crate = "fitsio-sys"
+expression = "(MIT OR Apache-2.0) AND CFITSIO AND Zlib"
+license-files = [
+    { path = "ext/cfitsio/License.txt", hash = 0x8307165f },
+    { path = "ext/cfitsio/zlib/zlib.h", hash = 0xd0256d78 },
+]
+
+[[licenses.clarify]]
+crate = "zstd-sys"
+expression = "(MIT OR Apache-2.0) AND (BSD-3-Clause OR GPL-2.0-only)"
+license-files = [
+    { path = "LICENSE.Mit", hash = 0xa237d234 },
+    { path = "zstd/LICENSE", hash = 0x3bfe1fb1 },
+]
 
 [licenses.private]
 ignore = true

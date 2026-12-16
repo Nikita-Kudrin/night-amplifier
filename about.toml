@@ -1,0 +1,122 @@
+# cargo-about configuration for the third-party notice (`licenses.txt`), shared by Pro.
+# Run `scripts/licenses.sh`, never cargo-about by hand: it passes the release features.
+# https://embarkstudios.github.io/cargo-about/
+
+# deny.toml's allow-list, in the order a choice (`MIT OR Apache-2.0`) is made.
+accepted = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "BSL-1.0",
+    "CC0-1.0",
+    "MIT-0",
+    "bzip2-1.0.6",
+    "IJG",
+    "CFITSIO",
+]
+
+# Every target release.yml builds.
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-pc-windows-msvc",
+    "aarch64-pc-windows-msvc",
+    "x86_64-apple-darwin",
+    "aarch64-apple-darwin",
+]
+
+# Build scripts and test code do not ship in the binary.
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+private = { ignore = true }
+
+# C libraries compiled into the binary by `-sys` crates whose manifest names only the
+# crate's own licence. Keep in step with deny.toml's `[[licenses.clarify]]`. A checksum
+# that no longer matches after a bump means the bundled library's licence changed: read
+# it again before updating the hash.
+
+# libjpeg-turbo 3.1: IJG + Modified BSD (its zlib terms are subsumed by the IJG licence).
+[turbojpeg-sys.clarify]
+license = "(Unlicense OR MIT) AND IJG AND BSD-3-Clause"
+
+[[turbojpeg-sys.clarify.files]]
+path = "libjpeg-turbo/LICENSE.md"
+license = "BSD-3-Clause"
+checksum = "96f5b328adbb78eeaaec6980d73fd558cb1e4d62560ed615646bc3cf5e532430"
+
+[[turbojpeg-sys.clarify.files]]
+path = "libjpeg-turbo/README.ijg"
+license = "IJG"
+start = "LEGAL ISSUES\n============"
+end = "assumed by the product vendor."
+checksum = "3a72a4e3fd0f2a7539b28ae589cf9f52826931b4340b2db6a06f2533f3e19a65"
+
+# CFITSIO 3.49 (`bundled-cfitsio`), which compiles in its own zlib 1.2.5.
+[fitsio-sys.clarify]
+license = "(MIT OR Apache-2.0) AND CFITSIO AND Zlib"
+
+[[fitsio-sys.clarify.files]]
+path = "ext/cfitsio/License.txt"
+license = "CFITSIO"
+checksum = "7d4fff8fb7a2044eb6b33df24515f68bda852aa1a1e85a15397187b86e098658"
+
+[[fitsio-sys.clarify.files]]
+path = "ext/cfitsio/zlib/zlib.h"
+license = "Zlib"
+start = "Copyright (C) 1995-2010 Jean-loup Gailly"
+end = "madler@alumni.caltech.edu"
+checksum = "ced759f07266d554f2655ec52913813a6d7f457037da5e009a5570bfd19d6e6e"
+
+# zstd 1.5.7 (Pro, via `zip`): BSD-3-Clause or GPL-2.0 by choice; we take BSD.
+[zstd-sys.clarify]
+license = "(MIT OR Apache-2.0) AND (BSD-3-Clause OR GPL-2.0-only)"
+
+[[zstd-sys.clarify.files]]
+path = "LICENSE.Mit"
+license = "MIT"
+checksum = "129e8edef29e9abcd2ebabe252f4ef1b1289cdca356bf0040284a2fbccfb96c8"
+
+[[zstd-sys.clarify.files]]
+path = "zstd/LICENSE"
+license = "BSD-3-Clause"
+checksum = "7055266497633c9025b777c78eb7235af13922117480ed5c674677adc381c9d8"
+
+# AWS-LC (Pro, rustls' crypto): one LICENSE holds the OpenSSL/SSLeay and component notices
+# and every licence text, which the generic texts would drop. Cut per licence, or the whole
+# file prints once for each; its notices go with the Apache text, which follows them. Not in
+# deny.toml: the manifest already names every licence, so cargo-deny needs no clarification.
+[aws-lc-sys.clarify]
+license = "ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0)"
+
+[[aws-lc-sys.clarify.files]]
+path = "LICENSE"
+license = "Apache-2.0"
+start = "AWS Libcrypto (AWS-LC)"
+end = "limitations under the License."
+checksum = "a43aa660712ebf1f091d4c1dd20290dca098b3161e01c681b0ca05c6d8d1bacb"
+
+[[aws-lc-sys.clarify.files]]
+path = "LICENSE"
+license = "ISC"
+start = "ISC License\n-----------"
+end = "PERFORMANCE OF THIS SOFTWARE."
+checksum = "44dec10b6577f5726bd40eebd9aec6ce18e09c58df7d233dc493f32a98f73f3a"
+
+[[aws-lc-sys.clarify.files]]
+path = "LICENSE"
+license = "MIT"
+start = "MIT License\n-----------"
+end = "DEALINGS IN THE SOFTWARE."
+checksum = "f950f2ead1474b17ec594a32d1483cb39e8fe84f4a3b791727b558f318dae339"
+
+[[aws-lc-sys.clarify.files]]
+path = "LICENSE"
+license = "BSD-3-Clause"
+start = "BSD 3-Clause License\n--------------------"
+end = "POSSIBILITY OF SUCH DAMAGE."
+checksum = "636ab24d0ebae802ea87599d6ea0aa9466fff495c5be10be483860abba2f98c7"

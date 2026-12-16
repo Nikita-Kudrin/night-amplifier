@@ -11,4 +11,5 @@ pub use night_amplifier_core::*;
 pub use night_amplifier_session as session;
 
 pub mod app;
+pub mod license_texts;
 pub mod server;

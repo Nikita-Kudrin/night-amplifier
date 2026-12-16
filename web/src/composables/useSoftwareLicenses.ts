@@ -21,7 +21,7 @@ export function useSoftwareLicenses() {
             const res = await getSoftwareLicenses()
             version.value = res.version
             coreLicense.value = res.core_license
-            thirdPartyLicenses.value = res.third_party_licenses ?? ''
+            thirdPartyLicenses.value = res.third_party_licenses
         })
         if (!error.value && !coreLicense.value) setError('The server sent no license text.')
     }

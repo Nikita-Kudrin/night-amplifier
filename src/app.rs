@@ -278,13 +278,15 @@ fn startup_context(args: &Args, log_dir: std::path::PathBuf) -> crate::system_in
 }
 
 /// Run the Night Amplifier server with `plugins` — [`Plugins::none`] for Community, Pro's
-/// set for Pro. Installed before anything else, so every later reader sees them.
+/// set for Pro — and the edition's licence and notice (About, the EULA gate). Installed
+/// before anything else, so every later reader sees them.
 ///
 /// [`Plugins::none`]: crate::plugins::Plugins::none
-pub async fn run(plugins: crate::plugins::Plugins) {
+pub async fn run(plugins: crate::plugins::Plugins, license_texts: crate::license_texts::LicenseTexts) {
     let args = Args::parse();
 
     crate::plugins::install(plugins);
+    crate::license_texts::install(license_texts);
 
     // Build logging configuration
     #[cfg(feature = "telemetry")]

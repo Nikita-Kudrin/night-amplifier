@@ -64,11 +64,7 @@ pub async fn update_license(
 
 /// GET /api/about/software-licenses
 pub async fn get_software_licenses() -> impl IntoResponse {
-    let core_license = std::fs::read_to_string("LICENSE")
-        .unwrap_or_else(|_| "License details not found on disk.".to_string());
-
-    let third_party_licenses = std::fs::read_to_string("licenses.txt").ok();
-
+    let texts = crate::license_texts::license_texts();
     let version = crate::app::APP_VERSION
         .get()
         .cloned()
@@ -78,8 +74,30 @@ pub async fn get_software_licenses() -> impl IntoResponse {
         StatusCode::OK,
         ApiResponse::ok(SoftwareLicensesResponse {
             version,
-            core_license,
-            third_party_licenses,
+            core_license: texts.core.to_owned(),
+            third_party_licenses: texts.third_party.to_owned(),
         }),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::response::IntoResponse;
+
+    use super::get_software_licenses;
+    use crate::license_texts::{install, LicenseTexts};
+
+    /// The texts come from the binary, so the answer is the same whatever directory it
+    /// runs in (an AppImage's is the user's), and it always carries the notice. The only
+    /// test in this process that installs texts, as `app::run` does.
+    #[tokio::test]
+    async fn serves_the_compiled_in_texts() {
+        install(LicenseTexts::COMMUNITY);
+        let response = get_software_licenses().await.into_response();
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+
+        assert_eq!(json["data"]["core_license"], LicenseTexts::COMMUNITY.core);
+        assert_eq!(json["data"]["third_party_licenses"], LicenseTexts::COMMUNITY.third_party);
+    }
 }
