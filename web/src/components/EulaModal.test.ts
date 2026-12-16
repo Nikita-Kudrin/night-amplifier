@@ -25,7 +25,7 @@ describe('EulaModal', () => {
     })
 
     it('leaves out the third-party section when there is none', async () => {
-        vi.mocked(getSoftwareLicenses).mockResolvedValueOnce({version: '1.0.0', core_license: 'CORE TEXT', third_party_licenses: null})
+        vi.mocked(getSoftwareLicenses).mockResolvedValueOnce({version: '1.0.0', core_license: 'CORE TEXT', third_party_licenses: ''})
         const wrapper = await mountModal()
 
         expect(wrapper.find('#eula-third-party').exists()).toBe(false)
@@ -74,7 +74,7 @@ describe('EulaModal', () => {
     })
 
     it('keeps Accept disabled when the server sent an empty license', async () => {
-        vi.mocked(getSoftwareLicenses).mockResolvedValueOnce({version: '1.0.0', core_license: '', third_party_licenses: null})
+        vi.mocked(getSoftwareLicenses).mockResolvedValueOnce({version: '1.0.0', core_license: '', third_party_licenses: ''})
         const wrapper = await mountModal()
 
         expect(wrapper.find('#eula-accept-button').exists()).toBe(false)

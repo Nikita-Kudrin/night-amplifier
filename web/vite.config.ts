@@ -1,8 +1,29 @@
 import {defineConfig} from 'vitest/config'
 import vue from '@vitejs/plugin-vue'
+import license from 'rollup-plugin-license'
+import {ALLOWED_LICENSES, licenseNotice} from './build/licenseNotice'
+
+// The npm packages this bundle ships, for `licenses.txt` (`scripts/licenses.sh` reads the file,
+// which is committed). Build only: tests and the dev server bundle nothing that ships.
+const thirdPartyNotice = {
+    ...license({
+        thirdParty: {
+            multipleVersions: true,
+            allow: {test: ALLOWED_LICENSES, failOnUnlicensed: true, failOnViolation: true},
+            output: {
+                file: `${import.meta.dirname}/third-party-licenses.txt`,
+                template: licenseNotice(
+                    'WEB INTERFACE (npm packages bundled into the application)',
+                    'The browser interface the application serves is built from these packages.',
+                ),
+            },
+        },
+    }),
+    apply: 'build' as const,
+}
 
 export default defineConfig({
-    plugins: [vue()],
+    plugins: [vue(), thirdPartyNotice],
     server: {
         port: 8844,
         proxy: {
@@ -23,7 +44,7 @@ export default defineConfig({
     test: {
         environment: 'happy-dom',
         globals: true,
-        include: ['src/**/*.{test,spec}.ts'],
+        include: ['src/**/*.{test,spec}.ts', 'build/**/*.test.ts'],
         setupFiles: ['src/testSetup.ts'],
         // Puts back what `vi.stubGlobal` replaced (`fetch`'s unmocked-call guard among them).
         unstubGlobals: true,

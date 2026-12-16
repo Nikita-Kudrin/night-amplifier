@@ -35,6 +35,8 @@ settings.json
 /tests.tar.zst
 /dist/
 /license*
+# Generated third-party notice (scripts/licenses.sh), committed.
+!/licenses.txt
 # `vitepress build` output, embedded by `embedded_manual.rs`; every page, not a list of them.
 /manual/.vitepress/dist/
 /plans/

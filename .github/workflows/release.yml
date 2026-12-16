@@ -18,7 +18,18 @@ permissions:
   contents: write
 
 jobs:
+  # A tag never ships a stale notice or a dependency deny.toml refuses.
+  licenses:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - name: Check licences and notices
+        timeout-minutes: 15
+        uses: ./.github/actions/licenses
+
   build:
+    needs: licenses
     strategy:
       fail-fast: false
       matrix:

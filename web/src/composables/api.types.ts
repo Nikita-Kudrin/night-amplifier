@@ -370,7 +370,7 @@ export interface LicenseStatus {
 export interface SoftwareLicenses {
     version: string
     core_license: string
-    third_party_licenses: string | null
+    third_party_licenses: string
 }
 
 /** Answer to a Disconnect. */

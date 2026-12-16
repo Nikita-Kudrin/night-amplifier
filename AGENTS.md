@@ -161,6 +161,17 @@ UPDATE_API_TYPES=1 cargo test --features api-schema --test api_types # regenerat
 run, CI's archive runs included, and `cargo test` takes `--no-fail-fast` (no config key; it stops at the first
 failing binary otherwise). A fail-fast run once left 114 of Pro's 156 integration tests unrun behind one failure.
 
+**Licences and the third-party notice**: `scripts/licenses.sh` (Pro's wraps it) runs `cargo deny check licenses`
+against `deny.toml` and regenerates `licenses.txt` with cargo-about (`about.toml`, `about.hbs`) for `build-dist.sh`'s
+features on every release target, splicing in the npm notices `npm run build` / `npm run docs:build` write
+(`web/`, `manual/third-party-licenses.txt`; a licence outside the allow-list, or a package with no licence text and no
+`MISSING_LICENSE_TEXTS` entry, fails the build) and Pro's `licenses-extra.txt`. After a dependency change: build both,
+run it, commit the results; CI's `licenses` job and the release run `--check`. Each binary hands its `LicenseTexts` to
+`app::run` (read from the working directory, no shipped build had them). Bundled C libraries: libjpeg-turbo,
+CFITSIO + zlib and zstd are clarified with checksummed licence files in both configs, AWS-LC (complete manifest) only in
+`about.toml`, which cuts its LICENSE per licence. A failing checksum is a changed licence to re-read, never a hash to
+refresh blindly (cargo-deny falls back silently, so the script's cargo-about check is the alarm).
+
 **Clippy while editing**: point the IDE's on-save check at clippy (rust-analyzer `check.command = "clippy"`, or
 RustRover's external linter). It costs about a second over `cargo check` (2.0 → 2.8 s after touching one core file).
 
