@@ -5,10 +5,6 @@
 - **`/eyepiece`**: lossless, follows **Binoview**. For eyepiece screens and kiosks.
 - **`/guest`**: lighter JPEG with pinch zoom. For guests' phones.
 
-::: warning Renamed
-Old `/eyepiece` → `/guest`; old `/eyepiece_quality` → `/eyepiece`. Update kiosk scripts.
-:::
-
 Controls (bottom-right) fade after 10 s; tap to show.
 
 | Control | Action |
