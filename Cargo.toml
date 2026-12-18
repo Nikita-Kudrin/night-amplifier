@@ -85,7 +85,7 @@ sha2 = "0.11.0"
 tempfile = "3.27.0"
 tokio-tungstenite = "0.29.0"
 tower = "0.5.3"
-zip = "8.2.0"
+zip = { version = "9.10.0", default-features = false, features = ["deflate"] } # stored + deflate is every fixture archive
 
 # The server and the binary. Domain code lives in `crates/core`, the application layer in
 # `crates/session`; see AGENTS.md, Architecture, "Layers are crates".

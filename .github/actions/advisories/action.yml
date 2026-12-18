@@ -1,0 +1,38 @@
+name: Advisories
+description: RustSec advisories against deny.toml, and npm audit of the web UI and the manual.
+# Pro runs this from its Community checkout, after checkout-siblings, with npm off: Pro's graph
+# is its own Cargo.lock, while web/ and manual/ are Community's.
+inputs:
+  community-path:
+    description: The Community checkout (whose deny.toml applies), relative to the workspace.
+    default: '.'
+  project-path:
+    description: The checkout whose Cargo.lock is checked (Community or Pro).
+    default: '.'
+  npm:
+    description: Also audit web/ and manual/ in the Community checkout.
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Install cargo-deny
+      uses: taiki-e/install-action@v2
+      with:
+        tool: cargo-deny@0.19.0
+    - name: Check RustSec advisories
+      shell: bash
+      working-directory: ${{ inputs.project-path }}
+      run: cargo deny check --config "$GITHUB_WORKSPACE/${{ inputs.community-path }}/deny.toml" advisories
+    - name: Setup Node.js
+      if: inputs.npm == 'true'
+      uses: actions/setup-node@v6
+      with:
+        node-version: '24'
+    # Reads the lockfiles only: no install, so no package script runs.
+    - name: Audit npm dependencies
+      if: inputs.npm == 'true'
+      shell: bash
+      working-directory: ${{ inputs.community-path }}
+      run: |
+        (cd web && npm audit --audit-level=moderate)
+        (cd manual && npm audit --audit-level=moderate)

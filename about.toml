@@ -15,7 +15,6 @@ accepted = [
     "BSL-1.0",
     "CC0-1.0",
     "MIT-0",
-    "bzip2-1.0.6",
     "IJG",
     "CFITSIO",
 ]
@@ -71,20 +70,6 @@ license = "Zlib"
 start = "Copyright (C) 1995-2010 Jean-loup Gailly"
 end = "madler@alumni.caltech.edu"
 checksum = "ced759f07266d554f2655ec52913813a6d7f457037da5e009a5570bfd19d6e6e"
-
-# zstd 1.5.7 (Pro, via `zip`): BSD-3-Clause or GPL-2.0 by choice; we take BSD.
-[zstd-sys.clarify]
-license = "(MIT OR Apache-2.0) AND (BSD-3-Clause OR GPL-2.0-only)"
-
-[[zstd-sys.clarify.files]]
-path = "LICENSE.Mit"
-license = "MIT"
-checksum = "129e8edef29e9abcd2ebabe252f4ef1b1289cdca356bf0040284a2fbccfb96c8"
-
-[[zstd-sys.clarify.files]]
-path = "zstd/LICENSE"
-license = "BSD-3-Clause"
-checksum = "7055266497633c9025b777c78eb7235af13922117480ed5c674677adc381c9d8"
 
 # AWS-LC (Pro, rustls' crypto): one LICENSE holds the OpenSSL/SSLeay and component notices
 # and every licence text, which the generic texts would drop. Cut per licence, or the whole

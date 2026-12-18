@@ -168,9 +168,18 @@ features on every release target, splicing in the npm notices `npm run build` / 
 `MISSING_LICENSE_TEXTS` entry, fails the build) and Pro's `licenses-extra.txt`. After a dependency change: build both,
 run it, commit the results; CI's `licenses` job and the release run `--check`. Each binary hands its `LicenseTexts` to
 `app::run` (read from the working directory, no shipped build had them). Bundled C libraries: libjpeg-turbo,
-CFITSIO + zlib and zstd are clarified with checksummed licence files in both configs, AWS-LC (complete manifest) only in
+CFITSIO + zlib are clarified with checksummed licence files in both configs, AWS-LC (complete manifest) only in
 `about.toml`, which cuts its LICENSE per licence. A failing checksum is a changed licence to re-read, never a hash to
 refresh blindly (cargo-deny falls back silently, so the script's cargo-about check is the alarm).
+
+**Advisories**: the `advisories` workflow (Pro's too, through `.github/actions/advisories`) runs `cargo deny check
+advisories` and `npm audit --audit-level=moderate` on `web/` and `manual/`, blocking on PRs that touch a manifest or
+lockfile and weekly otherwise, so a new advisory never fails an unrelated PR. A vulnerability is fixed, never ignored:
+`deny.toml` ignores only unmaintained crates with no successor, mirrored in the licence repo's (chrono is in its API).
+Prefer `cargo update -p <crate>` over a blanket `cargo update` (307 crates the one time it was tried). npm overrides
+have no room for a reason, so here: `manual/` forces vite ^6.4.6 under vitepress 1.6.4 (pinned to vite 5, every
+release vulnerable) until a stable vitepress 2; `web/` lifts js-beautify's editorconfig and glob (under
+`@vue/test-utils`, which pins vulnerable ones). Drop an override once its parent's own range is safe.
 
 **Clippy while editing**: point the IDE's on-save check at clippy (rust-analyzer `check.command = "clippy"`, or
 RustRover's external linter). It costs about a second over `cargo check` (2.0 → 2.8 s after touching one core file).
