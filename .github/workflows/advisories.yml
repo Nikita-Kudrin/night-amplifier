@@ -1,0 +1,33 @@
+name: Advisories
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
+# Blocking only where the dependency graph changes: a new advisory would otherwise fail every
+# unrelated PR. The weekly run catches advisories published against an unchanged lockfile.
+on:
+  pull_request:
+    branches: [ "main" ]
+    paths:
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "crates/*/Cargo.toml"
+      - "deny.toml"
+      - "web/package.json"
+      - "web/package-lock.json"
+      - "manual/package.json"
+      - "manual/package-lock.json"
+      - ".github/actions/advisories/**"
+      - ".github/workflows/advisories.yml"
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+jobs:
+  advisories:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - name: Check advisories
+        uses: ./.github/actions/advisories
