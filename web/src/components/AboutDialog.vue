@@ -2,19 +2,21 @@
 import {ref, onMounted} from 'vue'
 import {getLicenseStatus, updateLicense} from '../composables/api'
 import {useError} from '../composables/useError'
-import {useSoftwareLicenses} from '../composables/useSoftwareLicenses'
-import {BaseAlert, BaseModal, BaseSpinner, ButtonGroup} from './ui'
-import LicenseTexts from './LicenseTexts.vue'
+import {useCredits} from '../composables/useSoftwareLicenses'
+import {BaseAlert, BaseDisclosure, BaseModal, BaseSpinner, ButtonGroup} from './ui'
+import CreditsList from './CreditsList.vue'
+import LicenseText from './LicenseText.vue'
+import OtherComponents from './OtherComponents.vue'
 import type {Option} from '../constants/tables'
 import type {LicenseStatus} from '../composables/api.types'
 
 defineEmits<{close: []}>()
 
-type Tab = 'license' | 'software'
+type Tab = 'license' | 'legal'
 
 const TABS: readonly Option<Tab>[] = [
   {value: 'license', label: 'Pro License'},
-  {value: 'software', label: 'Legal & Software'},
+  {value: 'legal', label: 'Credits & Legal'},
 ]
 const activeTab = ref<Tab>('license')
 
@@ -26,12 +28,16 @@ const {error: licenseError, loading: isUpdatingLicense, withErrorHandling} = use
 
 const {
   version,
+  coreTitle,
   coreLicense,
-  thirdPartyLicenses,
+  credits,
+  others,
+  notes,
+  texts,
   loading: isLoadingSoftware,
   error: softwareError,
   load: loadSoftware,
-} = useSoftwareLicenses()
+} = useCredits()
 
 async function fetchLicenseStatus() {
   await withErrorHandling(async () => {
@@ -73,7 +79,8 @@ onMounted(fetchLicenseStatus)
 </script>
 
 <template>
-  <BaseModal 
+  <BaseModal
+    class="about-modal"
     title="About NightAmplifier" 
     max-width="600px" 
     no-padding
@@ -170,8 +177,9 @@ onMounted(fetchLicenseStatus)
         </div>
       </div>
 
-      <!-- Content: Software Licenses -->
-      <div v-if="activeTab === 'software'" class="tab-content software-tab">
+      <!-- Content: Credits & Legal, one answer: loaded, failed and retried together.
+           Keyed so a switch starts at the top, not at the scroll the other tab left. -->
+      <div v-else :key="activeTab" class="tab-content">
         <div v-if="isLoadingSoftware" class="loading-state">
           <BaseSpinner size="md" />
           <p>Loading license information...</p>
@@ -184,12 +192,17 @@ onMounted(fetchLicenseStatus)
           <button class="btn btn-primary retry-btn" @click="loadSoftware">Retry</button>
         </template>
 
-        <LicenseTexts
-            v-else
-            :core="coreLicense"
-            :third-party="thirdPartyLicenses"
-            id-prefix="about"
-        />
+        <!-- The edition's own licence, then every component with its own licence texts:
+             the cards first, the rest by the notice's sections. All folded. -->
+        <div v-else class="legal-sections">
+          <BaseDisclosure class="core-license" :title="coreTitle || 'Night Amplifier License'">
+            <LicenseText id="about-core-license" :text="coreLicense"/>
+          </BaseDisclosure>
+
+          <CreditsList :groups="credits" :texts="texts"/>
+
+          <OtherComponents :groups="others" :notes="notes" :texts="texts"/>
+        </div>
       </div>
     </template>
   </BaseModal>
@@ -206,15 +219,37 @@ onMounted(fetchLicenseStatus)
   margin-left: 0.75rem;
 }
 
-/* The two tabs: a segmented control at tab size. */
+/* The tabs stay put and only the tab's content scrolls: the long Credits list
+   scrolled them out of reach, and a switch kept the other tab's scroll. */
+.about-modal :deep(.base-modal-body) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* The tabs: a segmented control at tab size. Both rows keep a scrollbar's gutter, so the
+   tabs line up with the content whether or not it scrolls. */
 .tabs {
-  padding: 0.75rem 1.5rem 0;
+  padding: 0.75rem 1.5rem 0.25rem;
+  flex-shrink: 0;
+  overflow: hidden;
+  scrollbar-gutter: stable;
 }
 
 .tabs :deep(.btn-option) {
   padding: 0.5rem;
   font-size: var(--fs-lg);
   font-weight: 600;
+  /* A narrow phone may still outgrow the row: wrap a label rather than clip it. */
+  min-width: 0;
+  white-space: normal;
+}
+
+@media (max-width: 768px) {
+  .tabs :deep(.btn-option) {
+    font-size: var(--fs-base);
+  }
 }
 
 /* Content Area */
@@ -222,6 +257,14 @@ onMounted(fetchLicenseStatus)
   padding: 1.5rem;
   overflow-y: auto;
   flex: 1;
+  min-height: 0;
+  scrollbar-gutter: stable;
+}
+
+.legal-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
 }
 
 .retry-btn {

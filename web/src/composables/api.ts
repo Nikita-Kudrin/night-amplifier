@@ -16,6 +16,7 @@ import type {
     ConfigureSimulatorRequest,
     ConnectCameraRequest,
     Coordinate,
+    Credits,
     DatabaseType,
     DisconnectCameraRequest,
     Disconnection,
@@ -549,7 +550,12 @@ export async function updateLicense(token: string): Promise<LicenseStatus> {
     return post('/about/license', {token} satisfies UpdateLicenseRequest)
 }
 
-/** Get software licenses text (core and third party) */
+/** The EULA gate's texts: the core licence and the third-party notice whole */
 export async function getSoftwareLicenses(): Promise<SoftwareLicenses> {
     return get('/about/software-licenses')
+}
+
+/** About's Credits & Legal tab: the core licence, the cards and the notice by component */
+export async function getCredits(): Promise<Credits> {
+    return get('/about/credits')
 }

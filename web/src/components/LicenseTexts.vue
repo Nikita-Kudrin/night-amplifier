@@ -1,5 +1,7 @@
 <script setup lang="ts">
-/** The core licence and, when there is one, the third-party notices, each in its own scroll box. */
+/** The EULA gate's texts: the core licence and, when there is one, the third-party notices, never folded. */
+import LicenseText from './LicenseText.vue'
+
 withDefaults(defineProps<{
   core: string
   thirdParty?: string
@@ -17,12 +19,12 @@ withDefaults(defineProps<{
   <div class="licenses-container">
     <div class="license-block">
       <h3 class="license-heading">{{ coreTitle }}</h3>
-      <pre :id="`${idPrefix}-core-license`" class="license-text">{{ core }}</pre>
+      <LicenseText :id="`${idPrefix}-core-license`" :text="core"/>
     </div>
 
     <div v-if="thirdParty" class="license-block">
       <h3 class="license-heading">Third-Party Software</h3>
-      <pre :id="`${idPrefix}-third-party`" class="license-text">{{ thirdParty }}</pre>
+      <LicenseText :id="`${idPrefix}-third-party`" :text="thirdParty"/>
     </div>
   </div>
 </template>
@@ -39,31 +41,5 @@ withDefaults(defineProps<{
   font-size: var(--fs-lg);
   font-weight: 600;
   color: var(--text-primary);
-}
-
-.license-text {
-  margin: 0;
-  padding: 1rem;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  color: var(--text-secondary);
-  font-family: var(--font-mono);
-  font-size: var(--fs-sm);
-  white-space: pre-wrap;
-  word-break: break-word;
-  max-height: var(--license-text-height);
-  overflow-y: auto;
-  line-height: 1.6;
-}
-
-.licenses-container {
-  --license-text-height: 250px;
-}
-
-@media (max-width: 768px) {
-  .licenses-container {
-    --license-text-height: 180px;
-  }
 }
 </style>

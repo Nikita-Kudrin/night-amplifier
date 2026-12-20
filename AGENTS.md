@@ -172,6 +172,16 @@ CFITSIO + zlib are clarified with checksummed licence files in both configs, AWS
 `about.toml`, which cuts its LICENSE per licence. A failing checksum is a changed licence to re-read, never a hash to
 refresh blindly (cargo-deny falls back silently, so the script's cargo-about check is the alarm).
 
+**Credits** (About's *Credits & Legal* tab, `credits.rs`): a hand-written list by category, each entry naming what
+the notice calls it (a listed package and its licence, or a phrase of the hand-written part, whose licences the
+quoted text must word: `NOTICE_WORDING`). `notice_mismatches` fails the edition's test once a regenerated notice
+drops one: the old hand-written notice listed crates gone for months. Pro's entries ride in `LicenseTexts::credits`.
+`notice.rs` reads the notice back by component (`/api/about/credits`; the EULA gate's `software-licenses` has it
+whole), so each card and each other component, grouped by section, folds its own texts, each sent once. A note naming
+its package ("via aws-lc-sys") goes with it and takes its section's intro along; an intro nothing shows and prose no
+card quotes (the disclaimer) are notes. `unshown_lines` holds each edition to showing every line: the catalogs' "not
+part of the application download" was once shown nowhere.
+
 **Advisories**: the `advisories` workflow (Pro's too, through `.github/actions/advisories`) runs `cargo deny check
 advisories` and `npm audit --audit-level=moderate` on `web/` and `manual/`, blocking on PRs that touch a manifest or
 lockfile and weekly otherwise, so a new advisory never fails an unrelated PR. A vulnerability is fixed, never ignored:

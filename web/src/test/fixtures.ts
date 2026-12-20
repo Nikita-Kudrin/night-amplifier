@@ -14,8 +14,11 @@ import type {
     Capabilities,
     CatalogEntry,
     CatalogStatus,
+    CreditEntry,
+    Credits,
     DatabaseType,
     Settings,
+    SoftwareLicenses,
     StackingType,
     StackingTypeInfo,
 } from '../composables/api.types'
@@ -215,6 +218,56 @@ export function clientDirection(overrides: Partial<ClientPushDirection> = {}): C
         fovDeg: 0,
         solvedCamera: null,
         stale: false,
+        ...overrides,
+    }
+}
+
+/** A Credits card; its licence is `creditsAnswer()`'s first text. */
+export function credit(overrides: Partial<CreditEntry> = {}): CreditEntry {
+    return {
+        name: 'CFITSIO',
+        by: 'HEASARC, NASA Goddard Space Flight Center',
+        url: 'https://heasarc.gsfc.nasa.gov/fitsio/',
+        licences: ['CFITSIO', 'Zlib'],
+        used_for: 'Reads and writes FITS frames and stacks',
+        acknowledgement: null,
+        texts: [0],
+        ...overrides,
+    }
+}
+
+/** `GET /api/about/software-licenses`: the EULA gate's two texts. */
+export function softwareLicenses(overrides: Partial<SoftwareLicenses> = {}): SoftwareLicenses {
+    return {
+        version: '1.2.3',
+        core_title: 'CORE TITLE',
+        core_license: 'CORE TEXT',
+        third_party_licenses: 'THIRD PARTY',
+        ...overrides,
+    }
+}
+
+/**
+ * `GET /api/about/credits`: the core licence, one card, one other component and one note,
+ * each pointing at its own text.
+ */
+export function creditsAnswer(overrides: Partial<Credits> = {}): Credits {
+    return {
+        version: '1.2.3',
+        core_title: 'CORE TITLE',
+        core_license: 'CORE TEXT',
+        credits: [{title: 'Image formats', credits: [credit()]}],
+        others: [{
+            title: 'Rust crates',
+            intro: 'The crates below.',
+            components: [{name: 'rayon', version: '1.12.0', licences: ['MIT'], texts: [1]}],
+        }],
+        notes: [2],
+        texts: [
+            {heading: 'CFITSIO License (CFITSIO)', body: 'CFITSIO TEXT'},
+            {heading: 'MIT License (MIT)', body: 'MIT TEXT'},
+            {heading: 'Disclaimer of liability', body: 'AS IS'},
+        ],
         ...overrides,
     }
 }

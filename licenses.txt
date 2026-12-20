@@ -142,7 +142,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 RUST CRATES
 ========================================================================
 The application is written in Rust and statically links the crates
-below. Each license text is given once, after the crates that use it.
+below.
 
 ------------------------------------------------------------------------
 Apache License 2.0 (Apache-2.0), used by:
@@ -431,7 +431,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ------------------------------------------------------------------------
-BSD 3-Clause &quot;New&quot; or &quot;Revised&quot; License (BSD-3-Clause), used by:
+BSD 3-Clause "New" or "Revised" License (BSD-3-Clause), used by:
     * matchit 0.8.4
 
 BSD 3-Clause License
@@ -465,7 +465,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ------------------------------------------------------------------------
-BSD 3-Clause &quot;New&quot; or &quot;Revised&quot; License (BSD-3-Clause), used by:
+BSD 3-Clause "New" or "Revised" License (BSD-3-Clause), used by:
     * turbojpeg-sys 1.2.0
 
 libjpeg-turbo Licenses

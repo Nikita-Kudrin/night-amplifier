@@ -20,7 +20,7 @@ use night_amplifier::push_to::{
 use night_amplifier::render::denoise::AiComputeReport;
 use night_amplifier::server::{
     AstapInstallRequest, CapabilitiesResponse, CaptureStatusResponse, CatalogInstallRequest,
-    ConfigureSimulatorRequest, ConnectCameraRequest, DisconnectCameraRequest, DisconnectResponse,
+    ConfigureSimulatorRequest, ConnectCameraRequest, CreditsResponse, DisconnectCameraRequest, DisconnectResponse,
     MessageResponse, PushToConfigRequest, SearchCatalogRequest, SetTargetRequest, SettingsResponse,
     SimulatorConfigResponse, SoftwareLicensesResponse, StartCaptureRequest, StopCaptureRequest,
     UpdateLicenseRequest, ViewedCameraBody, IndiDetectRequest, IndiDetectionResult, IndiServerProbe,
@@ -85,6 +85,7 @@ fn roots(generator: &mut SchemaGenerator) -> Vec<Root> {
         root::<AiComputeReport>(generator, "AiComputeReport"),
         root::<LicenseStatus>(generator, "LicenseStatus"),
         root::<SoftwareLicensesResponse>(generator, "SoftwareLicenses"),
+        root::<CreditsResponse>(generator, "Credits"),
         root::<DisconnectResponse>(generator, "Disconnection"),
         root::<MessageResponse>(generator, "Message"),
         root::<ViewedCameraBody>(generator, "ViewedCamera"),

@@ -35,6 +35,7 @@ pub fn create_router() -> Router<Arc<AppState>> {
             "/about/software-licenses",
             get(about::get_software_licenses),
         )
+        .route("/about/credits", get(about::get_credits))
         // Capabilities
         .route("/capabilities", get(capabilities::get_capabilities))
         .route("/ai-compute", get(ai_compute::get_ai_compute))

@@ -3,10 +3,11 @@ import EulaModal from './EulaModal.vue'
 
 vi.mock('../composables/api', async (importOriginal) =>
     (await import('../test/mockApi')).mockApi(await importOriginal(), {
-            getSoftwareLicenses: vi.fn(async () => ({version: '1.0.0', core_license: 'CORE TEXT', third_party_licenses: 'THIRD PARTY'})),
+            getSoftwareLicenses: vi.fn(async () => (await import('../test/fixtures')).softwareLicenses({version: '1.0.0'})),
     }))
 
-import {getSoftwareLicenses, updateSettings} from '../composables/api'
+import {getCredits, getSoftwareLicenses, updateSettings} from '../composables/api'
+import {softwareLicenses} from '../test/fixtures'
 
 async function mountModal() {
     const wrapper = mount(EulaModal)
@@ -25,10 +26,32 @@ describe('EulaModal', () => {
     })
 
     it('leaves out the third-party section when there is none', async () => {
-        vi.mocked(getSoftwareLicenses).mockResolvedValueOnce({version: '1.0.0', core_license: 'CORE TEXT', third_party_licenses: ''})
+        vi.mocked(getSoftwareLicenses).mockResolvedValueOnce(softwareLicenses({version: '1.0.0', third_party_licenses: ''}))
         const wrapper = await mountModal()
 
         expect(wrapper.find('#eula-third-party').exists()).toBe(false)
+    })
+
+    it('names the licence the user agrees to', async () => {
+        const wrapper = await mountModal()
+
+        expect(wrapper.find('.license-heading').text()).toBe('CORE TITLE')
+    })
+
+    it('names it generically when the server does not', async () => {
+        vi.mocked(getSoftwareLicenses).mockResolvedValueOnce(softwareLicenses({version: '1.0.0', core_title: ''}))
+        const wrapper = await mountModal()
+
+        expect(wrapper.find('.license-heading').text()).toBe('Software License')
+    })
+
+    // Agreeing to a text never shown is no agreement: About folds these, the gate never does.
+    it('never folds the texts', async () => {
+        const wrapper = await mountModal()
+
+        expect(wrapper.find('details').exists()).toBe(false)
+        expect(wrapper.find('#eula-core-license').isVisible()).toBe(true)
+        expect(wrapper.find('#eula-third-party').isVisible()).toBe(true)
     })
 
     it('accepts only once the box is ticked, and says so to the server', async () => {
@@ -74,11 +97,19 @@ describe('EulaModal', () => {
     })
 
     it('keeps Accept disabled when the server sent an empty license', async () => {
-        vi.mocked(getSoftwareLicenses).mockResolvedValueOnce({version: '1.0.0', core_license: '', third_party_licenses: ''})
+        vi.mocked(getSoftwareLicenses).mockResolvedValueOnce(softwareLicenses({version: '1.0.0', core_license: '', third_party_licenses: ''}))
         const wrapper = await mountModal()
 
         expect(wrapper.find('#eula-accept-button').exists()).toBe(false)
         expect(wrapper.find('.alert-error').text()).toContain('no license text')
+    })
+
+    // The gate shows the notice whole, so the notice by component would only double the download.
+    it('asks for the whole notice only', async () => {
+        await mountModal()
+
+        expect(getSoftwareLicenses).toHaveBeenCalledTimes(1)
+        expect(getCredits).not.toHaveBeenCalled()
     })
 
     it('cannot be dismissed', async () => {

@@ -3,6 +3,8 @@
   which replaces the @@...@@ lines: the repo's own notices (Pro's licenses-extra.txt), then
   the npm notices the web UI and manual builds write. Edit this, never licenses.txt.
   The native-library entries print only for -sys crates in the graph (about.toml clarifies them).
+  Every value is {{{triple}}}-braced: {{double}} HTML-escapes, and a plain-text notice once named
+  `BSD 3-Clause &quot;New&quot; or &quot;Revised&quot; License`.
 --}}
 ========================================================================
 DISCLAIMER OF LIABILITY FOR THIRD-PARTY COMPONENTS
@@ -33,26 +35,26 @@ named below; their license texts are listed under those crates in the
 
 {{#each crates}}
 {{#if (eq package.name "turbojpeg-sys")}}
-* libjpeg-turbo (via turbojpeg-sys {{package.version}})
+* libjpeg-turbo (via turbojpeg-sys {{{package.version}}})
   IJG License and Modified (3-clause) BSD License.
   This software is based in part on the work of the Independent JPEG
   Group.
 {{/if}}
 {{#if (eq package.name "fitsio-sys")}}
 * CFITSIO, with the copy of zlib it includes (via fitsio-sys
-  {{package.version}})
+  {{{package.version}}})
   CFITSIO License (NASA) and zlib License. Linux and macOS builds compile
   the CFITSIO and zlib sources fitsio-sys carries; Windows builds link
   the CFITSIO and zlib that vcpkg builds, under the same licenses.
 {{/if}}
 {{#if (eq package.name "zstd-sys")}}
-* Zstandard (via zstd-sys {{package.version}})
+* Zstandard (via zstd-sys {{{package.version}}})
   BSD 3-Clause License (Zstandard is dual-licensed BSD/GPLv2; the BSD
   license is used).
 {{/if}}
 {{#if (eq package.name "aws-lc-sys")}}
 * AWS-LC, a fork of BoringSSL and OpenSSL (via aws-lc-sys
-  {{package.version}})
+  {{{package.version}}})
   Apache License 2.0, ISC, MIT and BSD 3-Clause licenses; its notices,
   including the OpenSSL and SSLeay copyrights, are under aws-lc-sys.
 {{/if}}
@@ -165,13 +167,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 RUST CRATES
 ========================================================================
 The application is written in Rust and statically links the crates
-below. Each license text is given once, after the crates that use it.
+below.
 {{#each licenses}}
 
 ------------------------------------------------------------------------
-{{name}} ({{id}}), used by:
+{{{name}}} ({{{id}}}), used by:
 {{#each used_by}}
-    * {{crate.name}} {{crate.version}}
+    * {{{crate.name}}} {{{crate.version}}}
 {{/each}}
 
 {{{text}}}
