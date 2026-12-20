@@ -94,7 +94,7 @@ awk -v project="${PROJECT_NOTICES}" -v web1="${WEB_NOTICES[0]}" -v web2="${WEB_N
     }
     $0 == "@@PROJECT_NOTICES@@" {
         print ""
-        if ((getline probe < project) > 0) { close(project); include(project) }
+        if ((getline probe < project) > 0) { close(project); include(project); print "" }
         next
     }
     $0 == "@@WEB_NOTICES@@" { print ""; include(web1); print ""; include(web2); next }

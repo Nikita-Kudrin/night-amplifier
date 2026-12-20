@@ -86,6 +86,7 @@ const CALLS: Call[] = [
     call('getLicenseStatus', [], '/api/about/license', 'GET'),
     call('updateLicense', ['tok'], '/api/about/license', 'POST', {token: 'tok'}),
     call('getSoftwareLicenses', [], '/api/about/software-licenses', 'GET'),
+    call('getCredits', [], '/api/about/credits', 'GET'),
 ]
 
 /** The `ApiError` a call rejects with; anything else fails the test. */

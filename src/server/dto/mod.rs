@@ -263,13 +263,36 @@ pub struct UpdateLicenseRequest {
     pub token: String,
 }
 
-/// What `GET /api/about/software-licenses` answers.
+/// The build's version and core licence, which the EULA gate and About both show.
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "api-schema", derive(schemars::JsonSchema))]
+pub struct CoreLicense {
+    pub version: String,
+    /// The core licence's name, shown on About's folded section and as the EULA's heading.
+    pub core_title: String,
+    pub core_license: String,
+}
+
+/// What `GET /api/about/software-licenses` answers: the EULA gate's texts.
 #[derive(Debug, Serialize)]
 #[cfg_attr(feature = "api-schema", derive(schemars::JsonSchema))]
 pub struct SoftwareLicensesResponse {
-    pub version: String,
-    pub core_license: String,
+    #[serde(flatten)]
+    pub core: CoreLicense,
+    /// The whole notice as generated.
     pub third_party_licenses: String,
+}
+
+/// What `GET /api/about/credits` answers: About's Credits & Legal tab, the notice by component
+/// and not whole, since both forms in one answer doubled it (Pro's to ~660 KB of JSON).
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "api-schema", derive(schemars::JsonSchema))]
+pub struct CreditsResponse {
+    #[serde(flatten)]
+    pub core: CoreLicense,
+    /// The cards with their licence texts, the rest by section.
+    #[serde(flatten)]
+    pub third_party: crate::notice::ThirdParty,
 }
 
 #[cfg(test)]

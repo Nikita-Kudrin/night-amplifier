@@ -1,5 +1,6 @@
 export {default as BaseAlert} from './BaseAlert.vue'
 export {default as BaseComboBox} from './BaseComboBox.vue'
+export {default as BaseDisclosure} from './BaseDisclosure.vue'
 export {default as BaseInfoIcon} from './BaseInfoIcon.vue'
 export {default as BaseModal} from './BaseModal.vue'
 export {default as BasePanel} from './BasePanel.vue'

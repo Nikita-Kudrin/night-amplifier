@@ -366,11 +366,36 @@ export interface LicenseStatus {
     details: LicenseDetails | null
 }
 
-/** What `GET /api/about/software-licenses` answers. */
+/** What `GET /api/about/software-licenses` answers: the EULA gate's texts. */
 export interface SoftwareLicenses {
     version: string
+    /** The core licence's name, shown on About's folded section and as the EULA's heading. */
+    core_title: string
     core_license: string
+    /** The whole notice as generated. */
     third_party_licenses: string
+}
+
+/**
+ * What `GET /api/about/credits` answers: About's Credits & Legal tab, the notice by component
+ * and not whole, since both forms in one answer doubled it (Pro's to ~660 KB of JSON).
+ */
+export interface Credits {
+    version: string
+    /** The core licence's name, shown on About's folded section and as the EULA's heading. */
+    core_title: string
+    core_license: string
+    /** The Credits cards, by category in display order. */
+    credits: CreditEntryGroup[]
+    /** What no card names, by the notice's sections. */
+    others: ComponentGroup[]
+    /**
+     * Indices into `texts`, headed by their section's title: prose about no component in
+     * particular (the disclaimer), and a section's intro nothing else shows.
+     */
+    notes: number[]
+    /** Every licence text once, however many components share it. */
+    texts: NoticeText[]
 }
 
 /** Answer to a Disconnect. */
@@ -510,6 +535,24 @@ export interface CometCapabilities {
     pro_stacking: boolean
 }
 
+/** A component no Credits card names, with the licences it is listed under. */
+export interface Component {
+    name: string
+    version: string | null
+    /** SPDX ids, as the notice's list headers give them. */
+    licences: string[]
+    /** Indices into the answer's `texts`. */
+    texts: number[]
+}
+
+/** The components of one notice section ("Rust crates") that no card names. */
+export interface ComponentGroup {
+    title: string
+    /** The section's own words above its list. */
+    intro: string
+    components: Component[]
+}
+
 /** A kind of unit the network can run on, in the order the benchmark tries them. */
 export const COMPUTE_RUNG_VALUES = ['npu', 'discrete_gpu', 'integrated_gpu', 'cpu'] as const
 export type ComputeRung = (typeof COMPUTE_RUNG_VALUES)[number]
@@ -520,6 +563,26 @@ export interface Coordinate {
     dec_degrees: number
     ra_string: string
     dec_string: string
+}
+
+/** A Credits card and its licence texts. */
+export interface CreditEntry {
+    name: string
+    by: string
+    url: string
+    /** SPDX ids; for a package, ones the notice lists it under. Empty where none applies. */
+    licences: string[]
+    used_for: string
+    /** Wording a licensor asks to be shown verbatim (ESA's for Gaia). */
+    acknowledgement: string | null
+    /** Indices into the answer's `texts`. */
+    texts: number[]
+}
+
+/** One category's cards, as the Credits & Legal tab shows them. */
+export interface CreditEntryGroup {
+    title: string
+    credits: CreditEntry[]
 }
 
 /** Gains on a camera's raw red, green and blue, the smallest 1. */
@@ -746,6 +809,15 @@ export interface LicenseDetails {
     email: string
     issued_at: string
     expires_at: string
+}
+
+/**
+ * One licence text: the licence it is ("MIT License (MIT)"), or the notice section a
+ * hand-written note comes from ("Fonts"), and the text itself.
+ */
+export interface NoticeText {
+    heading: string
+    body: string
 }
 
 export interface PlanetaryCapabilities {

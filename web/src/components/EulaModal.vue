@@ -10,6 +10,7 @@ const emit = defineEmits<{accepted: []}>()
 const applySettings = useApplySettings()
 
 const {
+  coreTitle,
   coreLicense,
   thirdPartyLicenses,
   loading: isLoading,
@@ -75,7 +76,7 @@ async function handleAccept() {
         <LicenseTexts
             :core="coreLicense"
             :third-party="thirdPartyLicenses"
-            core-title="Software License"
+            :core-title="coreTitle || 'Software License'"
             id-prefix="eula"
         />
 
