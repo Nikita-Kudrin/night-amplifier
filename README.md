@@ -273,6 +273,17 @@ also starts from (`src/test/api.examples.ts`); after changing any, run
 needs a sample, and the frontend's guard tests (`useEventStream.catalogue.test.ts`) fail one that states a topic
 nobody follows.
 
+## Commercial license
+
+Night Amplifier is free under the AGPL-3.0, companies included, as long as every product that ships it or serves it
+over a network publishes its complete source under the AGPL too.   
+If you build it into a smart telescope, a digital
+eyepiece, an astronomy computer or an app whose source you keep closed, a commercial license from the copyright holder
+replaces those obligations: write to [info@skycontrast.com](mailto:info@skycontrast.com) (details at
+[skycontrast.com/software/commercial-license](https://skycontrast.com/software/commercial-license)). Third-party
+components keep their own licenses (their notices are in `licenses.txt`), and the "Night Amplifier" and "SkyContrast"
+names are not included unless agreed separately.
+
 ## License
 
 Copyright (c) 2026- Nikita Kudrin (+ Night Amplifier contributors)
