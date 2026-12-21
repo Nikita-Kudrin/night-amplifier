@@ -32,7 +32,8 @@ pub struct StackingContext {
     /// The reference is elected from a probation, so no later sub re-bases it: the
     /// re-base exists because sub 1 was picked blind, and once discarded 7 subs at sub 8.
     elected: bool,
-    /// [`StackSettings::pinned_reference`]: the re-base below never runs.
+    /// [`StackSettings::pinned_reference`]: the re-base below never runs, and a probation
+    /// elects only the first sub.
     pinned: bool,
 }
 
@@ -53,7 +54,8 @@ impl StackingContext {
 
         // Use adaptive registration which tries multiple strategies
         let adaptive_registration = AdaptiveRegistration::new();
-        let probation = Probation::for_stack(settings.probation_subs, width * height * channels);
+        let probation = Probation::for_stack(settings.probation_subs, width * height * channels)
+            .map(|probation| if settings.pinned_reference { probation.pinned() } else { probation });
 
         Ok(Self {
             stacker,

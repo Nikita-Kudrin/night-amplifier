@@ -107,7 +107,8 @@ pub struct StackSettings {
     /// tests compare the two.
     pub probation_subs: usize,
     /// The first sub stays the reference whatever follows: no warm-up re-base onto a
-    /// sharper one. Not a setting: a tool stacking two sets on one chosen sub so they
+    /// sharper one, and a probation that judges and restacks its batch but elects only
+    /// the first sub. Not a setting: a tool stacking two sets on one chosen sub so they
     /// share a pixel grid (Pro's denoise lab) needs the grid it asked for.
     pub pinned_reference: bool,
 }

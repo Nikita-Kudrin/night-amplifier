@@ -116,6 +116,24 @@ fn a_bumped_reference_is_replaced_at_the_commit() {
     assert_eq!(rereferenced(0), Some(false));
 }
 
+/// A first sub showing 8 of 12 stars (a thin cloud) loses the election to a clean one,
+/// unless pinned (the denoise lab's pairs): then it stays the reference through a commit
+/// that still judges and restacks the batch, so both halves keep the grid they asked for.
+#[test]
+fn a_pinned_reference_survives_the_commit() {
+    let rereferenced = |pinned| {
+        let mut session = Session::new(PROBATION_SUBS);
+        session.stack.pinned_reference = pinned;
+        session.offer(&field(0.0, |i| i < 8, None));
+        let outcomes: Vec<StackingOutcome> = (1..PROBATION_SUBS).map(|k| session.offer(&clean(k))).collect();
+        assert_eq!(session.depth(), PROBATION_SUBS, "pinned {pinned}");
+        let commit = outcomes.last().and_then(|o| o.admission).and_then(|a| a.restacked);
+        commit.unwrap_or_else(|| panic!("pinned {pinned}: the probation committed")).rereferenced
+    };
+    assert!(rereferenced(false), "unpinned, a clean sub is elected");
+    assert!(!rereferenced(true));
+}
+
 /// A sub whose stars mostly fail to line up with the reference's — under cloud, only its
 /// brightest show — is taken back out, and the counters hear about it.
 #[test]

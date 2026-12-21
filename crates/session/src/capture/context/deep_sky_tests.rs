@@ -40,38 +40,56 @@ fn the_star_width_follows_the_subs_and_counts_wide_stars() {
     assert_eq!(ctx.star_fwhm(), Some(night_amplifier_core::detection::widest_measurable_fwhm()));
 }
 
+/// Nine stars off any symmetry, so the triangle matcher has one answer, at width `sigma`.
+fn nine_star_field(sigma: f32) -> Frame {
+    let mut frame = Frame::filled(96, 96, 1, 0.05).unwrap();
+    let stars = [(11.0f32, 17.0f32), (40.0, 9.0), (73.0, 21.0), (22.0, 44.0), (58.0, 39.0), (84.0, 55.0), (15.0, 76.0), (47.0, 68.0), (70.0, 85.0)];
+    for (cx, cy) in stars {
+        for y in 0..96 {
+            for x in 0..96 {
+                let r2 = (x as f32 - cx).powi(2) + (y as f32 - cy).powi(2);
+                let v = frame.get_pixel(x, y, 0) + 0.6 * (-r2 / (2.0 * sigma * sigma)).exp();
+                frame.set_pixel(x, y, 0, v);
+            }
+        }
+    }
+    frame
+}
+
 /// A sharper sub in the warm-up window re-bases a blind reference, unless the settings
 /// pin it: a tool stacking two sets on one chosen sub needs that sub's grid kept.
 #[test]
 fn a_pinned_reference_is_not_rebased_on_a_sharper_sub() {
-    // Nine stars off any symmetry, so the triangle matcher has one answer.
-    fn field(sigma: f32) -> Frame {
-        let mut frame = Frame::filled(96, 96, 1, 0.05).unwrap();
-        let stars = [(11.0f32, 17.0f32), (40.0, 9.0), (73.0, 21.0), (22.0, 44.0), (58.0, 39.0), (84.0, 55.0), (15.0, 76.0), (47.0, 68.0), (70.0, 85.0)];
-        for (cx, cy) in stars {
-            for y in 0..96 {
-                for x in 0..96 {
-                    let r2 = (x as f32 - cx).powi(2) + (y as f32 - cy).powi(2);
-                    let v = frame.get_pixel(x, y, 0) + 0.6 * (-r2 / (2.0 * sigma * sigma)).exp();
-                    frame.set_pixel(x, y, 0, v);
-                }
-            }
-        }
-        frame
-    }
     let mut settings = StackSettings::of(&CaptureSettings::default(), &Plugins::none());
     settings.probation_subs = 0;
     for pinned in [false, true] {
         settings.pinned_reference = pinned;
         let mut ctx = StackingContext::new(96, 96, 1, &settings).expect("context builds");
-        ctx.initialize_with_reference(&field(2.0)).expect("reference");
+        ctx.initialize_with_reference(&nine_star_field(2.0)).expect("reference");
         // Two subs as soft as the reference first: the rule judges a candidate against
         // the session's median width (within 0.6-0.75 of it), not the reference alone.
-        assert!(ctx.add_frame(&field(2.0)).expect("offered").added);
-        assert!(ctx.add_frame(&field(2.0)).expect("offered").added);
-        let admission = ctx.add_frame(&field(1.45)).expect("offered");
+        assert!(ctx.add_frame(&nine_star_field(2.0)).expect("offered").added);
+        assert!(ctx.add_frame(&nine_star_field(2.0)).expect("offered").added);
+        let admission = ctx.add_frame(&nine_star_field(1.45)).expect("offered");
         assert!(admission.added, "pinned {pinned}: the sharper sub registers, not {:?}", admission.rejected_because);
         assert_eq!(admission.rebased, !pinned, "pinned {pinned}");
+    }
+}
+
+/// A pinned stack keeps its probation (Pro's batch rejection runs there), and neither it
+/// nor the warm-up re-base moves the reference onto the sharper subs.
+#[test]
+fn a_pinned_reference_keeps_the_probation_but_not_its_election() {
+    let mut settings = StackSettings::of(&CaptureSettings::default(), &Plugins::none());
+    assert!(settings.probation_subs >= 2, "the default runs a probation");
+    settings.pinned_reference = true;
+    let mut ctx = StackingContext::new(96, 96, 1, &settings).expect("context builds");
+    assert!(ctx.probation.is_some());
+    ctx.initialize_with_reference(&nine_star_field(2.0)).expect("reference");
+    for sigma in [2.0, 2.0, 1.45, 1.45, 2.0, 1.45, 2.0, 2.0] {
+        let admission = ctx.add_frame(&nine_star_field(sigma)).expect("offered");
+        assert!(admission.added && !admission.rebased, "{admission:?}");
+        assert!(!admission.restacked.is_some_and(|r| r.rereferenced), "{admission:?}");
     }
 }
 
