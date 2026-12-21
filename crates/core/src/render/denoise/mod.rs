@@ -183,6 +183,10 @@ pub struct DenoiseScratch {
     pub planes: [Vec<f32>; 3],
     /// Three more, for whatever the luma filter needs to ping-pong through.
     pub aux: [Vec<f32>; 3],
+    /// Three planes in one buffer (`3 * pixels`), for a stage whose output is planar RGB
+    /// (the AI stage). Here rather than in `plugin`, which only a 0 px pass frees: there, a
+    /// Native stream switched to 1440p kept its 100 MB at 3840x2160.
+    pub rgb_planes: Vec<f32>,
     /// Whatever else the plugin keeps between passes, grown on demand; Community never
     /// reads it. Pro's Detail control keeps its block maps here: allocated per pass they
     /// were ~1,260 page faults a 1440² call and a third of what the control cost.
@@ -202,6 +206,7 @@ impl DenoiseScratch {
             }
         }
         trim(&mut self.staged, pixels * 3);
+        trim(&mut self.rgb_planes, pixels * 3);
         for buf in self.planes.iter_mut().chain(self.aux.iter_mut()) {
             trim(buf, pixels);
         }
@@ -212,7 +217,9 @@ impl DenoiseScratch {
 
     /// Samples held across every buffer, in use or not.
     pub fn held_samples(&self) -> usize {
-        self.staged.capacity() + self.planes.iter().chain(&self.aux).map(Vec::capacity).sum::<usize>()
+        self.staged.capacity()
+            + self.rgb_planes.capacity()
+            + self.planes.iter().chain(&self.aux).map(Vec::capacity).sum::<usize>()
     }
 }
 
@@ -334,17 +341,19 @@ mod tests {
         let mut scratch = DenoiseScratch::default();
         let grow = |scratch: &mut DenoiseScratch, pixels: usize| {
             take(&mut scratch.staged, pixels * 3);
+            take(&mut scratch.rgb_planes, pixels * 3);
             for buf in scratch.planes.iter_mut().chain(scratch.aux.iter_mut()) {
                 take(buf, pixels);
             }
         };
         grow(&mut scratch, 1000);
-        assert_eq!(scratch.held_samples(), 9000);
+        assert_eq!(scratch.held_samples(), 12000);
 
         scratch.release_beyond(600);
-        assert_eq!(scratch.held_samples(), 9000, "within 2x: kept");
+        assert_eq!(scratch.held_samples(), 12000, "within 2x: kept");
         scratch.release_beyond(400);
-        assert_eq!(scratch.held_samples(), 3600, "past 2x: cut to the pass");
+        assert_eq!(scratch.held_samples(), 4800, "past 2x: cut to the pass");
+        assert_eq!(scratch.rgb_planes.capacity(), 1200, "the three-plane buffer too");
         scratch.plugin = Some(Box::new(0u8));
         scratch.release_beyond(0);
         assert_eq!(scratch.held_samples(), 0);

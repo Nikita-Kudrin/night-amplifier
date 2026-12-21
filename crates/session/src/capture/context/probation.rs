@@ -77,6 +77,10 @@ pub(super) struct Probation {
     limit: usize,
     held: Vec<HeldSub>,
     offered: usize,
+    /// Only the first sub may be elected ([`StackSettings::pinned_reference`]).
+    ///
+    /// [`StackSettings::pinned_reference`]: crate::capture::StackSettings::pinned_reference
+    pinned: bool,
 }
 
 /// What a probation decided: the reference, and every held sub's fate against it.
@@ -94,7 +98,14 @@ pub(super) struct Commit {
 impl Probation {
     /// `None` below two subs: one sub is no batch, and the stack streams as it always did.
     pub(super) fn new(limit: usize) -> Option<Self> {
-        (limit >= 2).then(|| Self { limit, held: Vec::with_capacity(limit), offered: 0 })
+        (limit >= 2).then(|| Self { limit, held: Vec::with_capacity(limit), offered: 0, pinned: false })
+    }
+
+    /// Keeps the batch's judgement and restack, but not its election: the first sub stays
+    /// the reference, or nothing is committed. Off, the lab's pinned stacks lost Pro's
+    /// batch rejection, and a window with a trail in its first subs rendered unlike production.
+    pub(super) fn pinned(self) -> Self {
+        Self { pinned: true, ..self }
     }
 
     /// [`Self::new`] for a stack of `samples`, held to what memory affords right now.
@@ -147,6 +158,7 @@ impl Probation {
         let trials: Vec<(usize, Vec<Option<Fit>>)> = self
             .candidates()
             .into_par_iter()
+            .filter(|&candidate| !self.pinned || candidate == 0)
             .map(|candidate| (candidate, self.register_against(registration, candidate)))
             .collect();
         let mut trials: Vec<(usize, Vec<Option<Fit>>)> = trials
