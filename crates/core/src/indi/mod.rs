@@ -7,6 +7,7 @@
 //! server, sending commands, and receiving property updates. It is designed
 //! to be reusable across different device classes (cameras, mounts, focusers).
 
+pub mod blob;
 pub mod client;
 pub mod connection;
 pub mod device;

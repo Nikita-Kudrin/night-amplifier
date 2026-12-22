@@ -18,11 +18,13 @@ pub const CCD_INTERFACE: u32 = 1 << 1;
 pub enum IndiProperty {
     Number {
         state: PropertyState,
+        read_only: bool,
         elements: HashMap<String, DefNumber>,
     },
     Switch {
         state: PropertyState,
         rule: SwitchRule,
+        read_only: bool,
         elements: HashMap<String, DefSwitch>,
     },
     Text {
@@ -117,6 +119,14 @@ impl IndiDevice {
         }
     }
 
+    /// A number or switch the driver only reports. It answers nothing to a value sent for one.
+    pub fn is_read_only(&self, property_name: &str) -> bool {
+        matches!(
+            self.properties.get(property_name),
+            Some(IndiProperty::Number { read_only: true, .. } | IndiProperty::Switch { read_only: true, .. })
+        )
+    }
+
     pub fn get_property_state(&self, property_name: &str) -> Option<PropertyState> {
         self.properties.get(property_name).map(|p| match p {
             IndiProperty::Number { state, .. } => state.clone(),
@@ -159,7 +169,7 @@ mod tests {
     fn split(xml: &str) -> Vec<String> {
         let mut stream = crate::indi::xml_stream::ElementStream::new();
         stream.push(xml.as_bytes());
-        stream.drain()
+        stream.drain().into_iter().map(crate::indi::xml_stream::text).collect()
     }
 
     #[test]

@@ -68,8 +68,8 @@ pub use identity::{CameraLocator, DeviceIdentity};
 pub use types::{
     parse_usb_bandwidth_percent, usb_bandwidth_override, AcquisitionMode, BufferPool, CameraInfo,
     CameraStatus, CaptureConfig, DualSamplingMode, GainPresets, ImageFormat, PooledBuffer,
-    RawFrame, SensorMode, SensorType, FRAME_STALL_ALLOWANCE, TRANSFER_FLOOR_BYTES_PER_SEC,
-    usb_bandwidth_within, USB_BANDWIDTH_ENV,
+    RawFrame, SensorMode, SensorType, CameraLink, FRAME_STALL_ALLOWANCE, NETWORK_FLOOR_BYTES_PER_SEC,
+    TRANSFER_FLOOR_BYTES_PER_SEC, usb_bandwidth_within, USB_BANDWIDTH_ENV,
 };
 
 // Provider-specific re-exports

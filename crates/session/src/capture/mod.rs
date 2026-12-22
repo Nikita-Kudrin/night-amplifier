@@ -20,6 +20,7 @@ pub mod guide_task;
 pub mod pipeline;
 mod planetary_preview;
 pub(crate) mod push_to_tasks;
+mod refusals;
 mod render_task;
 /// For the server's stream tests, which drive frames through the real render task.
 #[cfg(any(test, feature = "test-support"))]

@@ -12,6 +12,8 @@ struct ScriptedSdk {
     calls: Vec<&'static str>,
     fail_apply: bool,
     slow_apply: Duration,
+    delivers: bool,
+    buffer_lens: Vec<usize>,
 }
 
 impl ScriptedSdk {
@@ -27,6 +29,8 @@ impl ScriptedSdk {
             calls: Vec::new(),
             fail_apply: false,
             slow_apply: Duration::ZERO,
+            delivers: false,
+            buffer_lens: Vec::new(),
         }
     }
 
@@ -76,8 +80,13 @@ impl SdkExposure for ScriptedSdk {
         Ok(8 * 4)
     }
 
-    fn poll(&mut self, _progress: &Progress, _buffer: &mut [u8]) -> Poll {
+    fn delivers_frames(&self) -> bool {
+        self.delivers
+    }
+
+    fn poll(&mut self, _progress: &Progress, buffer: &mut [u8]) -> Poll {
         self.calls.push("poll");
+        self.buffer_lens.push(buffer.len());
         self.polls.pop_front().unwrap_or(Poll::Pending)
     }
 
@@ -137,6 +146,37 @@ fn a_delivered_frame_is_returned_as_it_came() {
     let frame = ExposureLoop::new().capture(&mut sdk, &snap(1_000)).unwrap();
     assert_eq!((frame.width, frame.height, frame.format), (2, 1, ImageFormat::Raw16));
     assert_eq!(&frame.data[..], &[1, 0, 2, 0]);
+}
+
+/// An SDK delivering its own frames is handed no frame buffer: INDI's capture zeroed a
+/// whole frame's worth every exposure and never wrote it.
+#[test]
+fn an_sdk_that_delivers_its_frames_gets_no_buffer_to_fill() {
+    let delivered = || RawFrame { data: vec![0; 2].into(), width: 1, height: 1, format: ImageFormat::Raw16 };
+    let mut sdk = ScriptedSdk::new([Poll::Pending, Poll::Delivered(delivered())]);
+    sdk.delivers = true;
+    ExposureLoop::new().capture(&mut sdk, &snap(1_000)).unwrap();
+    assert_eq!(sdk.buffer_lens, [0, 0]);
+
+    let mut filled = ScriptedSdk::new([ready()]);
+    ExposureLoop::new().capture(&mut filled, &snap(1_000)).unwrap();
+    assert_eq!(filled.buffer_lens, [8 * 4]);
+}
+
+/// A setting refused only once `apply` returned (INDI's Alert after an Ok echo) leaves the
+/// camera holding something else: the next capture applies the config again.
+#[test]
+fn a_setting_refused_while_polling_is_applied_again_next_time() {
+    let refused = Poll::Failed {
+        error: CameraError::InvalidParameter { name: "CCD_FRAME".to_string(), message: "out of range".to_string() },
+        stream_ended: false,
+    };
+    let mut sdk = ScriptedSdk::new([refused, ready()]);
+    let mut exposure = ExposureLoop::new();
+
+    assert!(matches!(exposure.capture(&mut sdk, &snap(1_000)), Err(CameraError::InvalidParameter { .. })));
+    exposure.capture(&mut sdk, &snap(1_000)).unwrap();
+    assert_eq!(sdk.take_calls(), ["apply", "start_single", "poll", "apply", "start_single", "poll", "finish_single"]);
 }
 
 #[test]

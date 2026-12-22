@@ -537,5 +537,6 @@ fn build_camera_info(dev: &SVB_CAMERA_INFO, index: i32) -> Option<CameraInfo> {
         sensor_modes: Vec::new(),
         has_dew_heater: false,
         serial: crate::camera::identity::normalize_serial(&fixed_c_str(&dev.CameraSN)),
+        link: crate::camera::CameraLink::Usb,
     })
 }

@@ -72,5 +72,6 @@ pub fn camera_info_from_properties(props: &POACameraProperties) -> CameraInfo {
         hcg_gain: 120,
         sensor_modes: Vec::new(),
         serial: crate::camera::identity::normalize_serial(&crate::ffi_safety::fixed_c_str(&props.SN)),
+        link: crate::camera::CameraLink::Usb,
     }
 }

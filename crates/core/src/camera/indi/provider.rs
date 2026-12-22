@@ -3,8 +3,10 @@
 use std::time::Duration;
 use tracing::debug;
 
+use super::controls::{self, GAIN};
 use crate::camera::{
-    Camera, CameraInfo, CameraProvider, CameraResult, DeviceIdentity, ImageFormat, IndiEndpoint, SensorType,
+    Camera, CameraInfo, CameraLink, CameraProvider, CameraResult, DeviceIdentity, ImageFormat, IndiEndpoint,
+    SensorType,
 };
 use crate::indi::client::IndiClient;
 use crate::indi::device::IndiDevice;
@@ -74,16 +76,17 @@ pub(super) fn camera_info(device: &IndiDevice, index: usize) -> CameraInfo {
     let number = |property: &str, element: &str| device.get_number(property, element);
     let value = |property: &str, element: &str| number(property, element).map(|n| n.value);
     let temperature = number("CCD_TEMPERATURE", "CCD_TEMPERATURE_VALUE");
-    let gain = number("CCD_GAIN", "GAIN");
+    let gain = controls::find(device, &GAIN).map(|(_, gain)| gain);
     let exposure = number("CCD_EXPOSURE", "CCD_EXPOSURE_VALUE");
+    let (max_width, max_height) = sensor_size(device);
     let bayer_pattern = device.cfa_pattern();
     let supported_bins = number("CCD_BINNING", "HOR_BIN")
         .map_or_else(|| vec![1], |bin| (1..=(bin.max as u8).max(1)).collect());
     CameraInfo {
         id: index as i32,
         name: device.name.clone(),
-        max_width: value("CCD_INFO", "CCD_MAX_X").unwrap_or(0.0) as u32,
-        max_height: value("CCD_INFO", "CCD_MAX_Y").unwrap_or(0.0) as u32,
+        max_width,
+        max_height,
         pixel_size_x_um: value("CCD_INFO", "CCD_PIXEL_SIZE_X").unwrap_or(0.0),
         pixel_size_y_um: value("CCD_INFO", "CCD_PIXEL_SIZE_Y").unwrap_or(0.0),
         supported_bins,
@@ -105,7 +108,14 @@ pub(super) fn camera_info(device: &IndiDevice, index: usize) -> CameraInfo {
         sensor_modes: Vec::new(),
         has_dew_heater: false,
         serial: None,
+        link: CameraLink::Network,
     }
+}
+
+/// The sensor's size, or 0x0 while the driver does not know it.
+pub(super) fn sensor_size(device: &IndiDevice) -> (u32, u32) {
+    let pixels = |element| device.get_number("CCD_INFO", element).map_or(0, |n| n.value as u32);
+    (pixels("CCD_MAX_X"), pixels("CCD_MAX_Y"))
 }
 
 impl CameraProvider for IndiProvider {

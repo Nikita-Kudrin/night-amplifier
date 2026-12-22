@@ -24,6 +24,20 @@ fn blob(payload: &str) -> String {
     format!(r#"<setBLOBVector device="CCD" name="CCD1" state="Ok"><oneBLOB name="CCD1" size="1" format=".fits">{payload}</oneBLOB></setBLOBVector>"#)
 }
 
+/// A BLOB ending a read is handed on as the buffer it was read into, not a copy; what
+/// followed it stays for the next drain.
+#[test]
+fn the_last_element_takes_the_buffer_and_the_tail_stays() {
+    let xml = blob(&"A".repeat(1 << 16));
+    let mut stream = ElementStream::new();
+    stream.push(format!("{DELETE}{xml}<delPro").as_bytes());
+    let elements = stream.drain();
+    assert_eq!(elements, [DELETE.as_bytes().to_vec(), xml.into_bytes()]);
+    assert_eq!(stream.pending(), b"<delPro");
+    stream.push(br#"perty device="CCD"/>"#);
+    assert_eq!(stream.drain(), [br#"<delProperty device="CCD"/>"#.to_vec()]);
+}
+
 #[test]
 fn two_elements_in_one_read_are_both_returned() {
     let mut stream = ElementStream::new();
@@ -48,23 +62,25 @@ fn a_partial_element_is_kept_for_the_next_read() {
 fn an_element_split_inside_a_tag_is_parsed_once() {
     let cut = NUMBER.find("min=").unwrap();
     let mut stream = ElementStream::new();
-    assert!(feed(&mut stream, &NUMBER[..cut]).is_empty());
-    let elements = feed(&mut stream, &NUMBER[cut..]);
-    assert_eq!(names(&elements), ["defNumberVector"]);
-    assert_eq!(elements[0].xml, NUMBER);
+    stream.push(&NUMBER.as_bytes()[..cut]);
+    assert!(stream.drain().is_empty());
+    stream.push(&NUMBER.as_bytes()[cut..]);
+    let raw = stream.drain();
+    assert_eq!(raw, [NUMBER.as_bytes()]);
+    assert_eq!(names(&raw.into_iter().map(Element::parse).collect::<Vec<_>>()), ["defNumberVector"]);
 }
 
 /// One byte at a time: every cut a socket can make, inside tags, attributes and text.
 #[test]
 fn an_element_read_one_byte_at_a_time_is_parsed_once() {
     let mut stream = ElementStream::new();
-    let mut elements = Vec::new();
+    let mut raw = Vec::new();
     for byte in format!("{NUMBER}\n{DELETE}").bytes() {
         stream.push(&[byte]);
-        elements.extend(stream.drain().into_iter().map(Element::parse));
+        raw.extend(stream.drain());
     }
-    assert_eq!(names(&elements), ["defNumberVector", "delProperty"]);
-    assert_eq!(elements[0].xml, NUMBER);
+    assert_eq!(raw[0], NUMBER.as_bytes());
+    assert_eq!(names(&raw.into_iter().map(Element::parse).collect::<Vec<_>>()), ["defNumberVector", "delProperty"]);
 }
 
 /// The scan resumes where the last read left it, so a BLOB's text is read once, not once
@@ -81,7 +97,7 @@ fn a_blob_in_flight_is_not_scanned_again_on_each_read() {
             assert!(stream.scanned + 65536 > stream.pending().len(), "rescanned from the element's start");
         }
     }
-    assert_eq!(elements, [xml]);
+    assert_eq!(elements, [xml.into_bytes()]);
     assert!(stream.pending().is_empty());
 }
 

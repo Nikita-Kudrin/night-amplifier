@@ -10,7 +10,7 @@ use std::time::Duration;
 use tokio::sync::broadcast::{self, error::RecvError};
 
 use crate::camera::{CameraError, CameraResult};
-use crate::indi::client::IndiClient;
+use crate::indi::client::{IndiClient, IndiEvent};
 use crate::indi::device::{IndiDevice, CONNECTION};
 use crate::indi::xml::{IndiMessage, PropertyState, SwitchState};
 
@@ -64,7 +64,7 @@ pub(super) async fn connect_device(client: &IndiClient, device: &IndiDevice) -> 
 async fn settled(
     client: &IndiClient,
     name: &str,
-    updates: &mut broadcast::Receiver<IndiMessage>,
+    updates: &mut broadcast::Receiver<IndiEvent>,
     deadline: tokio::time::Instant,
 ) -> CameraResult<IndiDevice> {
     let mut quiet_at = tokio::time::Instant::now() + DEFINITIONS_QUIET;
@@ -78,7 +78,8 @@ async fn settled(
     client.get_device(name).await.ok_or_else(|| CameraError::OpenFailed(format!("{name} went away while connecting")))
 }
 
-fn defines(update: &IndiMessage, name: &str) -> bool {
+fn defines(update: &IndiEvent, name: &str) -> bool {
+    let IndiEvent::Message(update) = update else { return false };
     let device = match update {
         IndiMessage::DefNumberVector(v) => &v.device,
         IndiMessage::DefSwitchVector(v) => &v.device,
@@ -100,18 +101,21 @@ enum ConnectionVerdict {
 
 /// What one update says about `device`'s connection. Only updates that arrive after the
 /// switch count, so an Alert left over from an earlier attempt is no verdict.
-fn connection_verdict(device: &str, update: Result<IndiMessage, RecvError>) -> ConnectionVerdict {
+fn connection_verdict(device: &str, update: Result<IndiEvent, RecvError>) -> ConnectionVerdict {
     match update {
-        Ok(IndiMessage::SetSwitchVector(v)) if v.device == device && v.name == CONNECTION && v.state == PropertyState::Alert => {
+        Ok(IndiEvent::Message(IndiMessage::SetSwitchVector(v)))
+            if v.device == device && v.name == CONNECTION && v.state == Some(PropertyState::Alert) =>
+        {
             ConnectionVerdict::Failed(v.message.filter(|m| !m.trim().is_empty()))
         }
-        Ok(IndiMessage::Message(m)) if m.device.as_deref() == Some(device) && !m.message.trim().is_empty() => {
+        Ok(IndiEvent::Message(IndiMessage::Message(m)))
+            if m.device.as_deref() == Some(device) && !m.message.trim().is_empty() =>
+        {
             ConnectionVerdict::Said(m.message)
         }
-        Ok(IndiMessage::Message(m)) if m.device.is_none() && m.message == "Disconnected" => {
+        Ok(IndiEvent::Disconnected) | Err(RecvError::Closed) => {
             ConnectionVerdict::Failed(Some("the INDI server went away".to_string()))
         }
-        Err(RecvError::Closed) => ConnectionVerdict::Failed(Some("the INDI server went away".to_string())),
         _ => ConnectionVerdict::Pending,
     }
 }

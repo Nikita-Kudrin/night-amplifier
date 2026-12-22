@@ -7,7 +7,8 @@ mod raw_frame;
 
 pub use capture_config::{
     parse_usb_bandwidth_percent, usb_bandwidth_override, usb_bandwidth_within, AcquisitionMode,
-    CaptureConfig, FRAME_STALL_ALLOWANCE, TRANSFER_FLOOR_BYTES_PER_SEC, USB_BANDWIDTH_ENV,
+    CaptureConfig, FRAME_STALL_ALLOWANCE, NETWORK_FLOOR_BYTES_PER_SEC, TRANSFER_FLOOR_BYTES_PER_SEC,
+    USB_BANDWIDTH_ENV,
 };
 pub use raw_frame::{BufferPool, PooledBuffer, RawFrame};
 
@@ -85,6 +86,27 @@ impl ImageFormat {
     }
 }
 
+/// How a camera's frames reach this machine, which sets how long one may take to arrive.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CameraLink {
+    #[default]
+    Usb,
+    /// An INDI server's BLOBs: base64, 4/3 of the bytes, over a LAN that may be Wi-Fi.
+    Network,
+}
+
+impl CameraLink {
+    /// The longest a frame of `frame_bytes` may take to arrive over this link.
+    pub fn transfer_time(self, frame_bytes: usize) -> std::time::Duration {
+        let frame_bytes = frame_bytes as u64;
+        let (bytes, floor) = match self {
+            Self::Usb => (frame_bytes, capture_config::TRANSFER_FLOOR_BYTES_PER_SEC),
+            Self::Network => (frame_bytes.div_ceil(3).saturating_mul(4), capture_config::NETWORK_FLOOR_BYTES_PER_SEC),
+        };
+        std::time::Duration::from_millis(bytes.saturating_mul(1000) / floor)
+    }
+}
+
 /// Camera information
 #[derive(Debug, Clone)]
 pub struct CameraInfo {
@@ -140,6 +162,23 @@ pub struct CameraInfo {
     /// What tells two bodies apart once USB re-enumeration has reordered the device
     /// list — see `camera::identity`.
     pub serial: Option<String>,
+    pub link: CameraLink,
+}
+
+/// What a sensor of unknown size is budgeted and buffered as: an IMX455's 61 MP, the largest
+/// a DSLR or a common astronomy camera reads.
+const LARGEST_SENSOR: (u32, u32) = (9576, 6388);
+
+impl CameraInfo {
+    /// False for a DSLR behind INDI until its first frame: its driver reports 0x0.
+    pub fn has_sensor_size(&self) -> bool {
+        self.max_width > 0 && self.max_height > 0
+    }
+
+    /// The sensor's size, or the largest it may turn out to have.
+    pub fn sensor_size_or_largest(&self) -> (u32, u32) {
+        if self.has_sensor_size() { (self.max_width, self.max_height) } else { LARGEST_SENSOR }
+    }
 }
 
 impl Default for CameraInfo {
@@ -170,6 +209,7 @@ impl Default for CameraInfo {
             sensor_modes: Vec::new(),
             has_dew_heater: false,
             serial: None,
+            link: CameraLink::Usb,
         }
     }
 }

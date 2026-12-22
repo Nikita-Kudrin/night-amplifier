@@ -144,6 +144,7 @@ fn test_capture_config_validation() {
         hcg_gain: 120,
         sensor_modes: Vec::new(),
         serial: None,
+        link: crate::camera::CameraLink::Usb,
     };
 
     // Valid config
@@ -333,6 +334,7 @@ fn test_camera_info(sensor_type: SensorType, bayer_pattern: Option<CfaPattern>) 
         hcg_gain: 120,
         sensor_modes: Vec::new(),
         serial: None,
+        link: crate::camera::CameraLink::Usb,
     }
 }
 

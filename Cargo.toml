@@ -57,6 +57,7 @@ opentelemetry-semantic-conventions = "0.32.1"
 png = "0.18.1"
 process-wrap = { version = "9.1.0", features = ["std", "tokio1"] }
 quick-xml = { version = "0.41.0", features = ["serialize"] }
+socket2 = { version = "0.6.5", features = ["all"] } # `all`: TCP_USER_TIMEOUT
 rayon = "1.12.0"
 rust-embed = "8.12"
 schemars = "1.2.2"
@@ -142,6 +143,7 @@ workspace = true
 night_amplifier_core = { workspace = true, features = ["test-support"] }
 night_amplifier_session = { workspace = true, features = ["test-support"] }
 async-trait = { workspace = true }
+base64 = { workspace = true }      # INDI BLOBs in `indi_stream_benchmark`
 criterion = { workspace = true }
 tiff = { workspace = true }        # TIFF file reading
 fitsio = { workspace = true }      # FITS file reading (astronomy format)

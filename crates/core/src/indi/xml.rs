@@ -1,5 +1,9 @@
 use serde::{Deserialize, Serialize};
 
+use crate::camera::BufferPool;
+use crate::indi::blob;
+pub use crate::indi::blob::{BlobData, SetBlob, SetBlobVector};
+
 /// Spelled as the INDI protocol spells it, `Idle`/`Ok`/`Busy`/`Alert`: a lower-case
 /// spelling once failed every real `def*Vector`, so no device was ever discovered.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -11,6 +15,9 @@ pub enum PropertyState {
     Busy,
     Alert,
 }
+
+/// The `perm` of a property its driver only reports: it drops a value sent for one, unanswered.
+pub const READ_ONLY: &str = "ro";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub enum SwitchRule {
@@ -66,6 +73,9 @@ pub struct DefNumberVector {
     pub name: String,
     #[serde(rename = "@state", default)]
     pub state: PropertyState,
+    /// `ro`, `wo` or `rw`, kept as text: a spelling not known here must not lose the property.
+    #[serde(rename = "@perm", default)]
+    pub perm: String,
     #[serde(rename = "defNumber", default)]
     pub elements: Vec<DefNumber>,
 }
@@ -74,6 +84,13 @@ pub struct DefNumberVector {
 pub struct SetNumber {
     #[serde(rename = "@name")]
     pub name: String,
+    /// A new range rides on a `set`: libindi's `updateMinMax` (`CCD_FRAME` once `CCD_INFO` is known).
+    #[serde(rename = "@min", default)]
+    pub min: Option<f64>,
+    #[serde(rename = "@max", default)]
+    pub max: Option<f64>,
+    #[serde(rename = "@step", default)]
+    pub step: Option<f64>,
     #[serde(rename = "$value")]
     pub value: f64,
 }
@@ -84,8 +101,12 @@ pub struct SetNumberVector {
     pub device: String,
     #[serde(rename = "@name")]
     pub name: String,
+    /// Absent means unchanged, not Idle.
     #[serde(rename = "@state", default)]
-    pub state: PropertyState,
+    pub state: Option<PropertyState>,
+    /// Why the driver changed it: a refused value's reason comes with its Alert.
+    #[serde(rename = "@message", default)]
+    pub message: Option<String>,
     #[serde(rename = "oneNumber", default)]
     pub elements: Vec<SetNumber>,
 }
@@ -110,6 +131,9 @@ pub struct DefSwitchVector {
     pub state: PropertyState,
     #[serde(rename = "@rule", default = "default_switch_rule")]
     pub rule: SwitchRule,
+    /// `ro`, `wo` or `rw`, kept as text: a spelling not known here must not lose the property.
+    #[serde(rename = "@perm", default)]
+    pub perm: String,
     #[serde(rename = "defSwitch", default)]
     pub elements: Vec<DefSwitch>,
 }
@@ -132,8 +156,9 @@ pub struct SetSwitchVector {
     pub device: String,
     #[serde(rename = "@name")]
     pub name: String,
+    /// Absent means unchanged, not Idle.
     #[serde(rename = "@state", default)]
-    pub state: PropertyState,
+    pub state: Option<PropertyState>,
     /// Why the driver changed it, e.g. a failed `CONNECTION`'s reason.
     #[serde(rename = "@message", default)]
     pub message: Option<String>,
@@ -179,8 +204,12 @@ pub struct SetTextVector {
     pub device: String,
     #[serde(rename = "@name")]
     pub name: String,
+    /// Absent means unchanged, not Idle.
     #[serde(rename = "@state", default)]
-    pub state: PropertyState,
+    pub state: Option<PropertyState>,
+    /// Why the driver changed it: a refused value's reason comes with its Alert.
+    #[serde(rename = "@message", default)]
+    pub message: Option<String>,
     #[serde(rename = "oneText", default)]
     pub elements: Vec<SetText>,
 }
@@ -221,8 +250,12 @@ pub struct SetLightVector {
     pub device: String,
     #[serde(rename = "@name")]
     pub name: String,
+    /// Absent means unchanged, not Idle.
     #[serde(rename = "@state", default)]
-    pub state: PropertyState,
+    pub state: Option<PropertyState>,
+    /// Why the driver changed it: a refused value's reason comes with its Alert.
+    #[serde(rename = "@message", default)]
+    pub message: Option<String>,
     #[serde(rename = "oneLight", default)]
     pub elements: Vec<SetLight>,
 }
@@ -245,30 +278,6 @@ pub struct DefBlobVector {
     pub state: PropertyState,
     #[serde(rename = "defBLOB", default)]
     pub elements: Vec<DefBlob>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct SetBlob {
-    #[serde(rename = "@name")]
-    pub name: String,
-    #[serde(rename = "@size")]
-    pub size: usize,
-    #[serde(rename = "@format")]
-    pub format: String,
-    #[serde(rename = "$value")]
-    pub value: String, // base64 encoded
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct SetBlobVector {
-    #[serde(rename = "@device")]
-    pub device: String,
-    #[serde(rename = "@name")]
-    pub name: String,
-    #[serde(rename = "@state", default)]
-    pub state: PropertyState,
-    #[serde(rename = "oneBLOB", default)]
-    pub elements: Vec<SetBlob>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -301,7 +310,8 @@ pub enum IndiMessage {
     SetLightVector(SetLightVector),
     #[serde(rename = "defBLOBVector")]
     DefBlobVector(DefBlobVector),
-    #[serde(rename = "setBLOBVector")]
+    /// Parsed by `indi::blob`, never by serde.
+    #[serde(rename = "setBLOBVector", skip_deserializing)]
     SetBlobVector(SetBlobVector),
     Message(Message),
     DelProperty(DelProperty),
@@ -397,9 +407,24 @@ pub struct EnableBlob {
     pub value: BlobEnable,
 }
 
-// Helper to parse an XML string into an IndiMessage
+/// Parses whole elements, decoding BLOBs into buffers from its pool: a connection keeps one,
+/// so a frame's buffer is reused once every watcher has let the frame go.
+#[derive(Clone, Default)]
+pub struct MessageParser {
+    pool: BufferPool,
+}
+
+impl MessageParser {
+    pub fn parse(&self, xml: &str) -> Result<IndiMessage, quick_xml::DeError> {
+        if blob::is_set_blob_vector(xml) {
+            return blob::parse(xml, &self.pool);
+        }
+        quick_xml::de::from_str(xml)
+    }
+}
+
 pub fn parse_message(xml: &str) -> Result<IndiMessage, quick_xml::DeError> {
-    quick_xml::de::from_str(xml)
+    MessageParser::default().parse(xml)
 }
 
 // Helper to serialize an outgoing message

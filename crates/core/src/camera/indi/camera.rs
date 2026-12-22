@@ -5,26 +5,24 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::runtime::Handle;
+use tracing::info;
 
+use super::controls::{self, GAIN, OFFSET};
+use super::exposure::IndiExposure;
 use super::handshake::connect_device;
-use super::provider::{camera_info, ccd_devices};
-use crate::camera::exposure::{Acquisition, ExposureLoop, Poll, Progress, SdkExposure};
+use super::provider::{camera_info, ccd_devices, sensor_size};
+use super::watch::{DriverWatch, EXPOSURE};
+use crate::camera::exposure::ExposureLoop;
 use crate::camera::{
     BufferPool, Camera, CameraError, CameraInfo, CameraResult, CameraStatus, CaptureConfig,
     IndiEndpoint, RawFrame,
 };
-use crate::indi::client::{BlobWatch, IndiClient};
+use crate::indi::client::IndiClient;
 use crate::indi::device::IndiDevice;
-use crate::indi::error::IndiError;
-use crate::indi::fits_decoder::FitsDecoder;
-use crate::indi::xml::{BlobEnable, SwitchState};
-
+use crate::indi::xml::{BlobEnable, PropertyState, SwitchState};
 
 /// The BLOB property an INDI CCD sends its frames on.
 const FRAME_BLOB: &str = "CCD1";
-
-/// How long one poll waits for a BLOB before checking for a cancel.
-const POLL_WAIT: Duration = Duration::from_millis(5);
 
 pub struct IndiCamera {
     client: IndiClient,
@@ -34,24 +32,18 @@ pub struct IndiCamera {
     device_name: String,
     info: CameraInfo,
     exposure: ExposureLoop,
-    decode_buffer: Vec<u8>,
     pool: BufferPool,
+    /// See [`DriverWatch::aborts_unanswered`]: the watch is a capture's, the debt outlives it.
+    aborts_unanswered: u32,
 }
 
 impl IndiCamera {
     /// The exposure loop and the INDI calls it drives, borrowed from this camera at once.
+    /// Watches the driver from before anything is sent, so no answer is missed.
     fn adapter(&mut self, runtime: Handle, exposure_s: f64) -> (&mut ExposureLoop, IndiExposure<'_>) {
-        let Self { client, device_name, info, exposure, decode_buffer, pool, .. } = self;
-        let sdk = IndiExposure {
-            client,
-            device: device_name,
-            info,
-            runtime,
-            exposure_s,
-            decode_buffer,
-            pool,
-            blobs: None,
-        };
+        let Self { client, device_name, info, exposure, pool, aborts_unanswered, .. } = self;
+        let watch = DriverWatch::new(client, device_name, FRAME_BLOB, *aborts_unanswered);
+        let sdk = IndiExposure { client, device: device_name, info, runtime, exposure_s, pool, watch };
         (exposure, sdk)
     }
 
@@ -105,20 +97,39 @@ impl IndiCamera {
             .map_err(|e| CameraError::OpenFailed(e.to_string()))?;
 
         let info = camera_info(&device, index);
-        client.fit_frame(info.max_width, info.max_height, u32::from(info.bit_depth));
+        let (width, height) = info.sensor_size_or_largest();
+        client.fit_frame(width, height, u32::from(info.bit_depth));
         Ok(Self {
             client,
             runtime: Handle::current(),
             device_name,
             info,
             exposure: ExposureLoop::new(),
-            decode_buffer: Vec::new(),
             pool: BufferPool::new(),
+            aborts_unanswered: 0,
         })
     }
 
     fn block_on<F: std::future::Future>(&self, future: F) -> F::Output {
         tokio::task::block_in_place(|| self.runtime.block_on(future))
+    }
+
+    /// A DSLR's driver (`indi_gphoto_ccd`) reads its sensor's size off the first frame and
+    /// reports 0x0 until then. The next capture sends its full config, the crop included.
+    fn learn_sensor_size(&mut self, frame: &RawFrame, bin: u8) {
+        if self.info.has_sensor_size() {
+            return;
+        }
+        let device = self.runtime.block_on(self.client.get_device(&self.device_name));
+        let bin = u32::from(bin.max(1));
+        let (width, height) = device
+            .map(|device| sensor_size(&device))
+            .filter(|&(width, height)| width > 0 && height > 0)
+            .unwrap_or((frame.width * bin, frame.height * bin));
+        info!(camera = %self.device_name, width, height, "INDI driver knows its sensor's size now");
+        (self.info.max_width, self.info.max_height) = (width, height);
+        self.client.fit_frame(width, height, u32::from(self.info.bit_depth));
+        self.exposure.invalidate();
     }
 
     async fn check_connection(&self) -> CameraResult<()> {
@@ -164,6 +175,9 @@ impl Camera for IndiCamera {
                 if let Some(num) = dev.get_number("CCD_COOLER_POWER", "CCD_COOLER_VALUE") {
                     status.cooler_power = Some(num.value);
                 }
+                status.is_exposing = dev.get_property_state(EXPOSURE) == Some(PropertyState::Busy);
+                status.current_gain = controls::find(&dev, &GAIN).map_or(0, |(_, gain)| gain.value.round() as i32);
+                status.current_offset = controls::find(&dev, &OFFSET).map_or(0, |(_, offset)| offset.value.round() as i32);
             }
 
             Ok(status)
@@ -176,7 +190,11 @@ impl Camera for IndiCamera {
             runtime.block_on(self.check_connection())?;
             let exposure_s = config.exposure_us as f64 / 1_000_000.0;
             let (exposure, mut sdk) = self.adapter(runtime, exposure_s);
-            exposure.capture(&mut sdk, config)
+            let captured = exposure.capture(&mut sdk, config);
+            self.aborts_unanswered = sdk.watch.aborts_unanswered();
+            let frame = captured?;
+            self.learn_sensor_size(&frame, config.bin);
+            Ok(frame)
         })
     }
 
@@ -250,149 +268,6 @@ impl Camera for IndiCamera {
     }
 }
 
-/// INDI's calls for the shared [`ExposureLoop`]: properties over the client, frames as
-/// FITS BLOBs. Property writes that fail are ignored, as they always were — a driver
-/// without, say, `CCD_OFFSET` still exposes.
-struct IndiExposure<'a> {
-    client: &'a IndiClient,
-    device: &'a str,
-    info: &'a CameraInfo,
-    runtime: Handle,
-    /// `CCD_EXPOSURE` both sets the length and triggers, so it is sent at start.
-    exposure_s: f64,
-    decode_buffer: &'a mut Vec<u8>,
-    pool: &'a mut BufferPool,
-    /// Taken before an exposure is triggered and dropped with the adapter, so nothing
-    /// sent between captures queues up — only the exposure in flight is read.
-    blobs: Option<BlobWatch>,
-}
-
-impl IndiExposure<'_> {
-    /// Turns `on` on in a one-of-many switch, which turns its siblings off.
-    fn set_switch(&self, property: &str, on: &str) {
-        let elements = vec![(on, SwitchState::On)];
-        let _ = self
-            .runtime
-            .block_on(self.client.set_switch(self.device, property, elements));
-    }
-
-    fn set_numbers(&self, property: &str, elements: Vec<(&str, f64)>) {
-        let _ = self
-            .runtime
-            .block_on(self.client.set_number(self.device, property, elements));
-    }
-
-    fn decode(&mut self, blob: &str) -> CameraResult<RawFrame> {
-        FitsDecoder::decode_base64_blob(blob, self.decode_buffer)
-            .and_then(|()| FitsDecoder::parse_fits_buffer(self.decode_buffer, self.pool))
-            .map_err(|e| CameraError::ExposureFailed(e.to_string()))
-    }
-}
-
-impl SdkExposure for IndiExposure<'_> {
-    fn info(&self) -> &CameraInfo {
-        self.info
-    }
-
-    /// Every frame is an exposure of its own, a stream's too. A driver's video stream sends
-    /// 8-bit `.stream` BLOBs exposed by `STREAMING_EXPOSURE`, not FITS: a stream once
-    /// delivered one frame, then failed every other as "FITS END keyword not found".
-    fn acquisition(&self, _config: &CaptureConfig) -> Acquisition {
-        Acquisition::Single
-    }
-
-    /// Asks for uncompressed FITS, the only frames `decode` reads, whatever an earlier
-    /// client (Ekos) chose.
-    fn apply(&mut self, config: &CaptureConfig) -> CameraResult<()> {
-        self.set_switch("CCD_TRANSFER_FORMAT", "FORMAT_FITS");
-        self.set_switch("CCD_COMPRESSION", "INDI_DISABLED");
-        let frame_type = vec![
-            ("FRAME_LIGHT", SwitchState::On),
-            ("FRAME_BIAS", SwitchState::Off),
-            ("FRAME_DARK", SwitchState::Off),
-            ("FRAME_FLAT", SwitchState::Off),
-        ];
-        let _ = self
-            .runtime
-            .block_on(self.client.set_switch(self.device, "CCD_FRAME_TYPE", frame_type));
-
-        let bin = f64::from(config.bin);
-        self.set_numbers("CCD_BINNING", vec![("HOR_BIN", bin), ("VER_BIN", bin)]);
-
-        // `CCD_FRAME` is in unbinned pixels; a config's ROI is in binned ones, as the SDKs take
-        // it. Sent as-is, a binned crop read half its size from the wrong place.
-        let scale = u32::from(config.bin.max(1));
-        let (x, y, w, h) = config
-            .roi
-            .map_or((0, 0, self.info.max_width, self.info.max_height), |(x, y, w, h)| {
-                (x * scale, y * scale, w * scale, h * scale)
-            });
-        self.set_numbers(
-            "CCD_FRAME",
-            vec![
-                ("X", f64::from(x)),
-                ("Y", f64::from(y)),
-                ("WIDTH", f64::from(w)),
-                ("HEIGHT", f64::from(h)),
-            ],
-        );
-
-        self.set_numbers("CCD_GAIN", vec![("GAIN", f64::from(config.gain))]);
-        self.set_numbers("CCD_OFFSET", vec![("OFFSET", f64::from(config.offset))]);
-        Ok(())
-    }
-
-    /// Watches for the BLOB before anything can send one.
-    fn start(&mut self, _acquisition: Acquisition) -> CameraResult<()> {
-        self.blobs = Some(self.client.watch_blobs(self.device, FRAME_BLOB));
-        self.runtime
-            .block_on(self.client.set_number(
-                self.device,
-                "CCD_EXPOSURE",
-                vec![("CCD_EXPOSURE_VALUE", self.exposure_s)],
-            ))
-            .map_err(|e| CameraError::ExposureFailed(e.to_string()))
-    }
-
-    fn abort(&mut self, _acquisition: Acquisition) {
-        self.set_switch("CCD_ABORT_EXPOSURE", "ABORT");
-    }
-
-    /// INDI frames arrive self-describing; this is only the size the stall budget expects
-    /// — the same estimate the capture watchdog derives its own timeout from.
-    fn frame_len(&mut self, config: &CaptureConfig) -> CameraResult<usize> {
-        Ok(config.frame_bytes(self.info))
-    }
-
-    fn poll(&mut self, _progress: &Progress, _buffer: &mut [u8]) -> Poll {
-        let (client, device) = (self.client, self.device);
-        let blobs = self
-            .blobs
-            .get_or_insert_with(|| client.watch_blobs(device, FRAME_BLOB));
-        let failed = |error| Poll::Failed {
-            error,
-            stream_ended: false,
-        };
-        match self.runtime.block_on(blobs.next(POLL_WAIT)) {
-            // Another client's video stream shares the BLOB; its frames are not ours.
-            Ok(Some(blob)) if blob.format.starts_with(".stream") => Poll::Pending,
-            Ok(Some(blob)) if blob.format != ".fits" => failed(CameraError::ExposureFailed(format!(
-                "the driver sent a {} frame, not FITS",
-                blob.format
-            ))),
-            Ok(Some(blob)) => {
-                match self.decode(&blob.value) {
-                    Ok(frame) => Poll::Delivered(frame),
-                    Err(error) => failed(error),
-                }
-            }
-            Ok(None) if self.runtime.block_on(client.is_connected()) => Poll::Pending,
-            Ok(None) | Err(IndiError::Disconnected) => failed(CameraError::Disconnected),
-            Err(e) => failed(CameraError::ExposureFailed(e.to_string())),
-        }
-    }
-}
-
 impl Drop for IndiCamera {
     fn drop(&mut self) {
         let mut client = self.client.clone();
@@ -404,4 +279,4 @@ impl Drop for IndiCamera {
 
 #[cfg(test)]
 #[path = "camera_tests.rs"]
-mod tests;
+pub(super) mod tests;

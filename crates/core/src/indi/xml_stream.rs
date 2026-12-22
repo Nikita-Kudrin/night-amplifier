@@ -7,21 +7,30 @@
 //! End names are not checked, so a mismatched or stray end tag cannot wedge the stream:
 //! the element it closes fails to parse and is returned unparsed.
 
+use std::ops::Range;
+
 use quick_xml::events::Event;
 
-use crate::indi::xml::{parse_message, IndiMessage};
+use crate::indi::xml::{IndiMessage, MessageParser};
 
 /// One complete top-level element and what it parsed as.
 pub struct Element {
-    pub xml: String,
     pub message: Result<IndiMessage, quick_xml::DeError>,
 }
 
 impl Element {
-    pub fn parse(xml: String) -> Self {
-        let message = parse_message(&xml);
-        Self { xml, message }
+    pub fn parse(xml: Vec<u8>) -> Self {
+        Self::parse_with(xml, &MessageParser::default())
     }
+
+    pub fn parse_with(xml: Vec<u8>, parser: &MessageParser) -> Self {
+        Self { message: parser.parse(&text(xml)) }
+    }
+}
+
+/// The element as text, without a copy unless it is not UTF-8.
+pub fn text(xml: Vec<u8>) -> String {
+    String::from_utf8(xml).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned())
 }
 
 /// A byte stream's unfinished tail and how far into it the scan has got.
@@ -50,9 +59,29 @@ impl ElementStream {
         self.buffer.extend_from_slice(bytes);
     }
 
-    /// Removes every complete top-level element pushed so far, as written.
-    pub fn drain(&mut self) -> Vec<String> {
-        let mut elements = Vec::new();
+    /// Removes every complete top-level element pushed so far, as written. The last one
+    /// takes the buffer itself rather than a copy: a frame BLOB is most of it.
+    pub fn drain(&mut self) -> Vec<Vec<u8>> {
+        let (ranges, consumed) = self.scan();
+        if consumed == 0 {
+            return Vec::new();
+        }
+        // What follows the last element arrived in this read, so moving it is cheap.
+        let rest = self.buffer.split_off(consumed);
+        let mut done = std::mem::replace(&mut self.buffer, rest);
+        self.scanned -= consumed;
+        self.start = self.start.saturating_sub(consumed);
+        let Some((last, earlier)) = ranges.split_last() else { return Vec::new() };
+        let mut elements: Vec<Vec<u8>> = earlier.iter().map(|range| done[range.clone()].to_vec()).collect();
+        done.truncate(last.end);
+        done.drain(..last.start);
+        elements.push(done);
+        elements
+    }
+
+    /// The complete elements' ranges, and the offset everything before is done with.
+    fn scan(&mut self) -> (Vec<Range<usize>>, usize) {
+        let mut ranges = Vec::new();
         let mut consumed = 0;
         let base = self.scanned;
         let mut reader = quick_xml::Reader::from_reader(&self.buffer[base..]);
@@ -84,16 +113,13 @@ impl ElementStream {
             };
             self.scanned = after;
             if let Some(from) = complete_from {
-                elements.push(String::from_utf8_lossy(&self.buffer[from..after]).into_owned());
+                ranges.push(from..after);
             }
             if self.depth == 0 {
                 consumed = after;
             }
         }
-        self.buffer.drain(..consumed);
-        self.scanned -= consumed;
-        self.start = self.start.saturating_sub(consumed);
-        elements
+        (ranges, consumed)
     }
 }
 

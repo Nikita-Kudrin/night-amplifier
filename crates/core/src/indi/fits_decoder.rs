@@ -1,7 +1,5 @@
 //! In-Memory FITS Decoder
 
-use base64::prelude::BASE64_STANDARD;
-use base64::Engine;
 use std::collections::HashMap;
 
 use crate::camera::{ImageFormat, RawFrame};
@@ -10,28 +8,28 @@ use crate::indi::error::{IndiError, Result};
 pub struct FitsDecoder;
 
 impl FitsDecoder {
-    /// Decodes a base64 INDI BLOB string into a raw binary buffer using a pre-allocated Vec.
-    /// indiserver writes the data on a line of its own, so the surrounding whitespace goes.
-    pub fn decode_base64_blob(base64_str: &str, out_buffer: &mut Vec<u8>) -> Result<()> {
-        let base64_str = base64_str.trim();
-        let expected_len = (base64_str.len() / 4) * 3;
-        out_buffer.clear();
-        out_buffer.reserve(expected_len);
-        BASE64_STANDARD
-            .decode_vec(base64_str, out_buffer)
-            .map_err(|e| invalid(&format!("Base64 decode error: {e}")))?;
-        Ok(())
-    }
-
     /// Parses a raw FITS buffer (in memory) and returns a RawFrame of the physical values
     /// (`stored × BSCALE + BZERO`), clamped to the frame's unsigned range.
     pub fn parse_fits_buffer(
         buffer: &[u8],
         pool: &mut crate::camera::BufferPool,
     ) -> Result<RawFrame> {
+        Self::parse_fits_frame(buffer, pool).map(|(frame, _)| frame)
+    }
+
+    /// [`Self::parse_fits_buffer`], with the header the frame came with.
+    pub fn parse_fits_frame(
+        buffer: &[u8],
+        pool: &mut crate::camera::BufferPool,
+    ) -> Result<(RawFrame, FitsHeader)> {
         let (header, data_start) = parse_header(buffer)?;
-        let number = |key: &str| header.get(key).and_then(|value| value.parse::<f64>().ok());
+        let header = FitsHeader(header);
+        let number = |key: &str| header.number(key);
         let dimension = |key: &str| number(key).filter(|v| *v >= 1.0).map(|v| v as u32);
+        // A colour cube read as a mono frame would be its first plane, silently.
+        if number("NAXIS").is_some_and(|axes| axes > 2.0) && number("NAXIS3").is_some_and(|planes| planes > 1.0) {
+            return Err(invalid("FITS with more than one image plane"));
+        }
         let (Some(width), Some(height)) = (dimension("NAXIS1"), dimension("NAXIS2")) else {
             return Err(invalid("Invalid FITS dimensions"));
         };
@@ -53,7 +51,21 @@ impl FitsDecoder {
         } else {
             scaling.unsigned_16(stored, &mut data);
         }
-        Ok(RawFrame { data, width, height, format })
+        Ok((RawFrame { data, width, height, format }, header))
+    }
+}
+
+/// A FITS header's `KEY = value` records, values without their comments or quotes.
+#[derive(Debug, Clone, Default)]
+pub struct FitsHeader(HashMap<String, String>);
+
+impl FitsHeader {
+    pub fn number(&self, key: &str) -> Option<f64> {
+        self.0.get(key)?.parse().ok()
+    }
+
+    pub fn text(&self, key: &str) -> Option<&str> {
+        self.0.get(key).map(String::as_str)
     }
 }
 

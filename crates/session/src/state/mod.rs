@@ -520,6 +520,7 @@ impl AppState {
     /// [`SessionStats::frame_failed`] for how this feeds the current-failure-burst
     /// detection `should_stop_on_errors` uses.
     pub fn frame_rejected(&self, stacking: bool, reason: String) {
+        self.stats.record_rejection(&reason);
         let counts = self.stats.frame_failed(stacking, std::time::Instant::now());
         let _ = self.events.send(ServerEvent::frame_rejected(
             counts.frames,
