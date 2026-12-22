@@ -1,0 +1,16 @@
+/* Plain `<details>`, drawn like VitePress' own `::: details`, which only VitePress can parse. */
+.vp-doc details {
+  margin: 16px 0;
+  padding: 16px 16px 8px;
+  border-radius: 8px;
+  color: var(--vp-custom-block-details-text);
+  background-color: var(--vp-custom-block-details-bg);
+  font-size: var(--vp-custom-block-font-size);
+  line-height: 24px;
+}
+
+.vp-doc details summary {
+  margin: 0 0 8px;
+  font-weight: 700;
+  cursor: pointer;
+}

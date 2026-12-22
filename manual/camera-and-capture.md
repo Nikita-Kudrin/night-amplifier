@@ -10,13 +10,13 @@ Main tab. **Refresh** rescans for cameras. Select a camera to edit it: the camer
 
 | Control | What it does |
 |---|---|
-| **Capture mode** | **Live view**: each frame on its own, no stacking. Best for focusing and framing. **Wanderer**: stacks while the telescope is still and restarts when you move it ([more](/stacking#wanderer-mode)). **Stacking**: one stack until Stop. |
-| **Type** | **Deep Sky**, **Planetary** or **Comet** *(Pro)*: see [Live Stacking](/stacking). Can't be changed while capturing. |
+| **Capture mode** | **Live view**: each frame on its own, no stacking. Best for focusing and framing. **Wanderer**: stacks while the telescope is still and restarts when you move it ([more](./stacking.md#wanderer-mode)). **Stacking**: one stack until Stop. |
+| **Type** | **Deep Sky**, **Planetary** or **Comet** *(Pro)*: see [Live Stacking](./stacking.md). Can't be changed while capturing. |
 | **Start / Stop** | Acts on the selected camera (**Start guide** for the guide camera). |
 | **Exposure** | Type a value and unit (µs, ms, s), or tap a preset. Longer shows fainter detail but needs better tracking. |
-| **Gain** | Amplifies the signal. Starts at 0, too low for short exposures: use your camera's **HCG** or **unity gain** value ([how to choose](/getting-started#_2-set-the-gain)). Higher costs dynamic range: bright stars and cores turn white sooner. |
+| **Gain** | Amplifies the signal. Starts at 0, too low for short exposures: use your camera's **HCG** or **unity gain** value ([how to choose](./getting-started.md#2-set-the-gain)). Higher costs dynamic range: bright stars and cores turn white sooner. |
 | **Color mode** | Stretches the picture: brightens the dark end, where faint detail sits, so you can see it. Off shows the frame as recorded, nearly black. Choose **Deep Sky** (default) or **Star Fields**, which gives a darker, cleaner background and loses some faint outer structure. |
-| **Focus/Finder mode** | See [below](#focus-finder-mode). |
+| **Focus/Finder mode** | See [below](#focusfinder-mode). |
 
 ## Focus/Finder mode
 
@@ -44,7 +44,7 @@ At the top of **Settings**, for the selected camera. Shown only if the camera ha
 
 **Dew Heater**: **Heater Enabled** (on), **Heater Power** (10 %). Keeps the sensor window free of dew.
 
-**Daylight White Balance**: colour for Planetary. See [Planetary](/stacking#planetary).
+**Daylight White Balance**: colour for Planetary. See [Planetary](./stacking.md#planetary).
 
 **Binning** (**Settings → Advanced**): 1x1–4x4. Joins neighbouring pixels: 2x2 is 4× as sensitive at half the resolution. Changing it restarts the stack.
 
@@ -61,7 +61,7 @@ At the top of **Settings**, for the selected camera. Shown only if the camera ha
 
 ## INDI cameras
 
-Cameras on an INDI server appear in the same list. The server is found automatically; to choose one yourself, see [INDI Cameras](/indi).
+Cameras on an INDI server appear in the same list. The server is found automatically; to choose one yourself, see [INDI Cameras](./indi.md).
 
 ## Simulated camera
 

@@ -6,7 +6,6 @@ on:
       - main
     paths:
       - 'manual/**'
-      - 'system-dependencies.md' # included by the manual's page
   workflow_dispatch:
 
 # Sets permissions of the GITHUB_TOKEN to allow deployment to GitHub Pages

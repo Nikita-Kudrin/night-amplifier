@@ -21,7 +21,7 @@ Controls (bottom-right) fade after 10 s; tap to show.
 ## Camera shown
 Both pages follow the operator's **Guide camera** switch on `/`.
 
-[Push-To](/push-to#following-the-arrow) shows an arrow plus distance in degrees and screens (needs focal length or a plate solve). A spinning compass means solving; *last fix* means the last solve failed.
+[Push-To](./push-to.md#following-the-arrow) shows an arrow plus distance in degrees and screens (needs focal length or a plate solve). A spinning compass means solving; *last fix* means the last solve failed.
 
 ## Eyepiece settings
 
@@ -31,7 +31,7 @@ Both pages follow the operator's **Guide camera** switch on `/`.
 
 - **Circular view** (on): crops to a round field, like a real eyepiece. Off shows the whole frame.
 - **Binoview** (off): splits `/eyepiece` into one image per eye for a binocular viewer. Enter the panel's physical **Width** × **Height** (mm or inches) and pixel **Resolution** so the split matches the screen.
-- **Eyepiece Streaming Resolution**: see [Streaming Resolution](/processing#streaming-resolution).
+- **Eyepiece Streaming Resolution**: see [Streaming Resolution](./processing.md#streaming-resolution).
 
 **Settings → Advanced → Show focus image** (on): a focusing target on the eyepiece pages instead of *Waiting for frames*, for setting up the screen and eyepiece focus. **Now** shows it even while frames arrive.
 
@@ -40,7 +40,7 @@ Both pages follow the operator's **Guide camera** switch on `/`.
 A screen can stay on `/eyepiece` all night: it reconnects by itself and shows the last frame at once. If frames are slow, lower **Eyepiece Streaming Resolution**.
 
 ## Display settings
-Black level, Black floor, Darker sky and Dithering: [Processing](/processing#black-level).
+Black level, Black floor, Darker sky and Dithering: [Processing](./processing.md#black-level).
 
 ## Not fixed here
-Coloured dots: [Sensor Corrections](/sensor-corrections). Grain: [Noise Reduction](/noise-reduction).
+Coloured dots: [Sensor Corrections](./sensor-corrections.md). Grain: [Noise Reduction](./noise-reduction.md).

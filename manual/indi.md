@@ -21,15 +21,18 @@ Not there? Open **Settings → INDI server** and press **Detect**.
 
 **Detect** lists the servers found without changing anything; pick one to use it. **Scan local network** makes it ask every address of your network too.
 
-[`--indi-host`/`--indi-port`](/installation#command-line) save a server as typing it would: choose **Automatic** again to go back to detection.
+[`--indi-host`/`--indi-port`](./installation.md#command-line) save a server as typing it would: choose **Automatic** again to go back to detection.
 
-::: details Details
+<details>
+<summary>Details</summary>
+
 - Automatic runs 3 s after start, for up to 10 s. It asks the last server found, this machine and `stellarmate.local`, `astroberry.local`, `astroarch.local`, `raspberrypi.local` on port 7624, and keeps the first where a driver answers, preferring one with a camera.
 - Gain and offset past what the driver allows are sent at its limit.
 - Some drivers trim a binned frame by a few pixels to fit the camera; the picture is that much smaller.
 - Colour cameras are debayered with the pattern their driver names.
 - Frames travel a third larger than the image: 70 MB for a 26 MP frame. Prefer a cable to Wi-Fi for large sensors.
-:::
+
+</details>
 
 ## Problems
 
@@ -41,4 +44,4 @@ Not there? Open **Settings → INDI server** and press **Detect**.
 | Capture stops with a driver's message | The driver refused the first frame, or one exposure after another. |
 | *another program aborted the exposure* | Another program on the same server, such as Ekos, stopped it. The next exposure starts by itself. |
 
-A server that goes away is treated like a USB camera dropping out: see [Camera dropouts](/camera-and-capture#camera-dropouts).
+A server that goes away is treated like a USB camera dropping out: see [Camera dropouts](./camera-and-capture.md#camera-dropouts).

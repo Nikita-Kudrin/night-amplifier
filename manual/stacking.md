@@ -1,6 +1,6 @@
 # Live Stacking
 
-Averages many short exposures (**subs**) into one cleaner picture as they arrive. New to this? Start with [Your First Stack](/getting-started).
+Averages many short exposures (**subs**) into one cleaner picture as they arrive. New to this? Start with [Your First Stack](./getting-started.md).
 
 Pick the **Type** in the capture panel. **Settings → Stacking** appears in Wanderer and Stacking modes.
 
@@ -41,11 +41,14 @@ Choose it as **Capture mode**. Its stack isn't saved; use **Stacking** for a pic
 
 **Settings → Stacking → Rejection Method** removes satellite trails, aircraft and cosmic rays. Leave it on **Sigma Clipping** (default); try **Winsorized** if your stacks are short.
 
-::: details Details
+<details>
+<summary>Details</summary>
+
 - **Sigma Clipping** discards a pixel that is too far from the others in its place. **Winsorized** pulls it back to the limit instead, which is steadier with few frames. **None (Average)** keeps everything.
 - **Rejection Sigma** (0.5–10, default 2.5) is that limit. Lower it if trails remain; raise it to keep more signal.
 - Changes to rejection and weighting apply from the next frame.
-:::
+
+</details>
 
 ## Frame rejection
 
@@ -58,7 +61,7 @@ A few rejected frames are normal. The first six are judged again together: the b
 
 ## Saving the stack
 
-**Settings → Storage → Save Stacked Image** (off, Stacking mode only): on Stop, writes to `captures/stacked/` a PNG that looks like the live view and a 32-bit FITS for further processing. The FITS has [Background](/processing#background) correction applied if it is on; turn it off to do that step yourself.
+**Settings → Storage → Save Stacked Image** (off, Stacking mode only): on Stop, writes to `captures/stacked/` a PNG that looks like the live view and a 32-bit FITS for further processing. The FITS has [Background](./processing.md#background) correction applied if it is on; turn it off to do that step yourself.
 
 ## Saving raw frames
 

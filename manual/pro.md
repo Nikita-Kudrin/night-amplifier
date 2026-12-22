@@ -6,13 +6,13 @@ Pro controls are visible in every build and show a lock without a licence. Get P
 
 | Feature | Page |
 |---|---|
-| Push-To navigation | [Push-To](/push-to) |
-| Comet stacking | [Comet](/stacking#comet-pro) |
-| Multi-Point Alignment (Planetary) | [Planetary](/stacking#planetary) |
-| Outlier rejection | [Outlier rejection](/stacking#outlier-rejection-pro) |
-| Background Subtraction | [Background](/processing#background) |
-| Shadow Saturation Boost | [Colour](/processing#colour) |
-| Noise reduction and AI denoising | [Noise Reduction](/noise-reduction) |
+| Push-To navigation | [Push-To](./push-to.md) |
+| Comet stacking | [Comet](./stacking.md#comet-pro) |
+| Multi-Point Alignment (Planetary) | [Planetary](./stacking.md#planetary) |
+| Outlier rejection | [Outlier rejection](./stacking.md#outlier-rejection-pro) |
+| Background Subtraction | [Background](./processing.md#background) |
+| Shadow Saturation Boost | [Colour](./processing.md#colour) |
+| Noise reduction and AI denoising | [Noise Reduction](./noise-reduction.md) |
 
 ## Activating
 

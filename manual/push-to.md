@@ -21,7 +21,7 @@ For the selected camera. With focal length and pixel size, solving is faster and
 - **FOV**: the resulting field of view.
 - **Database**: the star database used. A ⚠ next to the title warns when the FOV is outside its range and names one that fits.
 
-With a [guide camera](/camera-and-capture#guide-camera) connected, it does the solving: select it and enter its own equipment.
+With a [guide camera](./camera-and-capture.md#guide-camera) connected, it does the solving: select it and enter its own equipment.
 
 ## Choosing a target
 
@@ -42,4 +42,4 @@ The arrow on the live view (also on `/guest` and `/eyepiece`) points towards the
 
 It solves again as you move. The status bar shows progress, why Push-To is waiting, and failures. **Cancel solving** (in the search box) stops a solve.
 
-Won't solve? See [Troubleshooting](/troubleshooting).
+Won't solve? See [Troubleshooting](./troubleshooting.md).

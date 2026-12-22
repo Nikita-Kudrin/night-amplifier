@@ -2,7 +2,7 @@
 
 ## Side panel
 
-Shows one panel at a time: cameras/capture (default), **compass** → [Push-To](/push-to), **gear** → Settings. Tap the lit button to go back. Capture keeps running whichever is shown. The **ⓘ** button in the header opens About and the [Pro licence](/pro).
+Shows one panel at a time: cameras/capture (default), **compass** → [Push-To](./push-to.md), **gear** → Settings. Tap the lit button to go back. Capture keeps running whichever is shown. The **ⓘ** button in the header opens About and the [Pro licence](./pro.md).
 
 **Settings → Reset settings** returns the Settings tab to defaults. It keeps simulated cameras, cooler, dew heater, binning, Equipment and the capture panel.
 
@@ -16,7 +16,7 @@ Pinch/scroll to zoom, drag to pan, **Fit to view** to reset. Fullscreen and rota
 |---|---|
 | **Connected** / **Disconnected** | This page's link to Night Amplifier. |
 | `Total N` | Frames processed so far. |
-| `Rejected N \| Total M` | Some frames were [rejected](/stacking#frame-rejection). Hover the icon for the last reason. |
+| `Rejected N \| Total M` | Some frames were [rejected](./stacking.md#frame-rejection). Hover the icon for the last reason. |
 | **Idle**, **Capturing**, **Stopping...**, **Error** | Capture state. |
 | *Saving to disk — keep the power on* | Wait for it to clear before cutting power. |
 | *Slow disk: N frames queued* | The disk can't keep up with raw frames. Use a faster card or save fewer modes. |

@@ -8,7 +8,7 @@
 - **Desktop Linux**: the `.AppImage` (make it executable, double-click), or the `.tar.gz`.
 - **Windows**: the `.zip`.
 
-Install the SDK (driver library) for your camera brand: [System dependencies](/system-dependencies). INDI cameras need none.
+Install the SDK (driver library) for your camera brand: [System dependencies](./system-dependencies.md). INDI cameras need none.
 
 ## Run
 
@@ -24,9 +24,9 @@ Open `http://localhost:8844`, or `http://<computer name or IP>:8844` from a phon
 ## First start
 
 1. Accept the licence agreement.
-2. *(Pro)* A one-time hardware benchmark picks the processor for [AI denoising](/noise-reduction#ai-denoising). Capture waits until it finishes.
+2. *(Pro)* A one-time hardware benchmark picks the processor for [AI denoising](./noise-reduction.md#ai-denoising). Capture waits until it finishes.
 
-Then follow [Your First Stack](/getting-started).
+Then follow [Your First Stack](./getting-started.md).
 
 ## Files
 
@@ -35,16 +35,16 @@ Kept in the folder Night Amplifier is started from:
 | Path | Contents |
 |---|---|
 | `settings.json` | All settings. Delete it to start from defaults. |
-| `captures/raw/` | [Raw frames](/stacking#saving-raw-frames) |
-| `captures/stacked/` | [Stacked images](/stacking#saving-the-stack) |
-| `logs/` | [Daily logs](/troubleshooting#logs) |
+| `captures/raw/` | [Raw frames](./stacking.md#saving-raw-frames) |
+| `captures/stacked/` | [Stacked images](./stacking.md#saving-the-stack) |
+| `logs/` | [Daily logs](./troubleshooting.md#logs) |
 
 ## Command line
 
 | Option | Effect |
 |---|---|
 | `[PORT]` | Web port (default 8844). |
-| `--indi-host HOST`, `--indi-port PORT` | Set the [INDI server](/indi) and save it. |
+| `--indi-host HOST`, `--indi-port PORT` | Set the [INDI server](./indi.md) and save it. |
 | `--help` | List all options. |
 
 Stopping with `Ctrl+C` or `systemctl stop` during a capture saves the stack first.

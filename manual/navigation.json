@@ -1,0 +1,39 @@
+{
+  "sections": [
+    {
+      "title": "Start Here",
+      "pages": [
+        {"id": "installation", "title": "Installation", "description": "Download Night Amplifier, run it on Linux or Windows, and open it from any phone, tablet or laptop on the network."},
+        {"id": "getting-started", "title": "Your First Stack", "description": "From connecting the camera to saving the picture: your first live stack at the telescope, step by step."},
+        {"id": "coming-from-other-software", "title": "Coming from Other Stacking Software", "description": "What works differently in Night Amplifier if you already live stack: calibration, alignment, stretch, files and mounts."}
+      ]
+    },
+    {
+      "title": "Observing",
+      "pages": [
+        {"id": "camera-and-capture", "title": "Camera & Capture", "description": "Connect a camera, set exposure, gain and binning, focus, and use a guide camera or the simulator."},
+        {"id": "stacking", "title": "Live Stacking", "description": "Deep Sky, Planetary, Comet and Wanderer stacking, frame weighting and rejection, and saving stacks and raw frames."},
+        {"id": "push-to", "title": "Push-To (Pro)", "description": "Set up plate solving, choose a target, and follow the arrow to it with a Dobsonian or another manual mount."},
+        {"id": "eyepiece-display", "title": "Eyepiece Display", "description": "Show the live picture on an eyepiece screen or share it with guests, and fit it to the display."}
+      ]
+    },
+    {
+      "title": "Image Settings",
+      "pages": [
+        {"id": "processing", "title": "Processing", "description": "Colour, black level, background and resolution: what each control does and when to change it."},
+        {"id": "noise-reduction", "title": "Noise Reduction (Pro)", "description": "Smooth background grain, bring out detail, and use AI denoising on a short stack."},
+        {"id": "sensor-corrections", "title": "Sensor Corrections", "description": "Remove hot pixels and row or column banding, and choose the Superpixel debayer."}
+      ]
+    },
+    {
+      "title": "Reference",
+      "pages": [
+        {"id": "interface", "title": "The Interface", "description": "The side panel, the live view and what each status bar message means."},
+        {"id": "indi", "title": "INDI Cameras", "description": "Connect a camera through an INDI server: automatic detection, choosing a server, and common problems."},
+        {"id": "pro", "title": "Night Amplifier Pro", "description": "What Pro adds, how to activate a licence, and what happens when it expires."},
+        {"id": "troubleshooting", "title": "Troubleshooting", "description": "Fixes for common camera, stacking and display problems, startup warnings, and where to find the logs."},
+        {"id": "system-dependencies", "title": "System Dependencies", "description": "Camera SDKs, udev rules, and the GPU and NPU drivers AI denoising can use, by operating system."}
+      ]
+    }
+  ]
+}
