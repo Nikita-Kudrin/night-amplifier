@@ -5,7 +5,7 @@
   "main": "index.js",
   "scripts": {
     "docs:dev": "vitepress dev",
-    "docs:build": "vitepress build && node scripts/check-anchors.mjs",
+    "docs:build": "node scripts/check-portable.mjs && vitepress build && node scripts/check-anchors.mjs",
     "docs:preview": "vitepress preview"
   },
   "keywords": [],
@@ -13,6 +13,7 @@
   "license": "ISC",
   "type": "commonjs",
   "devDependencies": {
+    "github-slugger": "^2.0.0",
     "rollup-plugin-license": "^3.7.2",
     "vitepress": "^1.6.4",
     "vue": "^3.5.35"

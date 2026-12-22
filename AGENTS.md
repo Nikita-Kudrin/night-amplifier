@@ -50,9 +50,12 @@ SOLID Principles:
 - Avoid deep nesting — use if+return to simplify.
 - ALWAYS prefer editing an existing file over creating a new one.
 - Update docs (*.md, especially the VitePress manual in `manual/`) after code changes, concisely.
+- `manual/*.md` is rendered twice: by VitePress for the app, and by skycontrast.com. Keep it plain GitHub Markdown: no
+  `:::`, `{{ }}` or `@include`; links as `./page.md#anchor` with GitHub's heading ids; images local. A new page needs an entry
+  in `manual/navigation.json`, whose title is the page's `#` heading. `scripts/check-portable.mjs` enforces this.
 - The manual is for someone who can use a telescope but has never stacked, then for the expert. Each control: what it
   does, when to change it, default and range (Pro builds ship their own: Pro's `tests/plugin_defaults.rs`); trade-offs
-  go in `::: details`, never a heading or a warning. Explain a term where a beginner first meets it. UI labels
+  go in `<details>`, never a heading or a warning. Explain a term where a beginner first meets it. UI labels
   verbatim; no internals, history or measurements. `getting-started.md` ("Your First Stack") changes only if the
   first stack does. `npm run docs:build` also fails on a link to a missing heading (`scripts/check-anchors.mjs`).
 - After big changes, run backend and frontend tests.

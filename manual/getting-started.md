@@ -2,11 +2,9 @@
 
 A camera takes the place of the eyepiece. Night Amplifier adds up its short exposures (**subs**) as they arrive, so noise fades and faint detail appears while you watch. This is live stacking.
 
-You need Night Amplifier [installed](/installation) and open in a browser, and a camera at the telescope's focus.
+You need Night Amplifier [installed](./installation.md) and open in a browser, and a camera at the telescope's focus.
 
-::: tip No camera or no clear sky?
-Practise indoors with the [simulated camera](/camera-and-capture#simulated-camera) and a folder of your own subs: connect it, then go to step 6.
-:::
+> **No camera or no clear sky?** Practise indoors with the [simulated camera](./camera-and-capture.md#simulated-camera) and a folder of your own subs: connect it, then go to step 6.
 
 ## 1. Connect the camera
 
@@ -30,7 +28,7 @@ Neither listed? Set about a quarter of the slider for now. Once you are in focus
 
 Start with something bright: the Orion Nebula (M42) in winter, the Hercules Cluster (M13), the Dumbbell (M27) or the Ring Nebula (M57) in summer, the core of the Andromeda Galaxy (M31) in autumn.
 
-Centre it in the live view. With Pro, [Push-To](/push-to) shows which way to push.
+Centre it in the live view. With Pro, [Push-To](./push-to.md) shows which way to push.
 
 ## 5. Set the exposure
 
@@ -62,9 +60,9 @@ Set **Type** to **Deep Sky** and **Capture mode** to **Stacking**. If you clicke
 |---|---|
 | `Rejected` climbs with `Total` | Too few stars, or they are stretched. Go back to step 5 and check focus. |
 | Sky too bright | Next to **Color mode**, choose **Star Fields**. |
-| Grain | Keep stacking first. With Pro, then raise [Background Grain](/noise-reduction#background-grain). |
+| Grain | Keep stacking first. With Pro, then raise [Background Grain](./noise-reduction.md#background-grain). |
 
-Leave the other settings alone for now; the defaults suit most targets. More in [Troubleshooting](/troubleshooting).
+Leave the other settings alone for now; the defaults suit most targets. More in [Troubleshooting](./troubleshooting.md).
 
 ## 8. Save it
 
@@ -72,6 +70,6 @@ Turn on **Settings → Storage → Save Stacked Image** *before* you stop: it is
 
 ## Next
 
-- Move from target to target without restarting: [Wanderer](/stacking#wanderer-mode).
-- Share the view with guests or use an eyepiece screen: [Eyepiece Display](/eyepiece-display).
-- What each control does: [Camera & Capture](/camera-and-capture) and [Live Stacking](/stacking).
+- Move from target to target without restarting: [Wanderer](./stacking.md#wanderer-mode).
+- Share the view with guests or use an eyepiece screen: [Eyepiece Display](./eyepiece-display.md).
+- What each control does: [Camera & Capture](./camera-and-capture.md) and [Live Stacking](./stacking.md).

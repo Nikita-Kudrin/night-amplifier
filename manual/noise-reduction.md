@@ -17,13 +17,16 @@ Brings out lanes, knots and spiral arms without touching the background or stars
 ## AI denoising
 **Settings → Advanced → AI denoising** (off). Removes the fine grain and colour speckle of a short stack. Try it when you have only a few frames. It takes the most computing power of all filters, so the picture refreshes more slowly on a small board.
 
-::: details Details
+<details>
+<summary>Details</summary>
+
 - While it runs it replaces Structure strength and Detail. Background Grain keeps working.
 - Skipped in Focus/Finder mode, on the guide camera and for Planetary.
-- **Settings → Advanced → AI compute** chooses the processor. **Auto** takes the fastest one measured on first start, leaving the CPU free for stacking. After installing a driver, press **Measure again**. Drivers: [System dependencies](/system-dependencies).
-:::
+- **Settings → Advanced → AI compute** chooses the processor. **Auto** takes the fastest one measured on first start, leaving the CPU free for stacking. After installing a driver, press **Measure again**. Drivers: [System dependencies](./system-dependencies.md).
+
+</details>
 
 ## Not noise
-Coloured dots: hot pixels, see [Sensor Corrections](/sensor-corrections#hot-pixels). Banding: Row/Column Pattern Removal.
+Coloured dots: hot pixels, see [Sensor Corrections](./sensor-corrections.md#hot-pixels). Banding: Row/Column Pattern Removal.
 
 There is no colour smoothing, by design: it would dull the colours of targets and stars.

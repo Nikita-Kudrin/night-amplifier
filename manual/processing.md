@@ -1,6 +1,6 @@
 # Processing
 
-**Settings → Processing.** How the picture looks on screen. Raw frames are never changed. Greyed controls are held by [Focus/Finder mode](/camera-and-capture#focus-finder-mode) or not used by Planetary.
+**Settings → Processing.** How the picture looks on screen. Raw frames are never changed. Greyed controls are held by [Focus/Finder mode](./camera-and-capture.md#focusfinder-mode) or not used by Planetary.
 
 ## Colour
 
@@ -16,11 +16,14 @@ How dark the sky looks. Most useful on OLED screens and at the eyepiece.
 
 **Black floor** (−3 %): sets where black sits. Lower it for a darker sky without dimming the target; raise it above 0 if the sky shows hard black dots.
 
-::: details Details
+<details>
+<summary>Details</summary>
+
 - **Below 0** (down to −4.5 %): darkens the sky only. No effect for Planetary or with Color mode off.
 - **Above 0**: keeps the darkest pixels just above black, because an OLED switches a black pixel fully off.
 - **Darker sky** (off): lets a floor below 0 reach true black. The deepest sky, but it brings black dots back.
-:::
+
+</details>
 
 **Dithering** (on): prevents banding on smooth skies. Full effect only on `/eyepiece`.
 
@@ -30,11 +33,14 @@ How dark the sky looks. Most useful on OLED screens and at the eyepiece.
 
 **Background Subtraction** *(Pro, on)*: removes light pollution, moon glow and vignetting gradients. Leave it on; turn it off to check whether it takes light from a large nebula that fills the frame.
 
-::: details Details
+<details>
+<summary>Details</summary>
+
 - **Algorithm**: **RBF (Quality)** (default) is smooth, with no seams. **Grid (Fast)** follows a steep fall-off at the frame edge more closely.
 - The target is kept out. With plate solving installed, so is every catalogued object in the field.
 - An uncatalogued nebula touching the edge may be partly removed. A cloud in the middle of the frame is kept as if it were a target.
-:::
+
+</details>
 
 Neither is used for Planetary.
 

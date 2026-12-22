@@ -4,6 +4,7 @@ import {readdirSync, readFileSync} from 'node:fs'
 
 const DIST = new URL('../.vitepress/dist/', import.meta.url)
 const BASE = '/night-amplifier/'
+const SITE = new URL(BASE, 'http://manual.invalid')
 
 const pages = new Map(
     readdirSync(DIST)
@@ -19,8 +20,9 @@ const pages = new Map(
 const broken = []
 for (const [page, {links}] of pages) {
     for (const [, path, anchor] of links) {
-        if (path && !path.startsWith(BASE)) continue
-        const target = path ? path.slice(BASE.length).replace(/\.html$/, '') || 'index' : page
+        const {origin, pathname} = new URL(path || page, SITE)
+        if (origin !== SITE.origin || !pathname.startsWith(BASE)) continue
+        const target = pathname.slice(BASE.length).replace(/\.html$/, '') || 'index'
         if (!pages.get(target)?.ids.has(decodeURIComponent(anchor))) {
             broken.push(`  ${page}.md links to /${target}#${anchor}`)
         }

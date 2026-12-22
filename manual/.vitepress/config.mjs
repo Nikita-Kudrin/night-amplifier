@@ -1,6 +1,8 @@
 import { defineConfig } from 'vitepress'
+import { slug } from 'github-slugger'
 import license from 'rollup-plugin-license'
 import { ALLOWED_LICENSES, licenseNotice } from '../../web/build/licenseNotice'
+import navigation from '../navigation.json'
 
 // The npm packages the manual ships (it is embedded in the binary), for `licenses.txt`; the
 // notice template is the web UI's. Client build only: the SSR bundle renders pages at build
@@ -27,6 +29,8 @@ export default defineConfig({
   title: "Night Amplifier",
   description: "User Manual for Night Amplifier",
   base: '/night-amplifier/', // For github pages
+  // GitHub's heading ids, so one `#anchor` works here, on GitHub and on skycontrast.com.
+  markdown: { anchor: { slugify: slug } },
   vite: { plugins: [thirdPartyNotice] },
   themeConfig: {
     // https://vitepress.dev/reference/default-theme-config
@@ -39,43 +43,10 @@ export default defineConfig({
 
     search: { provider: 'local' },
 
-    sidebar: [
-      {
-        text: 'Start Here',
-        items: [
-          { text: 'Installation', link: '/installation' },
-          { text: 'Your First Stack', link: '/getting-started' },
-          { text: 'Coming from Other EAA Software', link: '/coming-from-other-software' }
-        ]
-      },
-      {
-        text: 'Observing',
-        items: [
-          { text: 'Camera & Capture', link: '/camera-and-capture' },
-          { text: 'Live Stacking', link: '/stacking' },
-          { text: 'Push-To (Pro)', link: '/push-to' },
-          { text: 'Eyepiece Display', link: '/eyepiece-display' }
-        ]
-      },
-      {
-        text: 'Image Settings',
-        items: [
-          { text: 'Processing', link: '/processing' },
-          { text: 'Noise Reduction (Pro)', link: '/noise-reduction' },
-          { text: 'Sensor Corrections', link: '/sensor-corrections' }
-        ]
-      },
-      {
-        text: 'Reference',
-        items: [
-          { text: 'The Interface', link: '/interface' },
-          { text: 'INDI Cameras', link: '/indi' },
-          { text: 'Night Amplifier Pro', link: '/pro' },
-          { text: 'Troubleshooting', link: '/troubleshooting' },
-          { text: 'System Dependencies', link: '/system-dependencies' }
-        ]
-      }
-    ],
+    sidebar: navigation.sections.map(({ title, pages }) => ({
+      text: title,
+      items: pages.map((page) => ({ text: page.title, link: `/${page.id}` })),
+    })),
 
     socialLinks: [
       { icon: 'github', link: 'https://github.com/Nikita-Kudrin/night-amplifier' }
