@@ -559,6 +559,7 @@ pub fn create_camera_info(
         hcg_gain: 120,
         sensor_modes: Vec::new(),
         serial: None,
+        link: crate::camera::CameraLink::Usb,
     }
 }
 

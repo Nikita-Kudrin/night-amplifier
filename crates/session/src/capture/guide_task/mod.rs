@@ -21,6 +21,7 @@ use std::time::Duration;
 use tracing::{debug, error, info, warn};
 
 use super::analysis::PreviewAnalysis;
+use super::refusals::{back_off, ConfigRefusals, ERROR_BACKOFF, REJECTED_CONFIG_BACKOFF};
 use super::solving::{self, SolveSource};
 use super::stage_config;
 use super::stall::{handle_stall, StallSite, StallTracker, StallVerdict};
@@ -32,15 +33,6 @@ use crate::error::ApiError;
 use crate::state::{
     AppState, CameraOp, CameraRole, ConnectedCameraInfo, GuideLoopTicket, RawSessionResume,
 };
-
-/// How long the loop waits before retrying after a recoverable capture error, so a
-/// camera erroring instantly cannot spin a core.
-const ERROR_BACKOFF: Duration = Duration::from_millis(500);
-
-/// Longer wait after the camera rejected the capture config. Retrying that fast is
-/// pointless — nothing changes until the user edits a setting — but the loop keeps
-/// polling so it recovers the moment they do.
-const REJECTED_CONFIG_BACKOFF: Duration = Duration::from_secs(2);
 
 /// Start the guide loop for a connected guide camera. Returns `false`, starting nothing,
 /// while a loop is already registered — starting, running, or winding down on its own: a
@@ -254,8 +246,7 @@ pub(super) fn run(
     let mut cfa_pipeline = None;
     let mut disk = GuideDiskSession::new(resume);
     let mut frame_number: u64 = disk.first_frame_number() - 1;
-    // The config error already reported, so the same one is not reported again.
-    let mut rejected_config: Option<String> = None;
+    let mut refusals = ConfigRefusals::default();
     let mut cooler = GuideCooler::default();
     let mut sensor = SensorReadout::default();
     let mut stalls = StallTracker::for_camera(state, CameraRole::Guide, &camera_info.info.name);
@@ -300,7 +291,7 @@ pub(super) fn run(
         super::config_overrides::apply_guide_acquisition_override(&mut config);
 
         frame_number += 1;
-        let watchdog_timeout = capture_watchdog_timeout(&config, &camera_info.info);
+        let watchdog_timeout = capture_watchdog_timeout(&config, camera.info());
         let (returned, result) = match capture_frame_bounded(
             camera,
             config,
@@ -337,28 +328,16 @@ pub(super) fn run(
                     continue;
                 }
                 if let night_amplifier_core::camera::CameraError::InvalidParameter { .. } = e {
-                    // The camera rejected the config, so it will reject the identical
-                    // one next frame too. Report it once and idle instead of filling
-                    // the log at 2 Hz — the loop stays up because a settings edit is
-                    // exactly how the user fixes this.
-                    let message = e.to_string();
-                    if rejected_config.as_deref() != Some(&message) {
-                        error!(error = %e, "Guide camera rejected its capture settings");
-                        state.send_error(format!(
-                            "Guide camera '{}' rejected its settings: {}",
-                            camera_info.info.name, e
-                        ));
-                        rejected_config = Some(message);
-                    }
-                    std::thread::sleep(REJECTED_CONFIG_BACKOFF);
+                    refusals.report(state, CameraRole::Guide, &camera_info.info.name, &e);
+                    back_off(REJECTED_CONFIG_BACKOFF, || cancel.load(Ordering::SeqCst));
                     continue;
                 }
                 warn!(error = %e, "Guide frame capture failed");
-                std::thread::sleep(ERROR_BACKOFF);
+                back_off(ERROR_BACKOFF, || cancel.load(Ordering::SeqCst));
                 continue;
             }
         };
-        rejected_config = None;
+        refusals.frame_delivered();
         stalls.frame_delivered();
         if !std::mem::replace(&mut delivered, true) {
             camera_health::frame_arrived(state, CameraRole::Guide, &camera_info.info.name);

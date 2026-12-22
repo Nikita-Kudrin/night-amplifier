@@ -10,6 +10,7 @@ use tracing::{debug, error, warn};
 use super::channel::{self, CapturedFrame, QueueDepth};
 use super::config_overrides::*;
 use super::drop_log::DropLog;
+use super::refusals::{back_off, ConfigRefusals, ERROR_BACKOFF, REJECTED_CONFIG_BACKOFF};
 use super::stall::{handle_stall, StallSite, StallTracker, StallVerdict};
 use super::storage;
 use super::watchdog::*;
@@ -67,6 +68,7 @@ fn after_failure(
     e: CameraError,
     camera: &dyn Camera,
     stalls: &mut StallTracker,
+    refusals: &mut ConfigRefusals,
     state: &Arc<AppState>,
     stacking: bool,
 ) -> AfterFailure {
@@ -92,12 +94,25 @@ fn after_failure(
         return AfterFailure::Next;
     }
 
+    if let CameraError::InvalidParameter { .. } = e {
+        if refusals.report(state, CameraRole::Main, &camera.info().name, &e) {
+            state.frame_rejected(stacking, format!("Capture failed: {e}"));
+        }
+        back_off(REJECTED_CONFIG_BACKOFF, || state.is_cancelled());
+        return AfterFailure::Next;
+    }
+
     warn!(error = %e, "Frame capture failed");
-    state.frame_rejected(stacking, format!("Capture failed: {}", e));
+    state.frame_rejected(stacking, format!("Capture failed: {e}"));
     if storage::should_stop_on_errors(state) {
-        error!("Too many capture failures, stopping");
-        state.send_error("Too many capture failures, stopping".to_string());
+        error!(error = %e, "Too many capture failures, stopping");
+        state.send_error(format!("Too many capture failures, stopping: {e}"));
         return AfterFailure::Stop;
+    }
+    // A session with a stack is never stopped over a burst, so an exposure refused at once
+    // would be retried as fast as the driver answers.
+    if state.stats.counts().stacked > 0 {
+        back_off(ERROR_BACKOFF, || state.is_cancelled());
     }
     AfterFailure::Next
 }
@@ -129,6 +144,7 @@ pub(crate) fn run_capture_task(
     let mut camera_ok = true;
     let mut storage_drops = DropLog::default();
     let mut stalls = StallTracker::for_camera(&state, CameraRole::Main, &camera.info().name);
+    let mut refusals = ConfigRefusals::default();
 
     loop {
         if state.is_cancelled() {
@@ -156,7 +172,7 @@ pub(crate) fn run_capture_task(
 
         // Capture a frame (blocking FFI call, bounded so a stuck SDK call
         // can't freeze the pipeline indefinitely — see capture_frame_bounded).
-        let watchdog_timeout = capture_watchdog_timeout(&capture_config, &camera_info.info);
+        let watchdog_timeout = capture_watchdog_timeout(&capture_config, camera.info());
         let (new_camera, capture_result) = match capture_frame_bounded(
             camera,
             capture_config,
@@ -175,7 +191,7 @@ pub(crate) fn run_capture_task(
 
         let raw_frame = match capture_result {
             Ok(f) => f,
-            Err(e) => match after_failure(e, camera.as_ref(), &mut stalls, &state, settings.stacking) {
+            Err(e) => match after_failure(e, camera.as_ref(), &mut stalls, &mut refusals, &state, settings.stacking) {
                 AfterFailure::Next => continue,
                 AfterFailure::Stop => break,
                 AfterFailure::Fault => {
@@ -186,6 +202,7 @@ pub(crate) fn run_capture_task(
         };
 
         stalls.frame_delivered();
+        refusals.frame_delivered();
 
         if state.is_cancelled() {
             break;

@@ -32,12 +32,13 @@ pub(crate) const WATCHDOG_SLACK: Duration = Duration::from_secs(3);
 /// watchdog fired first — 7.6 s at a 0.5 s exposure against a 120 s internal budget —
 /// every lost frame cost the whole handle and a reconnect. Now a frame that is merely
 /// not coming is the shim's to recover in place, and only a call that does not return
-/// at all reaches this.
+/// at all reaches this. `info` is the open camera's own: the shim budgets by it, and one that
+/// learns its sensor's size from a frame outgrows the copy recorded at Connect.
 pub(crate) fn capture_watchdog_timeout(
     config: &night_amplifier_core::camera::CaptureConfig,
     info: &night_amplifier_core::camera::CameraInfo,
 ) -> Duration {
-    config.stall_budget(config.frame_bytes(info)) + WATCHDOG_SLACK
+    config.stall_budget_over(info.link, config.frame_bytes(info)) + WATCHDOG_SLACK
 }
 
 pub(crate) enum StatusPollOutcome {

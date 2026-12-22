@@ -93,6 +93,12 @@ pub(crate) trait SdkExposure {
     /// expects. Asked once the exposure has started: some SDKs only know it then.
     fn frame_len(&mut self, config: &CaptureConfig) -> CameraResult<usize>;
 
+    /// Frames come as [`Poll::Delivered`], in buffers of their own: none is set aside (INDI
+    /// zeroed a whole frame's buffer per capture that it never wrote).
+    fn delivers_frames(&self) -> bool {
+        false
+    }
+
     fn poll(&mut self, progress: &Progress, buffer: &mut [u8]) -> Poll;
 
     /// After a single exposure delivered its frame.
@@ -165,8 +171,8 @@ impl ExposureLoop {
         }
 
         let len = sdk.frame_len(config)?;
-        let mut buffer = self.buffers.get(len);
-        let budget = config.stall_budget(len);
+        let mut buffer = self.buffers.get(if sdk.delivers_frames() { 0 } else { len });
+        let budget = config.stall_budget_over(sdk.info().link, len);
         let frame = loop {
             if self.cancel_flag.load(Ordering::SeqCst) {
                 return Err(self.give_up(sdk, acquisition, CameraError::Cancelled));
@@ -198,6 +204,11 @@ impl ExposureLoop {
                 } => {
                     if stream_ended {
                         self.streaming = false;
+                    }
+                    // Refused after `apply` returned (INDI echoes a value before its Alert):
+                    // the camera holds something else, so the next capture applies again.
+                    if matches!(error, CameraError::InvalidParameter { .. }) {
+                        self.last_applied = None;
                     }
                     return Err(error);
                 }

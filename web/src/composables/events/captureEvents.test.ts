@@ -52,6 +52,17 @@ describe('captureEvents sync snapshot', () => {
         expect(state.frameCount.value).toBe(0)
     })
 
+    // A driver's refusal rides on `frame_rejected`, under `reason`: read as the other event's
+    // field, it never reached the status bar.
+    it('takes the reason a camera gave for a frame it did not deliver', () => {
+        const {state, send} = captureEvents()
+        send({type: 'frame_rejected', frame_number: 3, stacked_count: 2, rejected_count: 1, reason: 'Capture failed: out of range'})
+
+        expect(state.lastRejectionReason.value).toBe('Capture failed: out of range')
+        send({type: 'frame_captured', frame_number: 4, stacked_count: 3, rejected_count: 1})
+        expect(state.lastRejectionReason.value).toBe('Capture failed: out of range')
+    })
+
     // The snapshot sends the state first: a capture starting zeroes the counts, then the
     // counts the server holds land on top.
     it('keeps the restated counts after a snapshot state of Starting', () => {

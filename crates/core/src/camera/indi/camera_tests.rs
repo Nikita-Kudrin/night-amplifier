@@ -19,7 +19,7 @@ fn endpoint(port: u16) -> IndiEndpoint {
     }
 }
 
-async fn camera_on(driver: &Arc<FakeCcd>) -> IndiCamera {
+pub(in crate::camera::indi) async fn camera_on(driver: &Arc<FakeCcd>) -> IndiCamera {
     let port = driver.serve().await;
     let camera = IndiCamera::connect(&endpoint(port), 0).await.unwrap();
     assert_eq!(driver.settled().await.last().map(String::as_str), Some("enableBLOB CCD1"));
@@ -27,7 +27,7 @@ async fn camera_on(driver: &Arc<FakeCcd>) -> IndiCamera {
     camera
 }
 
-fn config(acquisition: AcquisitionMode, exposure_us: u64) -> CaptureConfig {
+pub(in crate::camera::indi) fn config(acquisition: AcquisitionMode, exposure_us: u64) -> CaptureConfig {
     CaptureConfig {
         exposure_us,
         acquisition,
@@ -265,4 +265,154 @@ async fn a_binned_roi_is_sent_in_unbinned_pixels() {
     let frame: Vec<_> = driver.last_numbers("CCD_FRAME").into_iter().map(|(name, value)| (name, value as u32)).collect();
     let expected = [("X", 4), ("Y", 0), ("WIDTH", 4), ("HEIGHT", 4)].map(|(name, value)| (name.to_string(), value));
     assert_eq!(frame, expected);
+}
+
+/// A value the driver refuses (Alert, its reason in the message) fails the capture before
+/// any exposure: an offset out of range used to capture on at the old offset.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_setting_the_driver_refuses_fails_the_capture_at_once_with_its_reason() {
+    let driver = Arc::new(FakeCcd::default().refusing("CCD_OFFSET", "Offset out of range"));
+    let mut camera = camera_on(&driver).await;
+    let started = std::time::Instant::now();
+
+    let refused = camera.capture(&config(AcquisitionMode::Snap, 30_000_000));
+    let Err(CameraError::InvalidParameter { name, message }) = refused else { panic!("{refused:?}") };
+    assert_eq!((name.as_str(), message.as_str()), ("CCD_OFFSET", "Offset out of range"));
+    assert!(started.elapsed() < Duration::from_secs(1), "waited {:?}", started.elapsed());
+    assert_eq!(driver.count("newNumberVector CCD_EXPOSURE"), 0);
+}
+
+/// The simulator echoes an out-of-range `CCD_FRAME` Ok, then puts it in Alert: the echo is
+/// no verdict, and a capture refused after it applies its config again next time.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_refusal_after_an_echo_fails_the_capture_and_is_tried_again_next_time() {
+    let reason = "Error: Invalid range for Offset. Valid range is from 0 to 6000. Requested value is 9000";
+    let driver = Arc::new(FakeCcd::default().refusing_after_an_echo("CCD_OFFSET", reason));
+    let mut camera = camera_on(&driver).await;
+
+    for attempt in 1..=2 {
+        let refused = camera.capture(&config(AcquisitionMode::Snap, 30_000_000));
+        let Err(CameraError::InvalidParameter { name, message }) = refused else { panic!("{refused:?}") };
+        assert_eq!((name.as_str(), message.as_str()), ("CCD_OFFSET", reason));
+        assert_eq!(driver.count("newNumberVector CCD_OFFSET"), attempt);
+    }
+}
+
+/// libindi says why it refused an exposure in a `<message>` before the Alert, which itself
+/// carries none; the capture used to wait out its whole stall budget.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_refused_exposure_fails_at_once_with_the_driver_s_message() {
+    let driver = Arc::new(FakeCcd::default().refusing("CCD_EXPOSURE", "Requested exposure value (30) seconds out of bounds"));
+    let mut camera = camera_on(&driver).await;
+    let started = std::time::Instant::now();
+
+    let refused = camera.capture(&config(AcquisitionMode::Snap, 30_000_000));
+    let Err(CameraError::ExposureFailed(message)) = refused else { panic!("{refused:?}") };
+    assert!(message.contains("out of bounds"), "{message}");
+    assert!(started.elapsed() < Duration::from_secs(1), "waited {:?}", started.elapsed());
+}
+
+/// Not every driver answers each setting: the capture waits a bounded time, then exposes.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_driver_that_never_answers_its_settings_still_captures() {
+    let driver = Arc::new(FakeCcd::default().unanswering());
+    let mut camera = camera_on(&driver).await;
+    let started = std::time::Instant::now();
+
+    let frame = camera.capture(&config(AcquisitionMode::Snap, 1_000)).unwrap();
+    assert_eq!((frame.width, frame.height), (WIDTH as u32, HEIGHT as u32));
+    assert!(started.elapsed() < crate::camera::indi::exposure::ANSWER_WAIT + Duration::from_secs(1), "waited {:?}", started.elapsed());
+}
+
+/// Another client's frame, or one of an exposure aborted before this one, shares the BLOB;
+/// its `EXPTIME` gives it away, and the capture waits for its own.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_frame_of_another_exposure_is_passed_over() {
+    let driver = Arc::new(FakeCcd::default().foreign_frame_first());
+    let mut camera = camera_on(&driver).await;
+
+    let frame = camera.capture(&config(AcquisitionMode::Snap, 1_000)).unwrap();
+    assert_eq!((frame.width, frame.height), (WIDTH as u32, HEIGHT as u32));
+    assert_eq!(driver.count("newNumberVector CCD_EXPOSURE"), 1);
+}
+
+/// A driver that read the whole sensor for a crop fails the capture rather than hand the
+/// stack a frame of another size.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_frame_of_another_size_fails_the_capture() {
+    let driver = Arc::new(FakeCcd::default().ignoring_the_crop());
+    let mut camera = camera_on(&driver).await;
+    let cropped = CaptureConfig { roi: Some((0, 0, 4, 2)), ..config(AcquisitionMode::Snap, 1_000) };
+
+    let failed = camera.capture(&cropped);
+    let Err(CameraError::ExposureFailed(message)) = failed else { panic!("{failed:?}") };
+    assert!(message.contains("8x4 frame for a 4x2 one"), "{message}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_frame_shorter_than_its_blob_says_fails_the_capture() {
+    let driver = Arc::new(FakeCcd::default().truncating());
+    let mut camera = camera_on(&driver).await;
+
+    let failed = camera.capture(&config(AcquisitionMode::Snap, 1_000));
+    let Err(CameraError::ExposureFailed(message)) = failed else { panic!("{failed:?}") };
+    assert!(message.contains("bytes arrived as"), "{message}");
+}
+
+/// The server going away mid-exposure is a lost camera at once, not a 30 s stall.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_server_that_hangs_up_mid_exposure_is_a_disconnect_at_once() {
+    let driver = Arc::new(FakeCcd::default().hanging_up_on_exposure());
+    let mut camera = camera_on(&driver).await;
+    let started = std::time::Instant::now();
+
+    let lost = camera.capture(&config(AcquisitionMode::Snap, 30_000_000));
+    assert!(matches!(lost, Err(CameraError::Disconnected)), "{lost:?}");
+    assert!(started.elapsed() < Duration::from_secs(2), "waited {:?}", started.elapsed());
+    let again = camera.capture(&config(AcquisitionMode::Snap, 1_000));
+    assert!(matches!(again, Err(CameraError::Disconnected)), "{again:?}");
+}
+
+/// An offset is held to the range the driver reports: libindi refuses one past it whole.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_offset_past_the_driver_s_range_is_sent_at_its_limit() {
+    let driver = Arc::new(FakeCcd::default());
+    let mut camera = camera_on(&driver).await;
+
+    camera.capture(&CaptureConfig { offset: 9_000, ..config(AcquisitionMode::Snap, 1_000) }).unwrap();
+    assert_eq!(driver.last_numbers("CCD_OFFSET"), [("OFFSET".to_string(), 6000.0)]);
+}
+
+/// ZWO's and Player One's drivers keep gain and offset in `CCD_CONTROLS`: the camera reads
+/// its gain range there and sets both there, clamped like any other.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gain_and_offset_kept_in_ccd_controls_are_read_and_set_there() {
+    let driver = Arc::new(FakeCcd::default().controls());
+    let mut camera = camera_on(&driver).await;
+    assert_eq!(camera.info().max_gain, 570);
+
+    camera.capture(&CaptureConfig { gain: 400, offset: 200, ..config(AcquisitionMode::Snap, 1_000) }).unwrap();
+    driver.settled().await;
+    let sent = [("Gain".to_string(), 400.0), ("Offset".to_string(), 80.0)];
+    assert_eq!(driver.all_numbers("CCD_CONTROLS"), sent);
+    assert_eq!(driver.count("newNumberVector CCD_GAIN") + driver.count("newNumberVector CCD_OFFSET"), 0);
+    let status = camera.status().unwrap();
+    assert_eq!((status.current_gain, status.current_offset), (400, 80));
+}
+
+/// Disconnect switches the cooler off and closes at once (`disconnect_without_warmup`): the
+/// close aborted the writer first, and 49 in 50 such commands never left.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_last_command_before_a_close_reaches_the_driver() {
+    for round in 0..20 {
+        let driver = Arc::new(FakeCcd::default());
+        let mut camera = camera_on(&driver).await;
+        std::thread::spawn(move || {
+            camera.set_target_temperature(20.0).unwrap();
+            camera.close().unwrap();
+        })
+        .join()
+        .expect("no panic");
+        assert_eq!(driver.settled().await, ["newNumberVector CCD_TEMPERATURE"], "round {round}");
+    }
 }

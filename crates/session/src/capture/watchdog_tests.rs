@@ -3,8 +3,8 @@
 
 use night_amplifier_core::camera::testing::{Exposure, FakeCamera};
 use night_amplifier_core::camera::{
-    Camera, CameraInfo, CaptureConfig, ImageFormat, FRAME_STALL_ALLOWANCE,
-    TRANSFER_FLOOR_BYTES_PER_SEC,
+    Camera, CameraInfo, CameraLink, CaptureConfig, ImageFormat, FRAME_STALL_ALLOWANCE,
+    NETWORK_FLOOR_BYTES_PER_SEC, TRANSFER_FLOOR_BYTES_PER_SEC,
 };
 use crate::capture::channel::{PipelineCapacities, QueueDepth};
 use crate::capture::stall::{EscalationReason, StallSite, StallTracker, StallVerdict, STALL_ESCALATION};
@@ -64,15 +64,21 @@ fn stall_budget_at_the_field_cases() {
     );
 }
 
-/// Swept rather than sampled: at every exposure and frame size the shim's budget
+/// Swept rather than sampled: at every exposure, frame size and link the shim's budget
 /// covers the exposure and the transfer, and the watchdog sits above it by the slack.
-/// The watchdog firing first is the failure this whole ladder exists to remove.
+/// The watchdog firing first is the failure this whole ladder exists to remove. A network
+/// frame is base64 (4 bytes per 3) at the network floor.
 #[test]
 fn the_watchdog_stays_above_the_stall_budget_everywhere() {
     let exposures_us = [0, 1_000, 10_000, 100_000, 500_000, 1_000_000, 5_000_000, 30_000_000, 600_000_000];
     let frame_sizes_mb = [1, 8, 18, 36, 61, 130];
-    for exposure_us in exposures_us {
-        for size_mb in frame_sizes_mb {
+    let links = [
+        (CameraLink::Usb, 1.0, TRANSFER_FLOOR_BYTES_PER_SEC),
+        (CameraLink::Network, 4.0 / 3.0, NETWORK_FLOOR_BYTES_PER_SEC),
+    ];
+    let cases = exposures_us.into_iter().flat_map(|e| frame_sizes_mb.into_iter().map(move |s| (e, s)));
+    for (exposure_us, size_mb) in cases {
+        for (link, inflation, floor_bytes_per_sec) in links {
             let config = CaptureConfig {
                 exposure_us,
                 format: ImageFormat::Raw8,
@@ -81,23 +87,36 @@ fn the_watchdog_stays_above_the_stall_budget_everywhere() {
             let info = CameraInfo {
                 max_width: (size_mb * MB) as u32,
                 max_height: 1,
+                link,
                 ..Default::default()
             };
             let bytes = config.frame_bytes(&info);
-            let budget = config.stall_budget(bytes);
-            let transfer = Duration::from_secs_f64(bytes as f64 / TRANSFER_FLOOR_BYTES_PER_SEC as f64);
+            let budget = config.stall_budget_over(link, bytes);
+            let transfer = Duration::from_secs_f64(bytes as f64 * inflation / floor_bytes_per_sec as f64);
             let floor = Duration::from_micros(exposure_us) + FRAME_STALL_ALLOWANCE + transfer;
             assert!(
                 budget + Duration::from_millis(1) >= floor,
-                "{exposure_us} us / {size_mb} MB: budget {budget:?} below {floor:?}"
+                "{exposure_us} us / {size_mb} MB / {link:?}: budget {budget:?} below {floor:?}"
             );
             assert_eq!(
                 capture_watchdog_timeout(&config, &info),
                 budget + WATCHDOG_SLACK,
-                "{exposure_us} us / {size_mb} MB"
+                "{exposure_us} us / {size_mb} MB / {link:?}"
             );
         }
     }
+}
+
+/// A 26 MP INDI frame is 70 MB of base64: 17.5 s at the network floor, where the USB
+/// floor's 5.2 s for its 52 MB timed out a frame still arriving over Wi-Fi.
+#[test]
+fn a_network_frame_is_given_its_base64_and_the_network_floor() {
+    let config = raw16(1_000_000);
+    let info = CameraInfo { max_width: 6248, max_height: 4176, link: CameraLink::Network, ..Default::default() };
+    let budget = config.stall_budget_over(info.link, config.frame_bytes(&info));
+    let expected = Duration::from_secs(1) + FRAME_STALL_ALLOWANCE + Duration::from_millis(17_394);
+    assert!(budget.abs_diff(expected) < Duration::from_millis(5), "{budget:?}");
+    assert!(budget > config.stall_budget(config.frame_bytes(&info)) + Duration::from_secs(12));
 }
 
 #[test]
@@ -264,20 +283,20 @@ fn connected(info: &CameraInfo, role: CameraRole) -> ConnectedCameraInfo {
     }
 }
 
-struct MainLoopRun {
-    returned_handle: bool,
-    frames: usize,
-    delivered: u64,
-    events: Vec<ServerEvent>,
-    fault_streak: Option<u32>,
+pub(super) struct MainLoopRun {
+    pub returned_handle: bool,
+    pub frames: usize,
+    pub delivered: u64,
+    pub events: Vec<ServerEvent>,
+    pub fault_streak: Option<u32>,
 }
 
-async fn drive_main_loop(steps: Vec<Exposure>, extra_frames: usize) -> MainLoopRun {
+pub(super) async fn drive_main_loop(steps: Vec<Exposure>, extra_frames: usize) -> MainLoopRun {
     let (state, _dw) = AppState::new_for_testing();
     drive_main_loop_on(Arc::new(state), steps, extra_frames).await
 }
 
-async fn drive_main_loop_on(state: Arc<AppState>, steps: Vec<Exposure>, extra_frames: usize) -> MainLoopRun {
+pub(super) async fn drive_main_loop_on(state: Arc<AppState>, steps: Vec<Exposure>, extra_frames: usize) -> MainLoopRun {
     let mut events = state.subscribe_events();
 
     let camera = {
@@ -430,7 +449,7 @@ fn distrust_restarts(state: &AppState, role: CameraRole, camera_name: &str) {
     }
 }
 
-async fn run_guide_loop_on(
+pub(super) async fn run_guide_loop_on(
     state: &Arc<AppState>,
     steps: Vec<Exposure>,
     extra_frames: usize,

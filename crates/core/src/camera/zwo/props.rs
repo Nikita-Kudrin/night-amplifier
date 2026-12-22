@@ -74,5 +74,6 @@ pub(crate) fn camera_info_from_properties(info: &CameraInfoASI, id: i32) -> Came
         hcg_gain: 100,
         sensor_modes: Vec::new(),
         serial: None,
+        link: crate::camera::CameraLink::Usb,
     }
 }

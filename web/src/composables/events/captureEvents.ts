@@ -121,9 +121,8 @@ export function createCaptureEvents() {
         frameCount.value = data.frame_number
         stackedCount.value = data.stacked_count
         rejectedCount.value = data.rejected_count
-        if ('rejection_reason' in data && data.rejection_reason) {
-            lastRejectionReason.value = data.rejection_reason
-        }
+        const reason = data.type === 'frame_rejected' ? data.reason : data.rejection_reason
+        if (reason) lastRejectionReason.value = reason
     }
 
     const handlers = {

@@ -7,11 +7,11 @@
 use std::collections::{BTreeSet, HashMap};
 use std::time::Duration;
 
-use night_amplifier::indi::client::apply_message;
+use night_amplifier::indi::client::{apply_message, IndiEvent};
 use night_amplifier::indi::device::{IndiDevice, IndiProperty};
 use night_amplifier::indi::testing::{shapes, FAKE_CCD};
 use night_amplifier::indi::xml::{parse_message, IndiMessage, PropertyState, SwitchState};
-use night_amplifier::indi::xml_stream::ElementStream;
+use night_amplifier::indi::xml_stream::{text, ElementStream};
 
 use super::harness::{Driver, IndiSim, READY_WITHIN};
 use super::oracle::{fits_bytes, header_value};
@@ -23,7 +23,7 @@ fn device_from(xml: &str) -> IndiDevice {
     let mut stream = ElementStream::new();
     stream.push(xml.as_bytes());
     let mut devices = HashMap::new();
-    for element in stream.drain() {
+    for element in stream.drain().into_iter().map(text) {
         let message = parse_message(&element).unwrap_or_else(|e| panic!("the fake sent unparsable XML ({e}): {element}"));
         apply_message(&mut devices, &message);
     }
@@ -145,4 +145,25 @@ async fn the_fake_s_blob_formats_are_the_simulator_s() {
     let frame = blobs.next(Duration::from_secs(10)).await.expect("the server is up").expect("a video frame");
     client.switch_on(CCD, "CCD_VIDEO_STREAM", "STREAM_OFF").await;
     assert_eq!(frame.format, stream);
+}
+
+/// A driver says nothing to a value sent for a property it defined read-only, which is why
+/// our captures do not send one, and what `FakeCcd::with_a_fixed_region` models.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "needs indiserver (indi-bin)"]
+async fn a_read_only_property_is_never_answered() {
+    let sim = IndiSim::with(&[Driver::Ccd]).await;
+    let client = sim.client().await;
+    client.connect_device(CCD).await;
+    let real = client.wait_for(CCD, "sized", READY_WITHIN, |d| d.properties.contains_key("CCD_INFO")).await;
+    assert!(real.is_read_only("CCD_INFO") && !real.is_read_only("CCD_FRAME"));
+
+    let mut updates = client.raw().updates();
+    client.set_numbers(CCD, "CCD_INFO", &[("CCD_MAX_X", 640.0)]).await;
+    let until = tokio::time::Instant::now() + Duration::from_secs(1);
+    while let Ok(event) = tokio::time::timeout_at(until, updates.recv()).await {
+        if let Ok(IndiEvent::Message(IndiMessage::SetNumberVector(v))) = event {
+            assert_ne!(v.name, "CCD_INFO", "answered: {v:?}");
+        }
+    }
 }

@@ -75,6 +75,8 @@ A server counts only when a driver answers. An INDI Web Manager with no driver s
 
 The server's cameras appear in the camera list a few seconds later and connect like any other. Colour cameras are debayered with the pattern their driver names. Night Amplifier switches on a camera no other program has connected yet. If its driver can't open it, Connect says why at once.
 
+Gain and offset past what the driver allows are sent at its limit (ZWO and Player One drivers keep both under *Controls*). Some drivers trim a binned frame by a few pixels to fit the camera. A setting the driver refuses is reported with the driver's own reason, and the capture waits for you to change it; refused on the first frame, or one exposure after another, it stops the capture. If another program on the server aborts an exposure, the next one starts by itself. A server that goes away or stops answering is treated like a USB camera dropping out ([Camera dropouts](#camera-dropouts)). Frames travel as text a third larger than the image, 70 MB for a 26 MP frame, so over Wi-Fi Night Amplifier waits for a frame as long as 4 MB/s would take before calling the camera stalled.
+
 ## Simulated camera
 
 **Settings → Advanced → Simulated Camera** adds a **Simulator** section to the camera list. Add a folder of FITS, TIFF or PNG images and it plays them as a camera: good for practice or demos. **Preload Count** (5): images held in memory; higher plays smoother and uses more RAM.

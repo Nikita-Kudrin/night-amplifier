@@ -128,6 +128,8 @@ log kept under `target/tmp/indi-sim/` when the test fails. Ignored by default (`
 1.9.9. Frames are checked against cfitsio reading the same BLOB (a second client gets it too), never fixed values:
 the simulator's noise is random. `FakeCcd` stays for what no driver does on demand, held to the simulator's shapes
 by `fake_contract_tests` — its FITS lacked the `BZERO` every libindi frame carries, so no test saw the decode bug.
+It answers settings as the simulator does (echoed Ok; a refusal in Alert with its reason), scriptable per property.
+Its trimming, unsized and fixed-region modes follow the drivers' sources: no simulator does any of them.
 A harness readiness check reads the server's own log: a bare connect reached another test's server on a shared port.
 Server tests fake cameras with `camera::testing::FakeCamera` (builder, plus shared `CameraControls` to script or
 count calls at runtime), not a hand-written `Camera` impl; Pro's tests get it, `FakeCatalog` and
@@ -402,6 +404,28 @@ the server sends no display text the UI does not show.
   frame was `value XOR 0x8000`, a dark sky mid-grey. `CCD_FRAME` is in unbinned pixels, a config's ROI in binned
   ones. A driver without `CCD_COOLER` is sent no cooler switch; its target temperature alone regulates.
   `build-dist.sh` and Pro's defaults ship every Community default feature (both repos test it); INDI shipped in none.
+- **INDI captures hear their driver** through one `DriverWatch` (`camera::indi::watch`): `apply` waits ≤2 s for
+  each setting's answer, and an Alert on anything the capture set fails it with the driver's reason — the simulator
+  echoes a refused `CCD_FRAME` Ok *before* its Alert, so an Ok is no verdict (a refusal heard in `poll` makes the
+  loop apply again). Nor is a bare Alert on a property already in Alert: libindi restates it before its answer, and
+  one refusal once refused every capture after. A read-only property is never answered, so never sent. The device or
+  `CCD_EXPOSURE` deleted (a crash, another client's disconnect) is a lost camera, and Busy → Idle another client's
+  abort: libindi sets Idle on an abort only, so ours waits for its own, and a late one is remembered.
+- **An INDI frame counts** only if its `EXPTIME`/`XBINNING` are this capture's and its size the one asked, less a
+  driver's alignment (`is_trimmed`: ZWO's 8 px, 2 rows). `CCD_FRAME` cannot say what was read: libindi writes the
+  requested size back over the driver's. A DSLR (`indi_gphoto_ccd`) reports 0x0 until its first frame: no crop is
+  sent, the frame is budgeted as 61 MP, and the camera learns its size from it — so time a capture by
+  `camera.info()`, not the roster's copy.
+- **An INDI connection's end** is `IndiEvent::Disconnected` to every clone (a reset once left the client "connected"
+  and every capture waiting out its budget); clones share one link, which its reader task holds only weakly, or a
+  dropped client never closes. A close stops reading at once but sends its queue (≤1 s): aborting the writer lost
+  the cooler's switch-off before a Disconnect's close, 49 times in 50. Keepalive covers an idle link only;
+  `TCP_USER_TIMEOUT` (Linux) one with a write in flight. BLOBs decode from the read buffer straight into a pooled
+  buffer (`indi::blob`; `indi_stream_benchmark`: socket → frame 163 → 75 ms at 26 MP). `CameraLink::Network` budgets
+  base64 at 4 MB/s. Gain/offset may live in `CCD_CONTROLS` (ZWO, Player One: `camera::indi::controls`), clamped to
+  the driver's range.
+- **A refused setting** (`InvalidParameter`) is told to the observer once and retried every 2 s, in both capture
+  loops (`capture::refusals`): with a stack to keep, the main loop retried 24 times a second in silence.
 - **Fault detection**: one detector with a per-role+name streak serves all watchdogs, so alternating faults still
   escalate. Recovery is a ladder (stream restart → quiet suspend → supervisor retry → give-up), silent before 10 s;
   a failed hand-off always resumes the monitor. A reopen is not a recovery until a **frame** arrives: opens that

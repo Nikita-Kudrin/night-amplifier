@@ -128,3 +128,27 @@ fn a_quoted_value_keeps_its_slash_and_loses_its_comment() {
     assert_eq!(record_value("                32768 / offset"), "32768");
     assert_eq!(record_value(" 'RGGB    '           / Bayer color pattern"), "RGGB");
 }
+
+/// libindi's header names the exposure and binning: what tells our frame from another's.
+#[test]
+fn the_header_comes_with_the_frame() {
+    let mut records = header_16(2, 1, &["BZERO   =                32768"]);
+    records.insert(3, "EXPTIME =         5.000000E-02 / Total Exposure Time (s)".to_string());
+    records.insert(3, "FRAME   = 'Light   '           / Frame Type".to_string());
+    let records: Vec<&str> = records.iter().map(String::as_str).collect();
+    let fits = fits(&records, &signed_be(&[0, 1]));
+    let (_, header) = FitsDecoder::parse_fits_frame(&fits, &mut BufferPool::new()).unwrap();
+    assert_eq!(header.number("EXPTIME"), Some(0.05));
+    assert_eq!(header.text("FRAME"), Some("Light"));
+    assert_eq!(header.number("XBINNING"), None);
+}
+
+#[test]
+fn a_cube_is_refused_rather_than_read_as_its_first_plane() {
+    let fits = fits(
+        &["SIMPLE  =                    T", "BITPIX  =                    8", "NAXIS   =                    3",
+          "NAXIS1  =                    2", "NAXIS2  =                    1", "NAXIS3  =                    3"],
+        &[0; 6],
+    );
+    assert!(matches!(decode(&fits), Err(IndiError::InvalidFrame(_))), "{:?}", decode(&fits).map(|f| f.width));
+}

@@ -15,7 +15,7 @@ use night_amplifier::session::state::{
 };
 use tokio::time::Instant;
 
-use super::harness::{Driver, IndiSim, GUIDE_CCD};
+use super::harness::{Driver, IndiSim, GUIDE_CCD, READY_WITHIN};
 use super::oracle::median;
 
 pub const CCD: &str = "CCD Simulator";
@@ -198,5 +198,43 @@ async fn a_disconnected_camera_connects_again() {
     CameraService::connect_camera(&state, "indi_0", CameraRole::Main).await.unwrap();
     CaptureService::start_capture(&state, None).await.unwrap();
     eventually("frames after reconnecting", Duration::from_secs(30), || state.stats.delivered() >= 3).await;
+    teardown(&state).await;
+}
+
+/// Another program shrinks the simulated sensor under a running session: the observer reads
+/// the driver's own reason once, the retries are slow, and frames come again once it is back.
+/// With a sub stacked it was retried 24 times a second, and nothing said why.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "needs indiserver (indi-bin)"]
+async fn a_setting_refused_mid_session_says_why_once_and_captures_again_when_it_is_taken() {
+    let sim = IndiSim::with(&[Driver::Ccd]).await;
+    let state = rig(&sim);
+    CameraService::connect_camera(&state, "indi_0", CameraRole::Main).await.unwrap();
+    CaptureService::start_capture(&state, None).await.unwrap();
+    eventually("frames", Duration::from_secs(30), || state.stats.delivered() >= 3).await;
+    state.stats.frame_captured(true, true);
+
+    let mut events = state.subscribe_events();
+    let panel = sim.client().await;
+    panel.set_numbers(CCD, "SIMULATOR_SETTINGS", &[("SIM_XRES", 640.0), ("SIM_YRES", 512.0)]).await;
+    panel.wait_for(CCD, "shrunk", READY_WITHIN, |d| d.get_number("CCD_FRAME", "WIDTH").is_some_and(|w| w.max == 640.0)).await;
+    state.settings.update(|settings| settings.gain += 1);
+    let (mut told, mut failed) = (Vec::new(), 0);
+    let until = Instant::now() + Duration::from_secs(5);
+    while let Ok(Ok(event)) = tokio::time::timeout_at(until, events.recv()).await {
+        match event {
+            ServerEvent::Error { message } => told.push(message),
+            ServerEvent::FrameRejected { .. } => failed += 1,
+            _ => {}
+        }
+    }
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].contains("CCD_FRAME") && told[0].contains("range"), "{told:?}");
+    assert!(failed <= 2, "{failed} failed frames in 5 s");
+    assert_eq!(state.capture_state(), CaptureState::Capturing);
+
+    panel.set_numbers(CCD, "SIMULATOR_SETTINGS", &[("SIM_XRES", 1280.0), ("SIM_YRES", 1024.0)]).await;
+    let before = state.stats.delivered();
+    eventually("frames again", Duration::from_secs(15), || state.stats.delivered() >= before + 3).await;
     teardown(&state).await;
 }

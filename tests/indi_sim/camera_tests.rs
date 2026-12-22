@@ -316,8 +316,8 @@ async fn a_driver_that_restarted_since_listing_opens_by_name() {
     assert_eq!((frame.width, frame.height), (WIDTH, HEIGHT));
 }
 
-/// The driver dies mid-exposure: the capture fails within its stall budget rather than
-/// waiting for a frame that is never coming.
+/// The driver dies mid-exposure: indiserver deletes its device, and the capture is a lost
+/// camera at once rather than after the exposure and its stall budget (24 s of a 20 s one).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "needs indiserver (indi-bin)"]
 async fn a_driver_crash_mid_exposure_fails_the_capture() {
@@ -330,11 +330,9 @@ async fn a_driver_crash_mid_exposure_fails_the_capture() {
         unsafe { libc::kill(pid as libc::pid_t, libc::SIGKILL) };
     });
 
-    let config = snap(2_000_000);
     let started = Instant::now();
-    let failed = camera.capture(&config);
-    assert!(failed.is_err(), "a frame from a dead driver: {:?}", failed.map(|f| (f.width, f.height)));
-    let budget = config.stall_budget(config.frame_bytes(camera.info()));
-    assert!(started.elapsed() < Duration::from_secs(2) + budget, "{:?} (stall budget {budget:?})", started.elapsed());
+    let lost = camera.capture(&snap(20_000_000));
+    assert!(matches!(lost, Err(CameraError::Disconnected)), "{lost:?}");
+    assert!(started.elapsed() < Duration::from_secs(5), "{:?}", started.elapsed());
     sim.kill().await;
 }

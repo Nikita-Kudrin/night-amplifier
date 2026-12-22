@@ -424,7 +424,7 @@ async fn capture_first_frame(
     // handle hides: the field log shows seventy seconds between "Starting
     // capture session" and the SDK finally admitting the device was gone, with
     // nothing on screen for the whole of it.
-    let probe_timeout = capture_watchdog_timeout(&capture_config, &camera_info.info);
+    let probe_timeout = capture_watchdog_timeout(&capture_config, camera.info());
     let probe_state = Arc::clone(state);
     let probe_config = capture_config.clone();
     let (camera, probe_result) = match tokio::task::spawn_blocking(move || {

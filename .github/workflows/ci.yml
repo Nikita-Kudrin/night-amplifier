@@ -46,8 +46,9 @@ jobs:
         uses: ./.github/actions/system-deps
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
+      # `indi` for `indi_stream_benchmark` (`required-features`), skipped unnoticed without it
       - name: Build benchmarks
-        run: cargo bench --no-run --no-default-features
+        run: cargo bench --no-run --no-default-features --features indi
       # Nothing else compiles the telemetry feature; 1a243da broke it unnoticed for three days
       - name: Check telemetry build
         run: cargo check --lib --no-default-features --features telemetry

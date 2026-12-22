@@ -58,5 +58,11 @@ async fn test_capture_status_with_frame_counts() {
     assert_eq!(json["data"]["stacked_count"], 2);
     assert_eq!(json["data"]["rejected_count"], 2);
     assert_eq!((&json["data"]["dropped_count"], &json["data"]["delivered_count"]), (&1.into(), &5.into()));
+    // The camera's failure is the latest, as its live `frame_rejected` said: restated older, a
+    // reconnecting page lost the driver's own reason.
+    assert_eq!(json["data"]["last_rejection_reason"], "Test rejection");
+
+    state.frame_captured(false, true, Some("trailed stars"));
+    let (_, json) = get_json(&app, "/api/capture/status").await;
     assert_eq!(json["data"]["last_rejection_reason"], "trailed stars");
 }

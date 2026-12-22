@@ -129,6 +129,7 @@ pub async fn add_mock_camera(state: &Arc<AppState>, camera_id: &str) {
         hcg_gain: 120,
         sensor_modes: Vec::new(),
         serial: None,
+        link: crate::camera::CameraLink::Usb,
     };
 
     let camera = ConnectedCameraInfo {

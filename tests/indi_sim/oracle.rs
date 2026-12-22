@@ -8,9 +8,8 @@ use night_amplifier::indi::fits_decoder::FitsDecoder;
 use night_amplifier::indi::xml::SetBlob;
 
 pub fn fits_bytes(blob: &SetBlob) -> Vec<u8> {
-    let mut bytes = Vec::new();
-    FitsDecoder::decode_base64_blob(&blob.value, &mut bytes).expect("base64 BLOB");
-    bytes
+    assert_eq!(blob.data.len(), blob.size, "the BLOB's bytes are not the size the driver gave");
+    blob.data.as_bytes().to_vec()
 }
 
 pub fn decode_ours(fits: &[u8]) -> RawFrame {

@@ -472,6 +472,7 @@ fn build_camera_info_from_device(dev: &ToupcamDeviceV2, id: i32) -> Option<Camer
         sensor_modes: Vec::new(),
         has_dew_heater: false,
         serial: None,
+        link: crate::camera::CameraLink::Usb,
     })
 }
 

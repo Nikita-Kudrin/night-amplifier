@@ -25,6 +25,10 @@ pub enum Exposure {
     Stall,
     /// An exposure that only ends once the flag is raised.
     BlockUntil(Arc<AtomicBool>),
+    /// The camera refuses its settings, for this reason.
+    Refuse(&'static str),
+    /// The exposure fails, for this reason.
+    Fail(&'static str),
 }
 
 /// Knobs a test turns while the camera runs, and what the camera was asked to do.
@@ -358,6 +362,10 @@ impl Camera for FakeCamera {
                 }
                 self.frame()
             }
+            Some(Exposure::Refuse(message)) => {
+                Err(CameraError::InvalidParameter { name: "gain".to_string(), message: message.to_string() })
+            }
+            Some(Exposure::Fail(message)) => Err(CameraError::ExposureFailed(message.to_string())),
             None => self.after_script(),
         }
     }

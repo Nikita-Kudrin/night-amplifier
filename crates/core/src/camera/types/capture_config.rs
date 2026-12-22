@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use super::{CameraInfo, DualSamplingMode, ImageFormat};
+use super::{CameraInfo, CameraLink, DualSamplingMode, ImageFormat};
 use crate::camera::error::{CameraError, CameraResult};
 
 /// Fixed part of [`CaptureConfig::stall_budget`]: readout and SDK hand-off on top of
@@ -14,6 +14,11 @@ pub const FRAME_STALL_ALLOWANCE: Duration = Duration::from_secs(3);
 /// Slowest link a frame transfer is budgeted for: well under USB 2.0's ~35 MB/s, so a
 /// busy shared bus still fits.
 pub const TRANSFER_FLOOR_BYTES_PER_SEC: u64 = 10_000_000;
+
+/// Slowest network an INDI server's frames are budgeted for: Wi-Fi at the edge of its range
+/// (~32 Mbit/s). A 26 MP frame is 70 MB of base64, 17.5 s here; at the USB floor it got 5.2 s
+/// and a Pi at the telescope serving a laptop indoors timed out frame after frame.
+pub const NETWORK_FLOOR_BYTES_PER_SEC: u64 = 4_000_000;
 
 /// How a shim takes frames: a continuous video stream, or one exposure per `capture()`.
 ///
@@ -142,16 +147,22 @@ impl CaptureConfig {
 
     /// Width and height of the frame this config reads from `info`'s sensor.
     pub fn frame_dimensions(&self, info: &CameraInfo) -> (u32, u32) {
+        self.dimensions_on(info.max_width, info.max_height)
+    }
+
+    fn dimensions_on(&self, max_width: u32, max_height: u32) -> (u32, u32) {
         if let Some((_, _, w, h)) = self.roi {
             return (w, h);
         }
         let bin = u32::from(self.bin.max(1));
-        (info.max_width / bin, info.max_height / bin)
+        (max_width / bin, max_height / bin)
     }
 
-    /// Bytes of sensor data one frame of this config transfers.
+    /// Bytes of sensor data one frame of this config transfers, or the most it may on a sensor
+    /// whose size is not known yet: at 0 bytes its first frame got no time to arrive.
     pub fn frame_bytes(&self, info: &CameraInfo) -> usize {
-        let (width, height) = self.frame_dimensions(info);
+        let (max_width, max_height) = info.sensor_size_or_largest();
+        let (width, height) = self.dimensions_on(max_width, max_height);
         let bytes_per_pixel = match self.format {
             ImageFormat::Raw8 => 1,
             ImageFormat::Raw16 => 2,
@@ -171,10 +182,12 @@ impl CaptureConfig {
     /// `timeout + exposure` (120s + exposure, always beaten by the outer watchdog, costing a whole
     /// reconnect for one lost frame). The watchdog derives from this and must stay above it.
     pub fn stall_budget(&self, frame_bytes: usize) -> Duration {
-        let transfer_ms = (frame_bytes as u64).saturating_mul(1000) / TRANSFER_FLOOR_BYTES_PER_SEC;
-        Duration::from_micros(self.exposure_us)
-            + FRAME_STALL_ALLOWANCE
-            + Duration::from_millis(transfer_ms)
+        self.stall_budget_over(CameraLink::Usb, frame_bytes)
+    }
+
+    /// [`Self::stall_budget`] for frames that arrive over `link`.
+    pub fn stall_budget_over(&self, link: CameraLink, frame_bytes: usize) -> Duration {
+        Duration::from_micros(self.exposure_us) + FRAME_STALL_ALLOWANCE + link.transfer_time(frame_bytes)
     }
 
     /// Create a new capture configuration with default values
