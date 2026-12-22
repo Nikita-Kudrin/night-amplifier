@@ -3,10 +3,10 @@ layout: home
 hero:
   name: "Night Amplifier"
   text: "User Manual"
-  tagline: EAA (Electronically Assisted Astronomy) live stacking engine.
+  tagline: "See more through your telescope: a camera replaces the eyepiece, and the picture improves while you watch. This is EAA, electronically assisted astronomy."
   actions:
     - theme: brand
-      text: Get Started
+      text: Your First Stack
       link: /getting-started
     - theme: alt
       text: View on GitHub

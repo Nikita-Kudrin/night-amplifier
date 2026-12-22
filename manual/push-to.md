@@ -1,12 +1,12 @@
 # Push-To (Pro)
 
-Plate-solves the live frame and points you to a target. For mounts you push by hand, like a Dobsonian.
+Works out where the telescope points by matching the stars in the live picture to a star map (**plate solving**), then shows which way to push. For mounts you move by hand, like a Dobsonian.
 
 ## Setup
 
 The first time you tap the **compass**, **Push-To Navigation Setup** opens:
 
-1. **ASTAP Plate Solver**: installs the solver and a star database. Pick a database whose FOV range covers your field.
+1. **ASTAP Plate Solver**: installs the solver and a star database. Pick a database whose range covers your field of view (FOV): how much sky the camera sees.
 2. **Target Catalogs**: about 13,000 deep-sky objects. Tick **Include HYG star catalog (~15MB)** to find stars too.
 
 **Manage Star Databases** (bottom of the Push-To panel) adds more later.

@@ -10,17 +10,17 @@ Main tab. **Refresh** rescans for cameras. Select a camera to edit it: the camer
 
 | Control | What it does |
 |---|---|
-| **Capture mode** | **Live view**: each frame on its own, no stacking. Best for focusing and framing. **Wanderer**: stacks while the scope is still and restarts after a slew ([more](/stacking#wanderer-mode)). **Stacking**: one stack until Stop. |
+| **Capture mode** | **Live view**: each frame on its own, no stacking. Best for focusing and framing. **Wanderer**: stacks while the telescope is still and restarts when you move it ([more](/stacking#wanderer-mode)). **Stacking**: one stack until Stop. |
 | **Type** | **Deep Sky**, **Planetary** or **Comet** *(Pro)*: see [Live Stacking](/stacking). Can't be changed while capturing. |
 | **Start / Stop** | Acts on the selected camera (**Start guide** for the guide camera). |
 | **Exposure** | Type a value and unit (µs, ms, s), or tap a preset. Longer shows fainter detail but needs better tracking. |
-| **Gain** | Brighter image, more noise. |
-| **Color mode** | Auto stretch: makes faint detail and colour visible. Off shows the frame as recorded. Choose **Deep Sky** (default) or **Star Fields**, which gives a darker, cleaner background and loses some faint outer structure. |
+| **Gain** | Amplifies the signal. Starts at 0, too low for short exposures: use your camera's **HCG** or **unity gain** value ([how to choose](/getting-started#_2-set-the-gain)). Higher costs dynamic range: bright stars and cores turn white sooner. |
+| **Color mode** | Stretches the picture: brightens the dark end, where faint detail sits, so you can see it. Off shows the frame as recorded, nearly black. Choose **Deep Sky** (default) or **Star Fields**, which gives a darker, cleaner background and loses some faint outer structure. |
 | **Focus/Finder mode** | See [below](#focus-finder-mode). |
 
 ## Focus/Finder mode
 
-Trades quality for frame rate by pausing:
+A faster picture while you focus or look for a target. It pauses:
 
 - Background Subtraction *(Pro)*
 - Shadow Saturation Boost *(Pro)*
@@ -46,7 +46,7 @@ At the top of **Settings**, for the selected camera. Shown only if the camera ha
 
 **Daylight White Balance**: colour for Planetary. See [Planetary](/stacking#planetary).
 
-**Binning** (**Settings → Advanced**): 1x1–4x4. 2x2 is 4× as sensitive at half the resolution. Changing it restarts the stack.
+**Binning** (**Settings → Advanced**): 1x1–4x4. Joins neighbouring pixels: 2x2 is 4× as sensitive at half the resolution. Changing it restarts the stack.
 
 ## Guide camera
 
@@ -61,21 +61,7 @@ At the top of **Settings**, for the selected camera. Shown only if the camera ha
 
 ## INDI cameras
 
-**Settings → INDI server** chooses where INDI cameras come from:
-
-| Choice | What happens |
-|---|---|
-| **Automatic** (default) | 3 s after start, asks the last server found, this machine and `stellarmate.local`, `astroberry.local`, `astroarch.local`, `raspberrypi.local` (port 7624), for up to 10 s. Keeps the first one where an INDI driver answers, preferring one with a camera. |
-| A typed `host` or `host:port` | Kept as typed; never detected over. Port 7624 if left out. **Test** checks it. |
-| **Off** | No INDI cameras. |
-
-**Detect** lists the servers found without changing anything; pick one to use it. **Scan local network** also asks every address of your network, only when you press Detect.
-
-A server counts only when a driver answers. An INDI Web Manager with no driver started shows as *no driver running*: start the camera driver first. [`--indi-host`/`--indi-port`](/installation#command-line) choose the server by hand and save it, as typing it would: choose **Automatic** again to go back to detection.
-
-The server's cameras appear in the camera list a few seconds later and connect like any other. Colour cameras are debayered with the pattern their driver names. Night Amplifier switches on a camera no other program has connected yet. If its driver can't open it, Connect says why at once.
-
-Gain and offset past what the driver allows are sent at its limit (ZWO and Player One drivers keep both under *Controls*). Some drivers trim a binned frame by a few pixels to fit the camera. A setting the driver refuses is reported with the driver's own reason, and the capture waits for you to change it; refused on the first frame, or one exposure after another, it stops the capture. If another program on the server aborts an exposure, the next one starts by itself. A server that goes away or stops answering is treated like a USB camera dropping out ([Camera dropouts](#camera-dropouts)). Frames travel as text a third larger than the image, 70 MB for a 26 MP frame, so over Wi-Fi Night Amplifier waits for a frame as long as 4 MB/s would take before calling the camera stalled.
+Cameras on an INDI server appear in the same list. The server is found automatically; to choose one yourself, see [INDI Cameras](/indi).
 
 ## Simulated camera
 

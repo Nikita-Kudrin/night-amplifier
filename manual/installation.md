@@ -8,7 +8,7 @@
 - **Desktop Linux**: the `.AppImage` (make it executable, double-click), or the `.tar.gz`.
 - **Windows**: the `.zip`.
 
-Install the SDK for your camera brand: [System dependencies](/system-dependencies). INDI cameras need none.
+Install the SDK (driver library) for your camera brand: [System dependencies](/system-dependencies). INDI cameras need none.
 
 ## Run
 
@@ -26,6 +26,8 @@ Open `http://localhost:8844`, or `http://<computer name or IP>:8844` from a phon
 1. Accept the licence agreement.
 2. *(Pro)* A one-time hardware benchmark picks the processor for [AI denoising](/noise-reduction#ai-denoising). Capture waits until it finishes.
 
+Then follow [Your First Stack](/getting-started).
+
 ## Files
 
 Kept in the folder Night Amplifier is started from:
@@ -42,7 +44,7 @@ Kept in the folder Night Amplifier is started from:
 | Option | Effect |
 |---|---|
 | `[PORT]` | Web port (default 8844). |
-| `--indi-host HOST`, `--indi-port PORT` | Set the [INDI server](/camera-and-capture#indi-cameras) and save it. |
+| `--indi-host HOST`, `--indi-port PORT` | Set the [INDI server](/indi) and save it. |
 | `--help` | List all options. |
 
 Stopping with `Ctrl+C` or `systemctl stop` during a capture saves the stack first.

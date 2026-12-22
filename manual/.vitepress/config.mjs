@@ -32,23 +32,26 @@ export default defineConfig({
     // https://vitepress.dev/reference/default-theme-config
     nav: [
       { text: 'Home', link: '/' },
-      { text: 'Getting Started', link: '/getting-started' },
+      { text: 'Your First Stack', link: '/getting-started' },
       { text: 'Push-To', link: '/push-to' },
       { text: 'Pro', link: '/pro' }
     ],
 
+    search: { provider: 'local' },
+
     sidebar: [
       {
-        text: 'Setup',
+        text: 'Start Here',
         items: [
           { text: 'Installation', link: '/installation' },
-          { text: 'Getting Started', link: '/getting-started' },
-          { text: 'Camera & Capture', link: '/camera-and-capture' }
+          { text: 'Your First Stack', link: '/getting-started' },
+          { text: 'Coming from Other EAA Software', link: '/coming-from-other-software' }
         ]
       },
       {
         text: 'Observing',
         items: [
+          { text: 'Camera & Capture', link: '/camera-and-capture' },
           { text: 'Live Stacking', link: '/stacking' },
           { text: 'Push-To (Pro)', link: '/push-to' },
           { text: 'Eyepiece Display', link: '/eyepiece-display' }
@@ -58,13 +61,15 @@ export default defineConfig({
         text: 'Image Settings',
         items: [
           { text: 'Processing', link: '/processing' },
-          { text: 'Sensor Corrections', link: '/sensor-corrections' },
-          { text: 'Noise Reduction', link: '/noise-reduction' }
+          { text: 'Noise Reduction (Pro)', link: '/noise-reduction' },
+          { text: 'Sensor Corrections', link: '/sensor-corrections' }
         ]
       },
       {
         text: 'Reference',
         items: [
+          { text: 'The Interface', link: '/interface' },
+          { text: 'INDI Cameras', link: '/indi' },
           { text: 'Night Amplifier Pro', link: '/pro' },
           { text: 'Troubleshooting', link: '/troubleshooting' },
           { text: 'System Dependencies', link: '/system-dependencies' }

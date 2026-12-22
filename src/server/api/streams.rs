@@ -1,5 +1,5 @@
-//! Who is connected to the image streams, for a kiosk's watchdog (`kiosk_start.sh` in the
-//! manual): Chromium staying up says nothing about its page, which can crash ("Aw, Snap!")
+//! Who is connected to the image streams, for a kiosk's watchdog (`kiosk_start.sh`, in the
+//! DIY manual): Chromium staying up says nothing about its page, which can crash ("Aw, Snap!")
 //! or hang while the browser runs on, on a display nobody is there to reload.
 
 use axum::extract::{Query, State};
