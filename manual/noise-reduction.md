@@ -1,35 +1,29 @@
 # Noise Reduction (Pro)
 
-**Settings → Noise Reduction.** **Denoise** toggles all filters; off shows the unfiltered stack. Not applied to Planetary.
+Grain fades as the stack grows; these filters clean up what is left. The defaults suit most targets.
+
+**Settings → Noise Reduction.** **Denoise** (on) switches all filters: turn it off to compare with the plain stack. Not applied to Planetary.
 
 ## Background Grain
-One dial, default 50 %.
-- **Above 50 %**: removes broad blotchy grain.
-- **Below 50 %**: brightens faint targets at the cost of grain.
+How smooth the sky is. Default 50 %.
+- **Raise it** if the sky looks blotchy. The target barely dims.
+- **Lower it** to brighten a faint target, at the cost of grain.
 
-**Structure strength** (default 50 %, max 100 %): smooths mottle on the target. If the target looks waxy or plastic, set 0 %.
+**Structure strength** (default 50 %): smooths soft blotches on the target itself. Lower it if the target looks waxy or plastic; 0 % turns it off.
 
 ## Detail
-Boosts nebula and galaxy structure without affecting background or stars. Default 25 %. Lower if grainy. Disabled when Structure strength is 0 %.
+Brings out lanes, knots and spiral arms without touching the background or stars. Default 25 %. Lower it if the target looks grainy. Disabled when Structure strength is 0 %.
 
 ## AI denoising
-**Settings → Advanced → AI denoising**. Removes the fine grain and the colour speckle of a short stack; it replaces Structure strength and Detail while it runs. Costly, so it's skipped in Focus/Finder mode, on the guide camera and for Planetary.
+**Settings → Advanced → AI denoising** (off). Removes the fine grain and colour speckle of a short stack. Try it when you have only a few frames. It takes the most computing power of all filters, so the picture refreshes more slowly on a small board.
 
-**Settings → Advanced → AI compute**: **Auto** picks the fastest non-CPU unit (benchmarked on first start). Override or **Measure again** here. Drivers: [System dependencies](/system-dependencies).
-
-## Processing Resolution
-**Settings → Preview**. **Native** (default) uses all pixels. Lower it only if the live view lags (e.g. Raspberry Pi); it changes shadow brightness.
-
-## Streaming Resolution
-
-| Setting | Where | For | Choices |
-|---|---|---|---|
-| **Streaming Resolution** | Settings → Preview | `/`, `/guest` | 1080p, 1440p, 4K, Native |
-| **Eyepiece Streaming Resolution** | Settings → Eyepiece | `/eyepiece` | 1440p, 4K, Native |
-
-Native (default) is best quality, capped at 3840 px. Lower for weak Wi-Fi, small boards or many viewers. Filters run at this size, so lowering it also speeds them up.
+::: details Details
+- While it runs it replaces Structure strength and Detail. Background Grain keeps working.
+- Skipped in Focus/Finder mode, on the guide camera and for Planetary.
+- **Settings → Advanced → AI compute** chooses the processor. **Auto** takes the fastest one measured on first start, leaving the CPU free for stacking. After installing a driver, press **Measure again**. Drivers: [System dependencies](/system-dependencies).
+:::
 
 ## Not noise
 Coloured dots: hot pixels, see [Sensor Corrections](/sensor-corrections#hot-pixels). Banding: Row/Column Pattern Removal.
 
-There is deliberately no colour smoothing: a Colour Mottle filter existed until 2026-12 and was removed because it toned the colours of targets and stars down dramatically.
+There is no colour smoothing, by design: it would dull the colours of targets and stars.

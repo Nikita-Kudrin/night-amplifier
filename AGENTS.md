@@ -50,6 +50,11 @@ SOLID Principles:
 - Avoid deep nesting — use if+return to simplify.
 - ALWAYS prefer editing an existing file over creating a new one.
 - Update docs (*.md, especially the VitePress manual in `manual/`) after code changes, concisely.
+- The manual is for someone who can use a telescope but has never stacked, then for the expert. Each control: what it
+  does, when to change it, default and range (Pro builds ship their own: Pro's `tests/plugin_defaults.rs`); trade-offs
+  go in `::: details`, never a heading or a warning. Explain a term where a beginner first meets it. UI labels
+  verbatim; no internals, history or measurements. `getting-started.md` ("Your First Stack") changes only if the
+  first stack does. `npm run docs:build` also fails on a link to a missing heading (`scripts/check-anchors.mjs`).
 - After big changes, run backend and frontend tests.
 
 When asked about review follow instructions from @.agents/skills/code-review/SKILL.md.
@@ -544,7 +549,8 @@ one on screen (3008² was 27 MB of garbage a frame); a page that falls behind is
 texture is reallocated only on a new size or format, or after an allocation failed (`getError`, then only). A
 context not restored within 10 s *shown* (`useRendererRecovery`) reloads the page once the stream is connected;
 two such reloads in 5 min and the next load draws with Canvas2D, rather than reloading into a crashing GPU all night.
-`GET /api/streams/viewers` says whether the kiosk's page is alive, for `kiosk_start.sh`'s watchdog (manual).
+`GET /api/streams/viewers` says whether the kiosk's page is alive, for `kiosk_start.sh`'s watchdog
+(published in the separate DIY manual).
 
 ```
 Magic "SA08" (4B) | Width u32 LE | Height u32 LE | Compressed size u32 LE | LZ4 RGB8 payload
