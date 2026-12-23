@@ -273,7 +273,7 @@ cp "${PROJECT_ROOT}/README.md" "${DIST_DIR}/"
 # What cameras and AI compute units need installed; one copy, in this repo, for both builds.
 # Under manual/, where README.md links to it.
 mkdir -p "${DIST_DIR}/manual"
-cp "${MANUAL_DIR}/system-dependencies.md" "${DIST_DIR}/manual/"
+cp "${MANUAL_DIR}/system-dependencies.md" "${MANUAL_DIR}/in-development.svg" "${DIST_DIR}/manual/"
 
 # Vendor camera SDKs are dlopen'd from the user's own install, never shipped: QHY grants no
 # redistribution right, and the binary has no RUNPATH to find a copy next to it anyway.

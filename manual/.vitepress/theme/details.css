@@ -14,3 +14,8 @@
   font-weight: 700;
   cursor: pointer;
 }
+
+.vp-doc img[alt="In Development"] {
+  display: inline-block;
+  vertical-align: middle;
+}

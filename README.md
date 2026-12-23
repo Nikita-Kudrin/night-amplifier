@@ -8,15 +8,15 @@ Live stacking Web application for Electronically Assisted Astronomy - https://sk
 
 ## Supported Platforms
 
-| OS                        | Architecture | Supported                                                 |
-|---------------------------|--------------|-----------------------------------------------------------|
-| Linux                     | x86_64       | ✅                                                        |
-| Linux                     | ARM64        | ![Testing](https://img.shields.io/badge/🚀_Testing-green) |
-| Raspberry Pi5, Orange Pi5 | ARM64        | ✅                                                        |
-| Windows                   | x86_64       | ✅                                                        |
-| Windows                   | ARM64        | ![Testing](https://img.shields.io/badge/🚀_Testing-green) |
-| macOS                     | x86_64       | ![Testing](https://img.shields.io/badge/🚀_Testing-green) |
-| macOS                     | ARM64        | ![Testing](https://img.shields.io/badge/🚀_Testing-green) |
+| OS                        | Architecture | Supported                                    |
+|---------------------------|--------------|----------------------------------------------|
+| Linux                     | x86_64       | ✅                                           |
+| Linux                     | ARM64        | ![In Development](manual/in-development.svg) |
+| Raspberry Pi5, Orange Pi5 | ARM64        | ✅                                           |
+| Windows                   | x86_64       | ✅                                           |
+| Windows                   | ARM64        | ![In Development](manual/in-development.svg) |
+| macOS                     | x86_64       | ![In Development](manual/in-development.svg) |
+| macOS                     | ARM64        | ![In Development](manual/in-development.svg) |
 
 [![CI](https://github.com/Nikita-Kudrin/night-amplifier/actions/workflows/ci.yml/badge.svg)](https://github.com/Nikita-Kudrin/night-amplifier/actions/workflows/ci.yml)
 
@@ -29,7 +29,7 @@ hostnames) or set under **Settings → INDI server**; `--indi-host`/`--indi-port
 
 ## Features
 
-- **Stacking modes** - Deep Sky, Planetary (![Testing](https://img.shields.io/badge/🚀_Testing-green)).
+- **Stacking modes** - Deep Sky, Planetary (![In Development](manual/in-development.svg)).
 - **Frame weighting and rejection** - quality-weighted stacking (presets for galaxies or nebulae); trailed,
   unaligned or bloated frames are dropped, and the first six are re-judged together to pick the reference.
 - **Wanderer mode** - the stack restarts when you slew to a new target; clouds and bumps don't trigger it.
@@ -49,8 +49,8 @@ The [user manual](manual/index.md) covers every setting.
 
 > [!NOTE]
 > Pro features, in 'Night Amplifier Pro' (their controls show a lock without a licence):
-> - **GoTo and Push-To Navigation** (via ASTAP) - sends an INDI mount to a target and centers it, or shows where to push by hand ![Testing](https://img.shields.io/badge/🚀_Testing-green)
-> - **Comet Stacking** - aligns frames on the comet's nucleus ![Testing](https://img.shields.io/badge/🚀_Testing-green)
+> - **GoTo and Push-To Navigation** (via ASTAP) - sends an INDI mount to a target and centers it, or shows where to push by hand ![In Development](manual/in-development.svg)
+> - **Comet Stacking** - aligns frames on the comet's nucleus ![In Development](manual/in-development.svg)
 > - **Multi-Point Alignment** (Planetary) - aligns many points across the disc to undo seeing distortion
 > - **Outlier Rejection** - removes satellite trails, aircraft and cosmic rays (Sigma clipping, Winsorized)
 > - **Background removal** - the gradient model (light pollution, moon, vignetting), Grid or RBF, with catalog protection

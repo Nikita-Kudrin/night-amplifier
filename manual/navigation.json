@@ -3,7 +3,7 @@
     {
       "title": "Start Here",
       "pages": [
-        {"id": "installation", "title": "Installation", "description": "Download Night Amplifier, run it on Linux or Windows, and open it from any phone, tablet or laptop on the network."},
+        {"id": "installation", "title": "Installation", "description": "Supported platforms, downloading and running Night Amplifier, and opening it from any phone, tablet or laptop on the network."},
         {"id": "getting-started", "title": "Your First Stack", "description": "From connecting the camera to saving the picture: your first live stack at the telescope, step by step."},
         {"id": "coming-from-other-software", "title": "Coming from Other Stacking Software", "description": "What works differently in Night Amplifier if you already live stack: calibration, alignment, stretch, files and mounts."}
       ]
