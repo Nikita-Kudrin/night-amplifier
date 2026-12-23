@@ -25,7 +25,7 @@ export const DEFAULT_CAPABILITIES = Object.freeze({
         ai_denoise: false,
     }),
     planetary: Object.freeze({advanced_stacking: false}),
-    push_to: Object.freeze({astap_solver: false}),
+    push_to: Object.freeze({astap_solver: false, goto: false}),
     comet: Object.freeze({pro_stacking: false}),
     debug_logging: false,
 } satisfies Capabilities)

@@ -9,7 +9,6 @@ use tracing::info;
 
 use super::controls::{self, GAIN, OFFSET};
 use super::exposure::IndiExposure;
-use super::handshake::connect_device;
 use super::provider::{camera_info, ccd_devices, sensor_size};
 use super::watch::{DriverWatch, EXPOSURE};
 use crate::camera::exposure::ExposureLoop;
@@ -17,6 +16,7 @@ use crate::camera::{
     BufferPool, Camera, CameraError, CameraInfo, CameraResult, CameraStatus, CaptureConfig,
     IndiEndpoint, RawFrame,
 };
+use crate::indi::handshake::connect_device;
 use crate::indi::client::IndiClient;
 use crate::indi::device::IndiDevice;
 use crate::indi::xml::{BlobEnable, PropertyState, SwitchState};
@@ -90,7 +90,7 @@ impl IndiCamera {
 
     async fn open_device(client: IndiClient, listed: IndiDevice, index: usize) -> CameraResult<Self> {
         let device_name = listed.name.clone();
-        let device = connect_device(&client, &listed).await?;
+        let device = connect_device(&client, &listed, "CCD_INFO").await.map_err(|e| CameraError::OpenFailed(e.to_string()))?;
         client
             .enable_blob(&device_name, Some(FRAME_BLOB), BlobEnable::Also)
             .await

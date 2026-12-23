@@ -50,12 +50,16 @@ pub(super) fn next_ser_path(session_dir: &Path) -> PathBuf {
 /// Falls back to the current time when no session was open — the stacked switch can be
 /// on with every raw-frame switch off, and the file still needs a name.
 fn stacked_output_name(request: &WriteRequest) -> String {
-    request
+    let session = request
         .session
         .as_ref()
         .and_then(|s| s.dir.file_name())
         .map(|s| s.to_string_lossy().to_string())
-        .unwrap_or_else(|| Local::now().format("%d-%m-%Y_%H-%M-%S").to_string())
+        .unwrap_or_else(|| Local::now().format("%d-%m-%Y_%H-%M-%S").to_string());
+    match &request.name_suffix {
+        Some(suffix) => format!("{session}_{suffix}"),
+        None => session,
+    }
 }
 
 /// The disk writer background task.

@@ -166,6 +166,12 @@ pub struct UpdateSettingsRequest {
     /// INDI server port
     #[serde(default)]
     pub indi_server_port: Option<u16>,
+    /// Whether a GoTo may sync the mount.
+    #[serde(default)]
+    pub mount_sync: Option<bool>,
+    /// The lowest target the mount is sent to, in degrees.
+    #[serde(default)]
+    pub mount_min_altitude_deg: Option<f64>,
     /// Enter or leave Focus/Finder mode. Applied after every other field in the
     /// request, so it wins over a managed setting sent alongside it.
     #[serde(default)]

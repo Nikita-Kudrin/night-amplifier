@@ -159,6 +159,8 @@ export interface Settings {
     indi_server_host: string
     /** INDI server port */
     indi_server_port: number
+    /** The telescope mount (Pro). */
+    mount: MountSettings
     /**
      * Hold the cosmetic pipeline stages off while framing and focusing.
      *
@@ -432,6 +434,29 @@ export interface IndiDetectionResult {
     servers: DetectedIndiServer[]
     /** The deadline ended the run; servers still answering are missing. */
     timed_out: boolean
+}
+
+/** A telescope driver on the server. */
+export interface MountDevice {
+    name: string
+    /** Its driver holds the hardware open already. */
+    connected: boolean
+}
+
+/** The mount as clients are told it. */
+export interface MountStatus {
+    link: MountLink
+    device: string | null
+    /** `false` for encoders on a hand-pushed mount. */
+    can_slew: boolean
+    parked: boolean
+    /** The driver has a site and it reads 0, 0: its horizon and pier side are wrong. */
+    needs_site: boolean
+    position: SkyPosition | null
+    run: GotoRun | null
+    outcome: GotoOutcome | null
+    /** Something to know that stops nothing: altitude not checked, the mount's clock wrong. */
+    notice: string | null
 }
 
 /** The "AI compute" setting: let the benchmark decide, or force one rung. */
@@ -764,12 +789,52 @@ export interface EyepieceSettings {
 export const EYEPIECE_STREAM_RESOLUTION_VALUES = ['native', 'uhd2160', 'qhd1440'] as const
 export type EyepieceStreamResolution = (typeof EYEPIECE_STREAM_RESOLUTION_VALUES)[number]
 
+/** How the last run ended. */
+export type GotoOutcome =
+    /** A plate solve found the target in the middle. */
+    | {
+        kind: 'centred'
+    }
+    /** Went as far as the mount's own aim: no solver, no camera, or no solve in time. */
+    | {
+        reason: string
+        kind: 'arrived'
+    }
+    /** Solved, but still this far off when it stopped correcting. */
+    | {
+        error_deg: number
+        reason: string
+        kind: 'off_target'
+    }
+    /** The observer or another program stopped it. */
+    | {
+        kind: 'stopped'
+    }
+    | {
+        reason: string
+        kind: 'failed'
+    }
+
+export const GOTO_PHASE_VALUES = ['slewing', 'checking'] as const
+export type GotoPhase = (typeof GOTO_PHASE_VALUES)[number]
+
+/** A GoTo under way. */
+export interface GotoRun {
+    phase: GotoPhase
+    /** 0 for the first slew, then the correction it is on. */
+    correction: number
+    max_corrections: number
+    /** From the mount's reported position to where it was sent. */
+    remaining_deg: number
+}
+
 /** What a probe of one server proved. */
 export type IndiProbeOutcome =
-    /** A libindi driver answered: its devices, and how many are cameras. */
+    /** A libindi driver answered: its devices, and how many are cameras and telescopes. */
     | {
         devices: string[]
         cameras: number
+        telescopes: number
         kind: 'verified'
     }
     /** The port is open, but no driver answered (an indiserver running none). */
@@ -811,6 +876,22 @@ export interface LicenseDetails {
     expires_at: string
 }
 
+export const MOUNT_LINK_VALUES = ['disconnected', 'connecting', 'connected', 'reconnecting'] as const
+export type MountLink = (typeof MOUNT_LINK_VALUES)[number]
+
+/** The mount settings, saved with the rest. */
+export interface MountSettings {
+    /**
+     * The telescope last connected, attached to again at startup while its driver still
+     * holds it open.
+     */
+    device: string | null
+    /** A GoTo's first correction may sync the mount, which changes its own alignment. */
+    sync: boolean
+    /** Targets lower than this are not slewed to. */
+    min_altitude_deg: number
+}
+
 /**
  * One licence text: the licence it is ("MIT License (MIT)"), or the notice section a
  * hand-written note comes from ("Fonts"), and the text itself.
@@ -826,6 +907,8 @@ export interface PlanetaryCapabilities {
 
 export interface PushToCapabilities {
     astap_solver: boolean
+    /** A telescope mount can be connected, and a target is then a GoTo. */
+    goto: boolean
 }
 
 /** The plugin's direction with the field of view the last announced one carried. */
@@ -947,6 +1030,12 @@ export interface SensorMode {
 /** Camera sensor type; on the wire as `"Mono"`/`"Color"`, the spelling it always had. */
 export const SENSOR_TYPE_VALUES = ['Mono', 'Color'] as const
 export type SensorType = (typeof SENSOR_TYPE_VALUES)[number]
+
+/** A J2000 position, in degrees. */
+export interface SkyPosition {
+    ra_degrees: number
+    dec_degrees: number
+}
 
 /**
  * Which attempt of a multi-strategy solve is running — see
@@ -1115,6 +1204,10 @@ export interface UpdateSettingsRequest {
     indi_server_host?: string | null
     /** INDI server port */
     indi_server_port?: number | null
+    /** Whether a GoTo may sync the mount. */
+    mount_sync?: boolean | null
+    /** The lowest target the mount is sent to, in degrees. */
+    mount_min_altitude_deg?: number | null
     /**
      * Enter or leave Focus/Finder mode. Applied after every other field in the
      * request, so it wins over a managed setting sent alongside it.
@@ -1214,6 +1307,19 @@ export interface IndiTestRequest {
 export interface IndiDetectRequest {
     /** Also probe every host of the local /24 on port 7624. */
     scan_network?: boolean
+}
+
+/** Body of `POST /api/mount/connect`. */
+export interface ConnectTelescopeRequest {
+    device: string
+    /** Left out, the driver connects as it is configured. */
+    port?: MountPort | null
+}
+
+/** Where the mount stands, in degrees, north and east positive. */
+export interface Site {
+    latitude: number
+    longitude: number
 }
 
 /**
@@ -1369,6 +1475,22 @@ export interface EyepieceSettingsInput {
     /** The RGB8+LZ4 size every `/eyepiece` client receives. */
     stream_resolution?: EyepieceStreamResolution
 }
+
+/**
+ * How the driver reaches the mount. Real mounts need one before they connect; the driver
+ * remembers the one that worked.
+ */
+export type MountPort =
+    /** A serial or USB port of the machine the INDI server runs on, e.g. `/dev/ttyUSB0`. */
+    | {
+        path: string
+        kind: 'serial'
+    }
+    | {
+        host: string
+        port: number
+        kind: 'network'
+    }
 
 /**
  * Which capture modes write their raw frames to disk.

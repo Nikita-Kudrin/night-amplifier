@@ -1535,6 +1535,7 @@ async fn a_resume_keeps_the_stack_and_the_session_folder() {
             )
             .expect("context"),
         ),
+        slews_seen: 0,
     }));
 
     let plan = SessionResumePlan {

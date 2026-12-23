@@ -130,7 +130,8 @@ pub async fn detect(candidates: Vec<Candidate>, limits: ProbeLimits, deadline: D
     DetectionReport { detected, timed_out }
 }
 
-/// The server to use: verified only, one with a camera over one without, then priority.
+/// The server to use: verified only, one with a camera over one without, then priority. A
+/// telescope counts for nothing here: it must not outrank the saved server.
 pub fn choose(detected: &[Detected]) -> Option<&Detected> {
     detected
         .iter()

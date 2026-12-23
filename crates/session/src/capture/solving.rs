@@ -5,7 +5,9 @@ use tracing::{debug, info, warn};
 use night_amplifier_core::detection::{DetectionConfig, StarDetector};
 use night_amplifier_core::frame::Frame;
 use night_amplifier_core::push_to::{PushToBlocker, PushToError, SolveOutcome};
+use night_amplifier_core::mount::SkyPosition;
 use crate::events::{PushDirection, ServerEvent};
+use crate::services::PushToService;
 use crate::state::AppState;
 
 use super::push_to_tasks::{self, Lane};
@@ -15,7 +17,7 @@ use super::push_to_tasks::{self, Lane};
 /// Not a limit on how often a *solve* runs — that is the movement detector's job —
 /// but on how often we pay for the star detection that feeds it. See
 /// [`PushToState::try_begin_solve`](crate::services::PushToState::try_begin_solve).
-const MIN_SOLVE_ATTEMPT_INTERVAL: Duration = Duration::from_millis(1000);
+pub(crate) const MIN_SOLVE_ATTEMPT_INTERVAL: Duration = Duration::from_millis(1000);
 
 /// Shortest gap between two frames being offered to the movement watch that runs
 /// *while* a solve is in flight.
@@ -66,6 +68,20 @@ impl SolveSource {
     }
 }
 
+/// When a frame was exposed, as far as anyone downstream of the camera can tell.
+#[derive(Debug, Clone, Copy)]
+pub struct Taken {
+    pub delivered_at: Instant,
+    pub exposure: Duration,
+}
+
+impl Taken {
+    /// A frame exposed in no time, just now.
+    pub fn now() -> Self {
+        Self { delivered_at: Instant::now(), exposure: Duration::ZERO }
+    }
+}
+
 /// Whether a frame offered now from `source` would be taken.
 ///
 /// Callers check this *before* preparing a frame, so the common case — Community
@@ -100,12 +116,17 @@ pub fn offer_plate_solve(
     rt: &tokio::runtime::Handle,
     frame: Arc<Frame>,
     source: SolveSource,
+    taken: Taken,
 ) -> bool {
     let Some(pt) = &state.push_to else {
         return false;
     };
+    // Where the scope was on the way is no fix, and its moving stars would lift a cancel.
+    if !state.mount.exposed_since_slew(taken.delivered_at, taken.exposure) {
+        return false;
+    }
     let lane = Lane::for_solving(pt.is_solving());
-    push_to_tasks::offer(state, rt, lane, frame, source)
+    push_to_tasks::offer(state, rt, lane, frame, source, taken)
 }
 
 /// Run the movement watch on `frame` while a solve is in flight: the Push-To watch task's
@@ -161,7 +182,7 @@ pub async fn watch_frame(state: &Arc<AppState>, frame: Arc<Frame>, source: Solve
 /// In the Community edition this does nothing unless the Push-To plugin is installed.
 /// `source` is re-checked before each dispatch — see [`watch_frame`] — because the solve
 /// path crosses further `.await` points (`get_status`) of its own.
-pub async fn solve_frame(state: &Arc<AppState>, frame: Arc<Frame>, source: SolveSource) {
+pub async fn solve_frame(state: &Arc<AppState>, frame: Arc<Frame>, source: SolveSource, taken: Taken) {
     if !source.is_active(state.guide_holds_solving()) {
         debug!(?source, "Plate solve skipped: no longer the active solve source");
         return;
@@ -253,6 +274,7 @@ pub async fn solve_frame(state: &Arc<AppState>, frame: Arc<Frame>, source: Solve
             // real failure in the UI on the following frame.
             if outcome.outcome == SolveOutcome::Solved {
                 if let Some(pos) = outcome.position {
+                    let solved = SkyPosition { ra_degrees: pos.ra_degrees, dec_degrees: pos.dec_degrees };
                     info!(
                         ra = pos.ra_degrees,
                         dec = pos.dec_degrees,
@@ -270,6 +292,7 @@ pub async fn solve_frame(state: &Arc<AppState>, frame: Arc<Frame>, source: Solve
                         pos.confidence,
                         pos.rotation_deg,
                     ));
+                    report_to_mount(state, solved, pos.fov_deg, taken).await;
 
                     // The solved FOV is not persisted here. Plate solving is a Pro
                     // feature and the plugin keeps its own solver state, so this stays
@@ -313,6 +336,21 @@ pub async fn solve_frame(state: &Arc<AppState>, frame: Arc<Frame>, source: Solve
                 .push_to_announcer
                 .announce(ServerEvent::position_solve_failed(e.to_string()));
         }
+    }
+}
+
+/// Tell a GoTo under way where Push-To found the scope to be. A frame begun before the last
+/// slew ended shows where it was: taken for a fix, it would repeat the correction just made,
+/// so that one only marks the arrow old, and asks for another solve if a run waits for it.
+async fn report_to_mount(state: &Arc<AppState>, solved: SkyPosition, fov_deg: f64, taken: Taken) {
+    let Some(mount) = state.plugins.mount() else { return };
+    if state.mount.exposed_since_slew(taken.delivered_at, taken.exposure) {
+        return mount.field_solved(solved, fov_deg);
+    }
+    debug!("Plate solve of a frame from before the telescope moved");
+    state.push_to_announcer.fix_outdated();
+    if mount.awaits_solve() {
+        PushToService::solve_at_rest(state).await;
     }
 }
 

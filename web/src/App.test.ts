@@ -23,7 +23,7 @@ function mockAppState() {
     cameraStatus: ref(null),
     cameraPhase: ref(null),
     warmupEndsAt: ref({}),
-    capabilities: ref(capabilities({ push_to: { astap_solver: false } })),
+    capabilities: ref(capabilities({ push_to: { astap_solver: false, goto: false } })),
   }
 }
 
@@ -327,7 +327,7 @@ describe('App.vue sidebar tabs', () => {
   it('opens the Push-To tab once the setup overlay has installed what was missing', async () => {
     const { wrapper, appState } = await mountApp()
     const api = await import('./composables/api')
-    appState.capabilities.value = capabilities({ push_to: { astap_solver: true } })
+    appState.capabilities.value = capabilities({ push_to: { astap_solver: true, goto: true } })
     vi.mocked(api.getAstapStatus).mockResolvedValueOnce(astapStatus({ ready: false }))
 
     await click('push-to')

@@ -15,7 +15,7 @@ use tokio::runtime::Handle;
 use tracing::error;
 
 use super::channel::QueueDepth;
-use super::solving::{self, SolveSource};
+use super::solving::{self, SolveSource, Taken};
 use night_amplifier_core::frame::Frame;
 use crate::state::AppState;
 
@@ -49,16 +49,17 @@ impl Lane {
 struct Offer {
     frame: Arc<Frame>,
     source: SolveSource,
+    taken: Taken,
 }
 
 /// What a consumer does with a frame. Production dispatches into `solving`; tests
 /// substitute their own.
-type Handler = fn(&Handle, Lane, &Arc<AppState>, Arc<Frame>, SolveSource);
+type Handler = fn(&Handle, Lane, &Arc<AppState>, Arc<Frame>, SolveSource, Taken);
 
-fn dispatch(rt: &Handle, lane: Lane, state: &Arc<AppState>, frame: Arc<Frame>, source: SolveSource) {
+fn dispatch(rt: &Handle, lane: Lane, state: &Arc<AppState>, frame: Arc<Frame>, source: SolveSource, taken: Taken) {
     rt.block_on(async {
         match lane {
-            Lane::Solve => solving::solve_frame(state, frame, source).await,
+            Lane::Solve => solving::solve_frame(state, frame, source, taken).await,
             Lane::Watch => solving::watch_frame(state, frame, source).await,
         }
     })
@@ -133,6 +134,7 @@ pub(crate) fn offer(
     lane: Lane,
     frame: Arc<Frame>,
     source: SolveSource,
+    taken: Taken,
 ) -> bool {
     let consumer = state
         .push_to_tasks
@@ -141,7 +143,7 @@ pub(crate) fn offer(
     if !consumer.depth.try_claim_idle() {
         return false;
     }
-    if consumer.tx.try_send(Offer { frame, source }).is_err() {
+    if consumer.tx.try_send(Offer { frame, source, taken }).is_err() {
         consumer.depth.taken();
         return false;
     }
@@ -165,7 +167,7 @@ fn consume(
     rt: Handle,
     handler: Handler,
 ) {
-    while let Ok(Offer { frame, source }) = rx.recv() {
+    while let Ok(Offer { frame, source, taken }) = rx.recv() {
         let _handled = Handled(&depth);
         let Some(state) = state.upgrade() else {
             return;
@@ -173,7 +175,7 @@ fn consume(
         // A panicking plugin loses this frame, not the task: a dead consumer would end
         // plate solving for the life of the process. The latches release on unwind.
         let handled = std::panic::catch_unwind(AssertUnwindSafe(|| {
-            handler(&rt, lane, &state, frame, source)
+            handler(&rt, lane, &state, frame, source, taken)
         }));
         if handled.is_err() {
             error!(lane = lane.thread_name(), "Push-To panicked on a frame; dropping it");
@@ -214,7 +216,7 @@ mod tests {
     static HANDLED: std::sync::Mutex<Vec<(Lane, f32)>> = std::sync::Mutex::new(Vec::new());
 
     /// Panics on a frame valued 1.0, records every other.
-    fn panics_on_one(_: &Handle, lane: Lane, _: &Arc<AppState>, frame: Arc<Frame>, _: SolveSource) {
+    fn panics_on_one(_: &Handle, lane: Lane, _: &Arc<AppState>, frame: Arc<Frame>, _: SolveSource, _: Taken) {
         let value = frame.data()[0];
         assert!(value != 1.0, "a plugin panicking on this frame");
         HANDLED.lock().unwrap().push((lane, value));
@@ -227,10 +229,10 @@ mod tests {
         let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
         let state = state_with_tasks(rt.handle(), panics_on_one);
 
-        assert!(offer(&state, rt.handle(), Lane::Watch, frame_valued(1.0), SolveSource::Guide));
+        assert!(offer(&state, rt.handle(), Lane::Watch, frame_valued(1.0), SolveSource::Guide, Taken::now()));
         assert!(wait_idle(&state, Lane::Watch), "the slot was not given back after the panic");
 
-        assert!(offer(&state, rt.handle(), Lane::Watch, frame_valued(2.0), SolveSource::Guide));
+        assert!(offer(&state, rt.handle(), Lane::Watch, frame_valued(2.0), SolveSource::Guide, Taken::now()));
         assert!(wait_idle(&state, Lane::Watch));
         assert!(HANDLED.lock().unwrap().contains(&(Lane::Watch, 2.0)), "the task stopped taking frames");
     }
@@ -249,7 +251,7 @@ mod tests {
 
         let refused = frame();
         assert!(!is_idle(&state, Lane::Solve));
-        assert!(!offer(&state, rt.handle(), Lane::Solve, Arc::clone(&refused), SolveSource::Main));
+        assert!(!offer(&state, rt.handle(), Lane::Solve, Arc::clone(&refused), SolveSource::Main, Taken::now()));
         assert_eq!(Arc::strong_count(&refused), 1, "the refused frame must not be held");
         assert_eq!(tasks.solve.depth.pending(), 1, "a refusal must not give back the busy slot");
 
@@ -272,7 +274,7 @@ mod tests {
         state
             .push_to_tasks
             .get_or_init(|| PushToTasks::start(&state, rt.handle(), panics_on_one));
-        assert!(offer(&state, rt.handle(), Lane::Solve, frame(), SolveSource::Main));
+        assert!(offer(&state, rt.handle(), Lane::Solve, frame(), SolveSource::Main, Taken::now()));
         assert!(wait_idle(&state, Lane::Solve), "precondition: the task handled a frame");
 
         let mut state = Arc::try_unwrap(state)

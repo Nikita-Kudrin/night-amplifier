@@ -1046,4 +1046,31 @@ describe('GuideArrow', () => {
             })
         })
     })
+
+    describe('during a GoTo', () => {
+        const goto = {phase: 'slewing', correction: 0, max_corrections: 3, remaining_deg: 12.4} as const
+
+        it('counts down the slew in place of an arrow from where the telescope was', () => {
+            const wrapper = mountArrow({...IMAGE_PROPS, distanceDeg: 40, goto})
+            expect(wrapper.get('.slew-chip').text()).toContain('12.4°')
+            expect(wrapper.find('.arrow-wrapper').exists()).toBe(false)
+            expect(wrapper.text()).not.toContain('40')
+            expect(getPosition(wrapper)).toEqual({top: 300, left: 400})
+        })
+
+        it('does not say On Target of a target the telescope is leaving', () => {
+            expect(mountArrow({distanceDeg: 0, directionHint: 'OK', goto}).find('.on-target').exists()).toBe(false)
+        })
+
+        it('waits for a picture of where it arrived, then shows how far off that is', () => {
+            const checking = {...goto, phase: 'checking'} as const
+            const waiting = mountArrow({stale: true, goto: checking})
+            expect(waiting.find('.push-to-solving').exists()).toBe(true)
+            expect(waiting.find('.arrow-wrapper').exists()).toBe(false)
+
+            const solved = mountArrow({stale: false, distanceDeg: 0.4, goto: checking})
+            expect(solved.find('.arrow-wrapper').exists()).toBe(true)
+            expect(solved.text()).toContain("24.0'")
+        })
+    })
 })

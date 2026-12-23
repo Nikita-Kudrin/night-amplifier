@@ -24,7 +24,8 @@ struct Announced {
     direction: Option<PushDirection>,
     solve: SolveStatus,
     blocker: Option<String>,
-    /// The last solve failed: every direction is the fix before it until one succeeds. A
+    /// The last solve failed, or the mount slewed since: every direction is the fix before it
+    /// until one succeeds. A
     /// cancel says nothing about the sky, so it leaves this as it was.
     fix_stale: bool,
 }
@@ -108,6 +109,15 @@ impl PushToAnnouncer {
                 ..direction.clone()
             };
             self.send(&mut announced, ServerEvent::PushDirectionUpdated(restated));
+        }
+    }
+
+    /// The mount is slewing: the arrow is from where the scope was, until the next solve.
+    pub fn fix_outdated(&self) {
+        let mut announced = self.announced();
+        announced.fix_stale = true;
+        if let Some(direction) = announced.direction.clone().filter(|direction| !direction.stale) {
+            self.send(&mut announced, ServerEvent::PushDirectionUpdated(PushDirection { stale: true, ..direction }));
         }
     }
 

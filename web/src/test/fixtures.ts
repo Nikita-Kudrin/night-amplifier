@@ -58,7 +58,7 @@ export function proCapabilities(): Capabilities {
             ai_denoise: true,
         },
         planetary: {advanced_stacking: true},
-        push_to: {astap_solver: true},
+        push_to: {astap_solver: true, goto: true},
         comet: {pro_stacking: true},
         debug_logging: false,
     }

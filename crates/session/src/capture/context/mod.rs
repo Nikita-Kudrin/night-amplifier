@@ -160,6 +160,9 @@ pub fn create_live_stacker(
 /// stacking task's reset checks otherwise, same as a mid-session binning change.
 pub struct StackingCarryover {
     pub stacker: Box<dyn LiveStacker>,
+    /// The slews behind it (`MountControl::slews_seen`): one made while the capture was down
+    /// left the stack on another field.
+    pub slews_seen: u64,
 }
 
 /// The accumulator configuration every mode runs for `settings`, at session start and on

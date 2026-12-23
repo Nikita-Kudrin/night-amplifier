@@ -87,12 +87,19 @@ impl IndiSim {
 
     /// indiserver with `drivers` started, each once it has defined its device.
     pub async fn with(drivers: &[Driver]) -> Self {
+        Self::with_programs(drivers, &[]).await
+    }
+
+    /// [`Self::with`], and `(name, shell script)` programs the drivers find on their `PATH`
+    /// before any other: the CCD simulator asks one called `gsc` for its stars.
+    pub async fn with_programs(drivers: &[Driver], programs: &[(&str, &str)]) -> Self {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
         let dir = run_dir(n);
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("home")).expect("create the simulator's home");
         make_fifo(&dir.join("fifo"));
+        install(&dir.join("bin"), programs);
         let socket = format!("/tmp/na-indi-sim-{}-{n}", std::process::id());
         let mut sim = Self { port: 0, dir, socket, drivers: Vec::new(), process: None };
         sim.launch(None).await;
@@ -247,7 +254,7 @@ impl IndiSim {
         }
         command
             .env("HOME", self.home())
-            .env("PATH", driver_path())
+            .env("PATH", driver_path(&self.dir.join("bin")))
             .current_dir(&self.dir)
             .stdin(Stdio::null())
             .stdout(log.try_clone().expect("share the log"))
@@ -348,10 +355,22 @@ fn indiserver() -> &'static Path {
     })
 }
 
-/// `PATH` with `NA_INDISERVER`'s directory first, where its drivers are.
-fn driver_path() -> std::ffi::OsString {
+fn install(dir: &Path, programs: &[(&str, &str)]) {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::create_dir_all(dir).expect("create the simulator's bin");
+    for (name, script) in programs {
+        let path = dir.join(name);
+        std::fs::write(&path, script).expect("write a program for the drivers");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("make it executable");
+    }
+}
+
+/// `PATH` with the test's own programs first, then `NA_INDISERVER`'s directory, where its
+/// drivers are.
+fn driver_path(programs: &Path) -> std::ffi::OsString {
     let inherited = std::env::var_os("PATH").unwrap_or_default();
-    let dirs = indiserver().parent().map(Path::to_path_buf).into_iter().chain(std::env::split_paths(&inherited));
+    let own = indiserver().parent().map(Path::to_path_buf);
+    let dirs = std::iter::once(programs.to_path_buf()).chain(own).chain(std::env::split_paths(&inherited));
     std::env::join_paths(dirs).expect("a joinable PATH")
 }
 

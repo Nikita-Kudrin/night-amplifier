@@ -9,6 +9,8 @@
 
 pub mod error;
 pub mod events;
+#[cfg(any(test, feature = "test-support"))]
+pub mod testing;
 mod types;
 
 pub use error::{PushToError, PushToResult};
@@ -261,6 +263,19 @@ pub trait PushToSolverPlugin: Send + Sync {
     /// wants a position. A bare cancel leaves the movement detector reporting `Idle`
     /// for an unchanged star field, so nothing would ever restart it.
     async fn restart_solve(&self) -> PushToResult<()>;
+
+    /// [`Self::restart_solve`] for a mount that has just stopped: it is known to be still, so
+    /// whether the stars look as if they moved is not asked until a solve lands. A growing
+    /// stack's star set churns enough for Wanderer's strict check to say "moving" for ever.
+    async fn solve_at_rest(&self) -> PushToResult<()> {
+        self.restart_solve().await
+    }
+
+    /// [`Self::cancel_solve`] for a mount that has just stopped: the field it moved to is not
+    /// the movement that would lift the cancel again.
+    async fn cancel_at_rest(&self) -> PushToResult<()> {
+        self.cancel_solve().await.map(|_| ())
+    }
 
     /// Get the current push direction to target
     async fn get_direction(&self) -> Option<PushToDirectionResponse>;

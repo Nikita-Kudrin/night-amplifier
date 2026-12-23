@@ -4,6 +4,7 @@
 
 mod indi;
 mod install;
+mod mount;
 mod push_to;
 
 pub use crate::session::events::{CameraInfoResponse, CameraListEntry, CaptureStateDto, SensorModeDto};
@@ -11,6 +12,7 @@ pub use crate::session::services::UpdateSettingsRequest;
 
 pub use indi::*;
 pub use install::*;
+pub use mount::*;
 pub use push_to::*;
 
 use serde::{Deserialize, Serialize};
@@ -68,6 +70,8 @@ pub struct PlanetaryCapabilities {
 #[cfg_attr(feature = "api-schema", derive(schemars::JsonSchema))]
 pub struct PushToCapabilities {
     pub astap_solver: bool,
+    /// A telescope mount can be connected, and a target is then a GoTo.
+    pub goto: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -325,7 +329,7 @@ mod tests {
             "cooler_enabled", "cooler_fast_mode", "daylight_balance", "daylight_balance_source", "denoise", "dew_heater_enabled",
             "dew_heater_power", "eula_accepted", "exposure_us", "eyepiece", "focus_mode",
             "force_focus_image_now", "gain", "guide_camera", "indi_server_host", "indi_server_mode",
-            "indi_server_port", "offset", "planetary_auto_tracking",
+            "indi_server_port", "mount", "offset", "planetary_auto_tracking",
             "planetary_multi_point_alignment", "preview_resolution", "raw_frame_saving",
             "rejection_method", "rejection_sigma", "saturation_boost",
             "saturation_boost_strength", "save_stacked_image", "sensor_correction",

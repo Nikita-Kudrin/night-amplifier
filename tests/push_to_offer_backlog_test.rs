@@ -20,7 +20,7 @@ use night_amplifier::push_to::{
     PushToStatusResponse, TelescopeSettings,
 };
 use night_amplifier::session::capture::solving::{
-    offer_plate_solve, plate_solve_available, SolveSource,
+    offer_plate_solve, plate_solve_available, SolveSource, Taken,
 };
 use night_amplifier::session::services::PushToState;
 use night_amplifier::session::state::AppState;
@@ -145,7 +145,7 @@ async fn offers_never_queue_behind_busy_push_to_tasks() {
             };
             let frame = Arc::new(Frame::from_f32_vec(vec![index as f32; 16], 4, 4, 1).unwrap());
             live.push(Arc::downgrade(&frame));
-            offer_plate_solve(&state, &rt, frame, SolveSource::Main);
+            offer_plate_solve(&state, &rt, frame, SolveSource::Main, Taken::now());
         }
         live.retain(|frame| frame.strong_count() > 0);
         peak_live = peak_live.max(live.len());

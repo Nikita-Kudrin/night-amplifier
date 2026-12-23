@@ -22,8 +22,8 @@ use crate::state::{is_valid_indi_host, AppState, INVALID_INDI_HOST, IndiDetectio
 #[cfg_attr(feature = "api-schema", derive(schemars::JsonSchema))]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum IndiProbeOutcome {
-    /// A libindi driver answered: its devices, and how many are cameras.
-    Verified { devices: Vec<String>, cameras: usize },
+    /// A libindi driver answered: its devices, and how many are cameras and telescopes.
+    Verified { devices: Vec<String>, cameras: usize, telescopes: usize },
     /// The port is open, but no driver answered (an indiserver running none).
     Unverified,
     /// Something other than INDI answered.
@@ -66,6 +66,15 @@ struct Run {
     best: Option<DetectedIndiServer>,
 }
 
+/// The saved server, if the telescope connected last (Pro) is on it: a camera on another
+/// server must not cost the observer the mount they chose.
+fn remembered_telescopes_server(state: &AppState, found: &IndiDetectionResult) -> Option<DetectedIndiServer> {
+    state.plugins.mount()?;
+    let telescope = state.settings.snapshot().mount.device.clone()?;
+    let has_it = |outcome: &IndiProbeOutcome| matches!(outcome, IndiProbeOutcome::Verified { devices, .. } if devices.contains(&telescope));
+    found.servers.iter().find(|server| server.source == IndiServerSource::Saved && has_it(&server.outcome)).cloned()
+}
+
 pub struct IndiService;
 
 impl IndiService {
@@ -97,7 +106,8 @@ impl IndiService {
             return;
         }
 
-        let Some(best) = run(state, Some(&saved), false).await.best else {
+        let Run { result, best } = run(state, Some(&saved), false).await;
+        let Some(best) = remembered_telescopes_server(state, &result).or(best) else {
             info!("No INDI server found");
             state.indi_detection.finish(IndiDetectionStatus::NotFound);
             return;
@@ -173,7 +183,7 @@ mod network {
     impl From<ProbeOutcome> for IndiProbeOutcome {
         fn from(outcome: ProbeOutcome) -> Self {
             match outcome {
-                ProbeOutcome::Verified { devices, cameras } => Self::Verified { devices, cameras },
+                ProbeOutcome::Verified { devices, cameras, telescopes } => Self::Verified { devices, cameras, telescopes },
                 ProbeOutcome::Unverified => Self::Unverified,
                 ProbeOutcome::NotIndi => Self::NotIndi,
                 ProbeOutcome::Unreachable => Self::Unreachable,

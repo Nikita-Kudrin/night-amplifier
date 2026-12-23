@@ -37,7 +37,7 @@ function checkAllInstalled() {
 
 <template>
   <BaseModal
-    title="Push-To Navigation Setup"
+    title="GoTo / Push-To Setup"
     max-width="480px"
     :persistent="anyInstalling"
     :show-close-button="!anyInstalling"
@@ -46,7 +46,7 @@ function checkAllInstalled() {
     <template #default>
       <div class="overlay-body">
         <p class="intro-text">
-          Push-To navigation requires ASTAP plate solver and the target catalogs.
+          GoTo and Push-To need the ASTAP plate solver and the target catalogs.
         </p>
 
         <!-- Section 1: ASTAP Plate Solver -->

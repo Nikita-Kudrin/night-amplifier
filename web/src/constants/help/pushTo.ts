@@ -1,8 +1,17 @@
-/** Help for the Push-To panel and its equipment section. */
+/** Help for the GoTo / Push-To panel and its sections. */
 export const PUSH_TO_HELP = {
     push_to_without_optics:
-        'Push-To might not work reliably. By specifying the focal length and sensor pixel size, you can increase the success rate of Push-To.',
-    push_to_pro: 'Plate solving and Push-To navigation require Night Amplifier Pro.',
+        'Without the focal length and the sensor pixel size, finding where the telescope points is slower and fails more often.',
+    push_to_pro: 'GoTo, Push-To and plate solving require Night Amplifier Pro.',
+    telescope_mount:
+        'A motorised mount with an INDI driver. Once it is connected, choosing a target sends it there, and plate solving corrects its aim. Without one, follow the arrow by hand.',
+    telescope_port:
+        'How the machine running the INDI server reaches the mount: a USB or serial port such as /dev/ttyUSB0, or the address of a mount on Wi-Fi or Ethernet.',
+    telescope_site:
+        'The mount needs its location to know what is above the horizon. Its driver remembers it.',
+    telescope_sync:
+        'After the first picture, tell the mount where it really points. Later GoTos then land closer. Off: the mount\'s own alignment is left alone and only the aim is corrected.',
+    telescope_min_altitude: 'The telescope is not sent to targets lower than this.',
     telescope_focal_length: 'The focal length of your telescope in millimeters.',
     telescope_camera_sensor:
         'Select your camera from the database or enter pixel size manually. You can also auto-fill from the connected camera.',

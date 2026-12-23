@@ -2,7 +2,7 @@
 
 ## Camera list
 
-Main tab. **Refresh** rescans for cameras. Select a camera to edit it: the camera hardware settings and **Push-To → Equipment** apply to the selected camera, named in their heading.
+Main tab. **Refresh** rescans for cameras. Select a camera to edit it: the camera hardware settings and **GoTo / Push-To → Equipment** apply to the selected camera, named in their heading.
 
 **Connect**, or its arrow → **As guide** for a [guide camera](#guide-camera).
 
@@ -53,7 +53,7 @@ At the top of **Settings**, for the selected camera. Shown only if the camera ha
 **Connect** dropdown → **As guide**. One imaging and one guide camera at most. Connecting into a taken role replaces it (unless capturing or warming up).
 
 - Runs continuously from connect, independent of capture.
-- Does all plate solving while connected. Set its focal length in **Push-To → Equipment**.
+- Does all plate solving while connected. Set its focal length in **GoTo / Push-To → Equipment**.
 - Has its own exposure, gain and cooling: select it in the list to edit.
 - Always Live view; never stacked.
 - **Guide camera** switch (by the zoom controls) shows it in the live view, `/guest` and `/eyepiece`.
@@ -61,7 +61,7 @@ At the top of **Settings**, for the selected camera. Shown only if the camera ha
 
 ## INDI cameras
 
-Cameras on an INDI server appear in the same list. The server is found automatically; to choose one yourself, see [INDI Cameras](./indi.md).
+Cameras on an INDI server appear in the same list. The server is found automatically; to choose one yourself, see [INDI](./indi.md).
 
 ## Simulated camera
 

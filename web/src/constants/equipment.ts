@@ -23,6 +23,9 @@ export const COOLER_TEMP_LIMITS = {
 /** How close to its target the sensor must be for the cooler to read "Stable", in °C. */
 export const COOLER_STABLE_BAND_C = 0.5
 
+/** How low a target the telescope may be sent to, in degrees. */
+export const MIN_ALTITUDE_LIMITS = serverLimits('mount.min_altitude_deg', {step: 1})
+
 /** Dew heater power, in percent of full. */
 export const DEW_HEATER_POWER_LIMITS = serverLimits('dew_heater_power', {step: 1})
 

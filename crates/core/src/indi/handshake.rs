@@ -1,4 +1,5 @@
-//! Switching an INDI device on and reading it once its driver has defined it.
+//! Switching an INDI device on and reading it once its driver has defined it: a camera or
+//! a mount, told apart by the property each defines only once connected.
 //!
 //! A CCD driver defines `CCD_INFO`, `CCD_EXPOSURE` and the frame BLOB only after
 //! `CONNECTION.CONNECT`, and `CCD_CFA` after `CCD_INFO`. A refusal comes back as
@@ -7,50 +8,61 @@
 
 use std::time::Duration;
 
+use thiserror::Error;
 use tokio::sync::broadcast::{self, error::RecvError};
 
-use crate::camera::{CameraError, CameraResult};
 use crate::indi::client::{IndiClient, IndiEvent};
 use crate::indi::device::{IndiDevice, CONNECTION};
+use crate::indi::error::IndiError;
 use crate::indi::xml::{IndiMessage, PropertyState, SwitchState};
 
 /// No definition for this long, and a connected driver has defined all it will.
 const DEFINITIONS_QUIET: Duration = Duration::from_millis(200);
 
-/// How long a driver may take to open its device and define the CCD's properties.
+/// How long a driver may take to open its device and define its properties.
 const DEVICE_CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 
-/// The device as it reads once its driver holds it open. A CCD driver defines `CCD_INFO`,
-/// `CCD_EXPOSURE` and the frame BLOB only after `CONNECTION.CONNECT`, so a device nothing
-/// has connected yet (no Ekos session before ours) is switched on here, and any device is
-/// waited for until `CCD_INFO` is in: one connected a moment ago read 0x0 before.
-pub(super) async fn connect_device(client: &IndiClient, device: &IndiDevice) -> CameraResult<IndiDevice> {
+/// Why a device did not open. Its text is for the observer.
+#[derive(Debug, Error)]
+pub enum HandshakeError {
+    #[error(transparent)]
+    Link(#[from] IndiError),
+    #[error("{0} did not connect")]
+    TimedOut(String),
+    /// The driver said no; `because` is its own reason, or empty.
+    #[error("{device} refused to connect{because}")]
+    Refused { device: String, because: String },
+    #[error("{0} went away while connecting")]
+    Gone(String),
+}
+
+/// The device as it reads once its driver holds it open. A driver defines what its hardware
+/// has only after `CONNECTION.CONNECT`, so a device nothing has connected yet (no Ekos
+/// session before ours) is switched on here, and any device is waited for until `ready` is
+/// in, `CCD_INFO` for a camera: one connected a moment ago read 0x0 before.
+pub async fn connect_device(client: &IndiClient, device: &IndiDevice, ready: &str) -> Result<IndiDevice, HandshakeError> {
     if !device.properties.contains_key(CONNECTION) {
         return Ok(device.clone());
     }
     let mut updates = client.updates();
     if !device.is_connected() {
         let switches = vec![("CONNECT", SwitchState::On), ("DISCONNECT", SwitchState::Off)];
-        client
-            .set_switch(&device.name, CONNECTION, switches)
-            .await
-            .map_err(|e| CameraError::OpenFailed(e.to_string()))?;
+        client.set_switch(&device.name, CONNECTION, switches).await?;
     }
     let deadline = tokio::time::Instant::now() + DEVICE_CONNECT_TIMEOUT;
     let mut reason = None;
     loop {
-        let ready = client.get_device(&device.name).await.is_some_and(|d| d.properties.contains_key("CCD_INFO"));
-        if ready {
+        if client.get_device(&device.name).await.is_some_and(|d| d.properties.contains_key(ready)) {
             return settled(client, &device.name, &mut updates, deadline).await;
         }
         if tokio::time::Instant::now() >= deadline {
-            return Err(CameraError::OpenFailed(format!("{} did not connect", device.name)));
+            return Err(HandshakeError::TimedOut(device.name.clone()));
         }
         let Ok(update) = tokio::time::timeout(Duration::from_millis(25), updates.recv()).await else { continue };
         match connection_verdict(&device.name, update) {
             ConnectionVerdict::Failed(message) => {
                 let because = message.or(reason).map(|m| format!(": {m}")).unwrap_or_default();
-                return Err(CameraError::OpenFailed(format!("{} refused to connect{because}", device.name)));
+                return Err(HandshakeError::Refused { device: device.name.clone(), because });
             }
             ConnectionVerdict::Said(message) => reason = Some(message),
             ConnectionVerdict::Pending => {}
@@ -66,7 +78,7 @@ async fn settled(
     name: &str,
     updates: &mut broadcast::Receiver<IndiEvent>,
     deadline: tokio::time::Instant,
-) -> CameraResult<IndiDevice> {
+) -> Result<IndiDevice, HandshakeError> {
     let mut quiet_at = tokio::time::Instant::now() + DEFINITIONS_QUIET;
     loop {
         match tokio::time::timeout_at(quiet_at.min(deadline), updates.recv()).await {
@@ -75,7 +87,7 @@ async fn settled(
             Ok(_) => {}
         }
     }
-    client.get_device(name).await.ok_or_else(|| CameraError::OpenFailed(format!("{name} went away while connecting")))
+    client.get_device(name).await.ok_or_else(|| HandshakeError::Gone(name.to_string()))
 }
 
 fn defines(update: &IndiEvent, name: &str) -> bool {

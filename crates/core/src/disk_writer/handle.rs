@@ -410,6 +410,7 @@ impl DiskWriterHandle {
             WriteRequest {
                 frame_type: FrameType::Raw(frame),
                 session: None,
+                name_suffix: None,
                 frame_number,
                 metadata,
                 sensor_type,
@@ -421,14 +422,19 @@ impl DiskWriterHandle {
     /// Queue the capture's final stack, waiting for room: a queue still full of raw frames
     /// at Stop turned it away, and the stack is the capture's one irreplaceable output.
     /// Call it from a blocking context. A writer that stalls is given up on (`Unresponsive`).
+    ///
+    /// Filed under the capture's name, plus `suffix` for a stack ended while the capture
+    /// goes on: the next one would overwrite it.
     pub fn queue_stacked_frame(
         &self,
         frame: std::sync::Arc<Frame>,
         metadata: FitsMetadata,
+        suffix: Option<String>,
     ) -> Result<bool, DiskWriterError> {
         self.queue_final(WriteRequest {
             frame_type: FrameType::Stacked(frame),
             session: None,
+            name_suffix: suffix,
             frame_number: 0,
             metadata,
             sensor_type: crate::camera::SensorType::Color,
@@ -448,6 +454,7 @@ impl DiskWriterHandle {
         width: u32,
         height: u32,
         stacked_count: u64,
+        suffix: Option<String>,
     ) -> Result<bool, DiskWriterError> {
         self.queue_final(WriteRequest {
             frame_type: FrameType::StackedPng {
@@ -456,6 +463,7 @@ impl DiskWriterHandle {
                 height,
             },
             session: None,
+            name_suffix: suffix,
             frame_number: stacked_count,
             metadata: FitsMetadata::new(),
             sensor_type: crate::camera::SensorType::Color,

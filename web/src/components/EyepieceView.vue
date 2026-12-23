@@ -44,8 +44,10 @@ const {connected, frameData, dimensions, isJpeg} = useImageStream({endpoint})
 const pushDirection = computed(() => eventStream?.pushDirection.value ?? null)
 const currentTarget = computed(() => eventStream?.currentTarget.value ?? null)
 const {solving, stage: solveStage} = useSolveIndicator(() => eventStream?.plateSolving.value ?? null)
-// While a target's first solve runs there is no direction yet, only the solving compass.
-const showGuideArrow = computed(() => currentTarget.value !== null && (pushDirection.value !== null || solving.value))
+const gotoRun = computed(() => eventStream?.mount.value.run ?? null)
+// While a target's first solve or a slew runs there is no direction yet, only what goes on.
+const showGuideArrow = computed(() =>
+    currentTarget.value !== null && (pushDirection.value !== null || solving.value || gotoRun.value !== null))
 
 const showsGuideCamera = computed(() => eventStream?.viewedCamera.value === 'guide')
 const displayedCamera = computed(() => (showsGuideCamera.value ? guideCamera.value : mainCamera.value))
@@ -318,6 +320,7 @@ onUnmounted(() => {
               :is-circular="isCircularView"
               :solving="solving"
               :solve-stage="solveStage"
+              :goto="gotoRun"
           />
         </div>
       </div>

@@ -2,7 +2,7 @@
 
 ## Side panel
 
-Shows one panel at a time: cameras/capture (default), **compass** → [Push-To](./push-to.md), **gear** → Settings. Tap the lit button to go back. Capture keeps running whichever is shown. The **ⓘ** button in the header opens About and the [Pro licence](./pro.md).
+Shows one panel at a time: cameras/capture (default), **compass** → [GoTo / Push-To](./push-to.md), **gear** → Settings. Tap the lit button to go back. Capture keeps running whichever is shown. The **ⓘ** button in the header opens About and the [Pro licence](./pro.md).
 
 **Settings → Reset settings** returns the Settings tab to defaults. It keeps simulated cameras, cooler, dew heater, binning, Equipment and the capture panel.
 
@@ -22,4 +22,4 @@ Pinch/scroll to zoom, drag to pan, **Fit to view** to reset. Fullscreen and rota
 | *Slow disk: N frames queued* | The disk can't keep up with raw frames. Use a faster card or save fewer modes. |
 | *… not saved to disk* | Files were lost; the message gives the reason. |
 
-Push-To progress and errors also appear here. Dismiss a message with **×**.
+GoTo and Push-To progress and errors also appear here. **Stop** on *Slewing to …* stops the telescope. Dismiss a message with **×**.

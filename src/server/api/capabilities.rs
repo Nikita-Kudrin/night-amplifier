@@ -49,6 +49,7 @@ pub async fn get_capabilities(State(state): State<Arc<AppState>>) -> impl IntoRe
         },
         push_to: PushToCapabilities {
             astap_solver: has_push_to,
+            goto: cfg!(feature = "indi") && plugins.mount().is_some(),
         },
         comet: CometCapabilities {
             pro_stacking: has_comet,

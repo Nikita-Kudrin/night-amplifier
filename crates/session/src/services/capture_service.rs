@@ -8,6 +8,7 @@ use std::time::Duration;
 use tracing::{info, warn};
 
 use crate::camera::health as camera_health;
+use super::MountService;
 use crate::capture::{guide_task, run_capture_loop};
 use crate::error::{ApiError, ApiResult};
 use crate::state::{AppState, CameraRole, CaptureState, SessionResumePlan};
@@ -49,6 +50,8 @@ impl CaptureService {
     /// stack saved and nothing synced. The sub in flight is cut short, as a Disconnect does.
     pub async fn shut_down(state: &Arc<AppState>, budget: Duration) {
         let deadline = tokio::time::Instant::now() + budget;
+        // Nobody is left to stop a mount this process sent somewhere.
+        MountService::end_run(state).await;
         if Self::stop_capture(state).await {
             state.cancel_active_exposure(CameraRole::Main).await;
         }

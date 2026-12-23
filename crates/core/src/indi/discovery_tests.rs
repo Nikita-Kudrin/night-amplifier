@@ -23,7 +23,7 @@ fn sources(candidates: &[Candidate]) -> Vec<(&str, u16, CandidateSource)> {
 }
 
 fn verified(cameras: usize) -> ProbeOutcome {
-    ProbeOutcome::Verified { devices: vec!["Device".into()], cameras }
+    ProbeOutcome::Verified { devices: vec!["Device".into()], cameras, telescopes: 0 }
 }
 
 fn found(source: CandidateSource, outcome: ProbeOutcome) -> Detected {
@@ -90,6 +90,19 @@ fn choose_takes_only_verified_servers_preferring_cameras_then_priority() {
     for (detected, expected) in cases {
         assert_eq!(choose(&detected).map(|d| d.candidate.source), expected, "{detected:?}");
     }
+}
+
+/// The saved server is the observer's: a mount elsewhere must not take them to another
+/// machine at the next start, least of all in Community, which has no use for one.
+#[test]
+fn a_telescope_elsewhere_does_not_outrank_the_saved_server() {
+    let with = |cameras, telescopes| ProbeOutcome::Verified { devices: vec!["Device".into()], cameras, telescopes };
+    let chosen = |saved, other| {
+        let detected = [found(CandidateSource::Saved, saved), found(CandidateSource::WellKnownHost, other)];
+        choose(&detected).map(|d| d.candidate.source)
+    };
+    assert_eq!(chosen(with(1, 0), with(1, 1)), Some(CandidateSource::Saved));
+    assert_eq!(chosen(with(0, 0), with(0, 1)), Some(CandidateSource::Saved));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

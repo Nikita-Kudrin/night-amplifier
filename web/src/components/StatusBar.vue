@@ -9,7 +9,9 @@ import type {StatusTone} from './StatusNotice.vue'
 import type {STATUS_ICON_SHAPES} from './ui/StatusIcon.vue'
 import {useCapabilities, useEventStreamContext, useSelectedCamera} from '../composables/appContext'
 import type {CameraRole, SolveVerdict} from '../composables/api.types'
-import {formatPercent} from '../utils/format'
+import {stopTelescope} from '../composables/api'
+import {outcomeText} from '../composables/events/mountEvents'
+import {formatAngle, formatPercent} from '../utils/format'
 
 /** A chip: `kind` is its class, `dismiss` (when it has one) what a click on it clears. */
 interface Chip {
@@ -19,6 +21,8 @@ interface Chip {
   spinner?: boolean
   text: string
   dismiss?: () => void
+  /** What the dismiss button does, when that is more than hiding the chip. */
+  dismissLabel?: string
 }
 
 // The bar is nothing but a view of the stream `App.vue` provides; it has no stand-in.
@@ -87,6 +91,40 @@ const pushToChip = computed((): Chip | null => {
   }
 })
 
+/** What the telescope is slewing to; the dismiss button stops it, on every tab. */
+const slewChip = computed((): Chip | null => {
+  const {run} = eventStream.mount.value
+  if (run?.phase !== 'slewing') return null
+  const target = eventStream.currentTarget.value
+  const name = target && 'designation' in target ? target.name || target.designation : null
+  return {
+    kind: 'mount-slewing',
+    tone: 'primary',
+    spinner: true,
+    text: run.correction > 0
+        ? `Correcting the aim, ${run.correction} of ${run.max_corrections}`
+        : `${name ? `Slewing to ${name}` : 'Slewing'}, ${formatAngle(run.remaining_deg)} left`,
+    dismiss: () => void stopTelescope().catch((e: unknown) => console.error('Stopping the telescope failed:', e)),
+    dismissLabel: 'Stop',
+  }
+})
+
+/** How the last GoTo ended, unless the observer ended it. */
+const gotoChip = computed((): Chip | null => {
+  const outcome = eventStream.gotoOutcome.value
+  const text = outcome && outcomeText(outcome)
+  if (!outcome || !text) return null
+  const tones = {centred: 'success', arrived: 'muted', stopped: 'muted', off_target: 'warning', failed: 'error'} as const
+  const icons = {centred: 'check', arrived: 'check', stopped: 'stop', off_target: 'alert', failed: 'cross'} as const
+  return {
+    kind: `goto-${outcome.kind}`,
+    tone: tones[outcome.kind],
+    icon: icons[outcome.kind],
+    text,
+    dismiss: () => eventStream.dismissGotoOutcome(),
+  }
+})
+
 const STORAGE_ROLES: readonly CameraRole[] = ['main', 'guide']
 
 /** "3 files", or "3 guide frames": the guide camera saves only its raw frames. */
@@ -123,7 +161,8 @@ const storageChip = (role: CameraRole): Chip | null => {
 }
 
 const liveChips = computed(() =>
-  [...STORAGE_ROLES.map(storageChip), pushToChip.value].filter((chip) => chip !== null))
+  // While the mount moves, Push-To only sees that the view does.
+  [...STORAGE_ROLES.map(storageChip), gotoChip.value, slewChip.value ?? pushToChip.value].filter((chip) => chip !== null))
 
 /** The dismissible notices, in the order they show. */
 const notices = computed(() => {
@@ -182,6 +221,7 @@ const notices = computed(() => {
         :icon="chip.icon"
         :text="chip.text"
         :dismissible="Boolean(chip.dismiss)"
+        :dismiss-label="chip.dismissLabel"
         @dismiss="chip.dismiss?.()"
     >
       <template v-if="chip.spinner" #icon>

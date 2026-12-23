@@ -11,6 +11,7 @@ import CatalogSearch from './CatalogSearch.vue'
 import {HELP_TEXTS, PRO_UPGRADE_URL} from '../constants'
 import EquipmentSection from './EquipmentSection.vue'
 import ManualCoordinates from './ManualCoordinates.vue'
+import TelescopeSection from './TelescopeSection.vue'
 import {ignoreProOnly, updatePushToConfig} from '../composables/api'
 import {fetchAstapState} from '../composables/useAstapInstall'
 import type {TypedCoordinates} from '../composables/useCoordinates'
@@ -68,7 +69,8 @@ const eventStream = useEventStreamContext()
 // No stand-in for the server's socket: the panel cannot follow a target without one.
 if (!eventStream) throw new Error('PushToPanel needs the provided event stream')
 const selectedCamera = useSelectedCamera()
-const {astapSolver: hasProSolver} = useCapabilities()
+const {astapSolver: hasProSolver, gotoMount} = useCapabilities()
+const {isGoingTo} = eventStream
 const showProOverlay = computed(() => !hasProSolver.value)
 
 // Target management
@@ -104,8 +106,8 @@ onMounted(fetchAstapStatus)
 <template>
   <BasePanel class="push-to-panel" :bordered="false">
     <template #header>
-      <CollapseToggle v-model="collapsed" title="Toggle Push-To panel"/>
-      <h2>Push-To Navigation</h2>
+      <CollapseToggle v-model="collapsed" title="Toggle GoTo / Push-To panel"/>
+      <h2>GoTo / Push-To</h2>
       <button
           v-if="fovWarning"
           class="fov-warning-btn"
@@ -148,6 +150,8 @@ onMounted(fetchAstapStatus)
         </div>
       </div>
 
+      <TelescopeSection v-if="gotoMount"/>
+
       <!-- Current Target Display -->
       <div v-if="currentTarget" class="current-target">
         <div class="target-header">
@@ -166,7 +170,7 @@ onMounted(fetchAstapStatus)
         </div>
       </div>
 
-      <CatalogSearch :solving="isSolving" @select="selectTargetByName" @cancel="cancelSolve"/>
+      <CatalogSearch :busy="isSolving || isGoingTo" @select="selectTargetByName" @cancel="cancelSolve"/>
 
       <ManualCoordinates :submit="setCoordinateTarget"/>
 

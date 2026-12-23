@@ -31,7 +31,7 @@ async fn detect_lists_the_saved_server_with_its_cameras() {
                 "host": "127.0.0.1",
                 "port": server.port,
                 "source": "saved",
-                "outcome": {"kind": "verified", "devices": ["CCD Simulator", "Telescope Simulator"], "cameras": 1}
+                "outcome": {"kind": "verified", "devices": ["CCD Simulator", "Telescope Simulator"], "cameras": 1, "telescopes": 1}
             }],
             "timed_out": false
         })

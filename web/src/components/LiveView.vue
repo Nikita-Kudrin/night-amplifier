@@ -83,8 +83,10 @@ const arrowCamera = useOtherSolvedCamera(displayedCamera, pushDirection, () => [
 const currentTarget = computed(() => eventStream?.currentTarget.value ?? null)
 const arrowFrame = useDisplayedFrame(dimensions, displayedCamera)
 const {solving, stage: solveStage} = useSolveIndicator(() => eventStream?.plateSolving.value ?? null)
-// While a target's first solve runs there is no direction yet, only the solving compass.
-const showGuideArrow = computed(() => currentTarget.value !== null && (pushDirection.value !== null || solving.value))
+const gotoRun = computed(() => eventStream?.mount.value.run ?? null)
+// While a target's first solve or a slew runs there is no direction yet, only what goes on.
+const showGuideArrow = computed(() =>
+    currentTarget.value !== null && (pushDirection.value !== null || solving.value || gotoRun.value !== null))
 
 const containerRef = useTemplateRef<HTMLDivElement>('container')
 const canvasRef = useTemplateRef<HTMLCanvasElement>('canvas')
@@ -409,6 +411,7 @@ onUnmounted(() => {
         :other-camera="arrowCamera"
         :solving="solving"
         :solve-stage="solveStage"
+        :goto="gotoRun"
     />
 
     <!-- Comet ROI Overlay -->

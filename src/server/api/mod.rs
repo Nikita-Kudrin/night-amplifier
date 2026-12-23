@@ -13,6 +13,7 @@ mod failure_log;
 pub mod indi;
 pub mod install;
 pub mod optional_body;
+pub mod mount;
 pub mod push_to;
 pub mod settings;
 pub mod simulator;
@@ -93,6 +94,14 @@ pub fn create_router() -> Router<Arc<AppState>> {
         .route("/push-to/catalog/ngc", get(push_to::get_ngc_catalog))
         .route("/push-to/catalog/ic", get(push_to::get_ic_catalog))
         .route("/push-to/config", post(push_to::update_push_to_config))
+        // Telescope mount: a GoTo is `push-to/target` with one connected
+        .route("/mount/status", get(mount::get_mount_status))
+        .route("/mount/devices", get(mount::list_telescopes))
+        .route("/mount/connect", post(mount::connect_telescope))
+        .route("/mount/disconnect", post(mount::disconnect_telescope))
+        .route("/mount/stop", post(mount::stop_telescope))
+        .route("/mount/unpark", post(mount::unpark_telescope))
+        .route("/mount/site", post(mount::set_telescope_site))
         // Installation
         .route("/astap/status", get(install::get_astap_status))
         .route("/astap/databases", get(install::get_astap_databases))

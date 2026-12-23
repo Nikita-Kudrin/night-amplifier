@@ -28,6 +28,7 @@ impl AppState {
             Topic::PushToSolve => vec![self.push_to_announcer.solve_event()],
             Topic::PushToBlocker => vec![self.push_to_announcer.blocker_event()],
             Topic::IndiDetection => vec![self.indi_detection.event()],
+            Topic::Mount => vec![self.mount.event()],
             Topic::Settings | Topic::AiCompute | Topic::CameraList => Vec::new(),
         }
     }

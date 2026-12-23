@@ -13,6 +13,7 @@ use std::fmt;
 use std::sync::{Arc, RwLock};
 
 use crate::background::BackgroundPlugin;
+use crate::mount::MountPlugin;
 use crate::planetary::PlanetaryStackerPlugin;
 use crate::push_to::{FieldObjectsPlugin, PushToCatalogPlugin, PushToInstallerPlugin, PushToSolverPlugin};
 use crate::render::denoise::ai::AiDenoisePlugin;
@@ -45,6 +46,7 @@ struct Slots {
     push_to_catalog: Option<Filled<dyn PushToCatalogPlugin>>,
     push_to_installer: Option<Filled<dyn PushToInstallerPlugin>>,
     field_objects: Option<Filled<dyn FieldObjectsPlugin>>,
+    mount: Option<Filled<dyn MountPlugin>>,
     /// Answer regardless of the process licence — for tests, which own their plugins.
     always_licensed: bool,
 }
@@ -115,6 +117,7 @@ slots! {
     push_to_catalog: with_push_to_catalog, PushToCatalogPlugin;
     push_to_installer: with_push_to_installer, PushToInstallerPlugin;
     field_objects: with_field_objects, FieldObjectsPlugin;
+    mount: with_mount, MountPlugin;
 }
 
 impl Plugins {
@@ -188,6 +191,7 @@ impl Plugins {
             ("denoise", s.denoise.is_some()),
             ("ai_denoise", s.ai_denoise.is_some()),
             ("field_objects", s.field_objects.is_some()),
+            ("mount", s.mount.is_some()),
         ]
         .into_iter()
         .filter_map(|(name, filled)| filled.then_some(name))

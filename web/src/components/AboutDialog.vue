@@ -142,7 +142,7 @@ onMounted(fetchLicenseStatus)
             </div>
             <p class="community-text">
               You are currently using the Community Edition. Upgrade to Pro for advanced features like
-              advanced stacking, background removal, Push-To plate solving and more.
+              advanced stacking, background removal, GoTo and Push-To with plate solving, and more.
             </p>
           </div>
 

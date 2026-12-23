@@ -15,6 +15,7 @@ import {
     DEW_HEATER_POWER_LIMITS,
     GAIN_LIMITS,
     HOT_PIXEL_SIGMA_LIMITS,
+    MIN_ALTITUDE_LIMITS,
     REJECTION_SIGMA_LIMITS,
     SATURATION_BOOST_LIMITS,
     SIMULATED_PRELOAD_LIMITS,
@@ -32,6 +33,7 @@ const BOUND: [ClampedPath, {min: number; max: number; default: unknown}][] = [
     ['denoise.luma_strength', DENOISE_LUMA_STRENGTH_LIMITS],
     ['denoise.detail', DETAIL_LIMITS],
     ['eyepiece.black_floor', BLACK_FLOOR_LIMITS],
+    ['mount.min_altitude_deg', MIN_ALTITUDE_LIMITS],
 ]
 
 describe('server-owned numbers', () => {

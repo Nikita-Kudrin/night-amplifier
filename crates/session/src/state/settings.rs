@@ -11,6 +11,7 @@ use super::StreamKind;
 use night_amplifier_core::background::BackgroundExtractionAlgorithm;
 use night_amplifier_core::camera::{CaptureConfig, CatalogScope, DualSamplingMode, IndiEndpoint};
 use night_amplifier_core::cfa::SensorCorrectionSettings;
+use night_amplifier_core::mount::MountSettings;
 use night_amplifier_core::planetary::AlignmentRoi;
 use night_amplifier_core::render::planetary::{DaylightBalance, DaylightBalanceSource};
 use night_amplifier_core::plugins::Plugins;
@@ -162,6 +163,8 @@ pub struct CaptureSettings {
     pub indi_server_host: String,
     /// INDI server port
     pub indi_server_port: u16,
+    /// The telescope mount (Pro).
+    pub mount: MountSettings,
     /// Hold the cosmetic pipeline stages off while framing and focusing.
     ///
     /// Invariant: true exactly when [`Self::focus_mode_snapshot`] is `Some`. Drive it
@@ -237,6 +240,7 @@ impl Default for CaptureSettings {
             indi_server_mode: IndiServerMode::Auto,
             indi_server_host: "127.0.0.1".to_string(),
             indi_server_port: 7624,
+            mount: MountSettings::default(),
             focus_mode: false,
             focus_mode_snapshot: None,
         }
@@ -261,6 +265,7 @@ impl CaptureSettings {
         self.rejection_sigma = self.rejection_sigma.clamp(0.5, 10.0);
         self.auto_stretch_intensity = self.auto_stretch_intensity.clamp(0.0, 1.0);
         self.saturation_boost_strength = self.saturation_boost_strength.clamp(0.0, 1.0);
+        self.mount = std::mem::take(&mut self.mount).sanitized();
         self.simulated_preload_images = self.simulated_preload_images.max(1);
         if self.indi_server_host.trim().len() != self.indi_server_host.len() {
             self.indi_server_host = self.indi_server_host.trim().to_string();

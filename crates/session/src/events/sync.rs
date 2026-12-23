@@ -57,6 +57,7 @@ topics! {
     AstapInstall => Value,
     CatalogInstall => Value,
     IndiDetection => Value,
+    Mount => Value,
     /// `GET /api/settings`.
     Settings => Refetch,
     /// `GET /api/ai-compute`.
@@ -131,6 +132,7 @@ impl ServerEvent {
             | E::PlateSolvingRestarted { .. } => Some(Topic::PushToSolve),
             E::PushToBlocked { .. } => Some(Topic::PushToBlocker),
             E::IndiDetection { .. } => Some(Topic::IndiDetection),
+            E::MountStatus { .. } => Some(Topic::Mount),
 
             E::Synced { .. }
             | E::Error { .. }

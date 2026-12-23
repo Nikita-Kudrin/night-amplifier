@@ -14,6 +14,7 @@
 mod events;
 
 use night_amplifier::license::LicenseStatus;
+use night_amplifier::mount::{MountDevice, MountStatus, Site};
 use night_amplifier::push_to::{
     AstapStatusResponse, CatalogEntryResponse, CatalogStatusResponse, DatabaseTypeResponse,
 };
@@ -24,7 +25,7 @@ use night_amplifier::server::{
     MessageResponse, PushToConfigRequest, SearchCatalogRequest, SetTargetRequest, SettingsResponse,
     SimulatorConfigResponse, SoftwareLicensesResponse, StartCaptureRequest, StopCaptureRequest,
     UpdateLicenseRequest, ViewedCameraBody, IndiDetectRequest, IndiDetectionResult, IndiServerProbe,
-    IndiTestRequest,
+    IndiTestRequest, ConnectTelescopeRequest,
 };
 use night_amplifier::session::capture::BLACK_FLOOR_RANGE;
 use night_amplifier::session::events::{CameraInfoResponse, CameraListEntry};
@@ -91,6 +92,8 @@ fn roots(generator: &mut SchemaGenerator) -> Vec<Root> {
         root::<ViewedCameraBody>(generator, "ViewedCamera"),
         root::<IndiServerProbe>(generator, "IndiServerProbe"),
         root::<IndiDetectionResult>(generator, "IndiDetectionResult"),
+        root::<MountDevice>(generator, "MountDevice"),
+        root::<MountStatus>(generator, "MountStatus"),
     ]
 }
 
@@ -112,6 +115,8 @@ fn request_roots(generator: &mut SchemaGenerator) -> Vec<Root> {
         root::<UpdateLicenseRequest>(generator, "UpdateLicenseRequest"),
         root::<IndiTestRequest>(generator, "IndiTestRequest"),
         root::<IndiDetectRequest>(generator, "IndiDetectRequest"),
+        root::<ConnectTelescopeRequest>(generator, "ConnectTelescopeRequest"),
+        root::<Site>(generator, "Site"),
     ]
 }
 
@@ -382,6 +387,7 @@ const CLAMPED: &[Probe] = &[
     ("denoise.background_grain", |s, v| s.denoise.background_grain = v as f32),
     ("denoise.luma_strength", |s, v| s.denoise.luma_strength = v as f32),
     ("denoise.detail", |s, v| s.denoise.detail = v as f32),
+    ("mount.min_altitude_deg", |s, v| s.mount.min_altitude_deg = v),
 ];
 
 /// Settings as `/api/settings` sends them. Parsed back from the text, not `to_value`, which

@@ -8,8 +8,14 @@ import type {ProvideOverrides} from '../test/mount'
 import {sendTo} from '../test/eventStream'
 import {createCaptureEvents} from '../composables/events/captureEvents'
 import type {PlateSolving} from '../composables/events/pushToEvents'
-import type {SolveVerdict} from '../composables/api.types'
+import type {MountStatus, SolveVerdict} from '../composables/api.types'
+import {NO_MOUNT} from '../composables/events/mountEvents'
 import {camera, capabilities} from '../test/fixtures'
+
+vi.mock('../composables/api', async (importOriginal) =>
+    (await import('../test/mockApi')).mockApi(await importOriginal(), {stopTelescope: vi.fn()}))
+
+import {stopTelescope} from '../composables/api'
 
 describe('StatusBar', () => {
     function mountStatusBar(provide: ProvideOverrides = {}) {
@@ -572,6 +578,45 @@ describe('StatusBar', () => {
             mount(StatusNotice, {props: {text: 'Slow disk', icon: 'smiley'}})
             // @ts-expect-error a tone the chip has no tint for
             mount(StatusNotice, {props: {text: 'Slow disk', tone: 'danger'}})
+        })
+    })
+
+    describe('The telescope', () => {
+        const run = {phase: 'slewing', correction: 0, max_corrections: 3, remaining_deg: 12.4} as const
+        const target = {name: 'Andromeda Galaxy', designation: 'M 31', ra_degrees: 10.7, dec_degrees: 41.3}
+        const moving = (fields: Partial<MountStatus['run']> = {}) => ({...NO_MOUNT, run: {...run, ...fields}})
+
+        it('shows where it is slewing in place of Push-To, and one click stops it', async () => {
+            vi.mocked(stopTelescope).mockResolvedValue({...NO_MOUNT})
+            const wrapper = mountStatusBar({
+                eventStream: {mount: moving(), currentTarget: target, pushToBlocked: 'Telescope is moving'},
+            })
+            const chip = wrapper.get('.mount-slewing')
+            expect(chip.text()).toContain('Slewing to Andromeda Galaxy, 12.4° left')
+            expect(wrapper.find('.push-to-blocked').exists()).toBe(false)
+            expect(chip.get('button').text()).toBe('Stop')
+            await chip.get('button').trigger('click')
+            expect(stopTelescope).toHaveBeenCalledTimes(1)
+        })
+
+        it('names a correction, and gives way to the solve once the telescope has arrived', () => {
+            const correcting = mountStatusBar({eventStream: {mount: moving({correction: 2})}})
+            expect(correcting.get('.mount-slewing').text()).toContain('Correcting the aim, 2 of 3')
+
+            const checking = mountStatusBar({
+                eventStream: {mount: moving({phase: 'checking'}), pushToBlocked: 'Waiting for the view to settle'},
+            })
+            expect(checking.find('.mount-slewing').exists()).toBe(false)
+            expect(checking.get('.push-to-blocked').text()).toContain('settle')
+        })
+
+        it('says why it stayed, until dismissed', async () => {
+            const wrapper = mountStatusBar({
+                eventStream: {mount: {...NO_MOUNT, outcome: {kind: 'failed', reason: 'The target is 5° high, below the 10° limit'}}},
+            })
+            const chip = wrapper.findAllComponents(StatusNotice).find((notice) => notice.classes('goto-failed'))
+            expect(chip?.props()).toMatchObject({tone: 'error', text: 'The target is 5° high, below the 10° limit', dismissible: true})
+            expect(mountStatusBar({eventStream: {mount: {...NO_MOUNT, outcome: {kind: 'stopped'}}}}).find('.goto-stopped').exists()).toBe(false)
         })
     })
 })

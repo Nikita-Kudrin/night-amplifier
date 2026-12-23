@@ -439,7 +439,7 @@ mod tests {
             .unwrap();
         let name = handle.session_name().unwrap();
         handle
-            .queue_stacked_frame(std::sync::Arc::new(Frame::filled(4, 4, 3, 0.5).unwrap()), FitsMetadata::new())
+            .queue_stacked_frame(std::sync::Arc::new(Frame::filled(4, 4, 3, 0.5).unwrap()), FitsMetadata::new(), None)
             .unwrap();
         handle.end_session();
         drop(handle);
@@ -851,7 +851,7 @@ mod tests {
 
         let frame = Frame::filled(4, 4, 3, 0.5).unwrap();
         handle
-            .queue_stacked_frame(std::sync::Arc::new(frame), FitsMetadata::new())
+            .queue_stacked_frame(std::sync::Arc::new(frame), FitsMetadata::new(), None)
             .unwrap();
 
         std::thread::sleep(std::time::Duration::from_millis(300));

@@ -16,6 +16,7 @@ mod capture_status;
 mod events;
 mod guide_camera;
 mod indi;
+mod mount;
 mod image_stream_clients;
 mod push_to_state;
 mod server_config;

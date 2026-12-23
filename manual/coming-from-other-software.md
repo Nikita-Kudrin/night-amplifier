@@ -13,7 +13,7 @@ What works differently here, for those who already live stack.
 | **Rejection** | [Sigma Clipping](./stacking.md#outlier-rejection-pro) is on by default with Pro; a plain average without it. |
 | **Drift and field rotation** | Aligned. [Auto Crop](./stacking.md#auto-crop) trims the borders they leave. |
 | **Files** | Subs as 16-bit FITS, or SER for Planetary; the stack as 32-bit FITS and PNG. [All off by default](./stacking.md#saving-the-stack). |
-| **Mounts** | No GoTo or guiding control. [Push-To](./push-to.md) *(Pro)* shows you where to push. The **guide camera** is there to plate solve, not to guide the mount. |
+| **Mounts** | [GoTo](./push-to.md) *(Pro)* over INDI, centred by plate solving; Push-To for mounts without motors. No guiding. The **guide camera** is there to plate solve, not to guide the mount. |
 | **Screens** | Runs in a browser: any number of phones, tablets and computers at once. |
 
 Gain is the camera driver's own value, so the one you already use should carry over. There is no offset control.

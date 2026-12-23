@@ -36,6 +36,7 @@ pub fn run_storage_task(
             frame_number,
             settings,
             camera_info,
+            ..
         } = msg;
 
         // Only save if raw frame saving is still enabled for the mode this frame was
@@ -365,20 +366,34 @@ pub fn render_stacked_png(
         .map_err(StackError::InvalidConfiguration)
 }
 
+/// The stack a session ends with, and what its export needs beside the pixels.
+pub struct FinalStack {
+    pub frame: Frame,
+    pub depth: usize,
+    /// The deep-sky stack's coverage map, when its subs did not all cover it.
+    pub coverage: Option<night_amplifier_core::frame::NoiseField>,
+    /// Where `frame` was cut from the stack, when `auto_crop` cropped it.
+    pub crop: Option<night_amplifier_core::stacking::CropRect>,
+    /// The noise window the live view showed this crop through (`StackNoiseWindow`).
+    pub noise_window: f32,
+}
+
+/// What ended a stack that is being saved.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StackEnd {
+    /// The capture did, or was interrupted: the stack has the capture's own file name, and a
+    /// resumed one overwrites it with the deeper stack.
+    Capture,
+    /// The telescope went elsewhere while the capture goes on: the time is in the name, or
+    /// the next target's stack would overwrite this one.
+    MidCapture,
+}
+
 /// Save stacked result if stacking was enabled and we have frames.
 ///
-/// `coverage` and `noise_window` travel with the frame for the PNG — see
-/// [`render_stacked_png`]. `crop` is where `auto_crop` already cut the frame from the stack
-/// (see `capture::stack_crop`), which the FITS records as its subframe origin.
-pub fn save_stacked_result(
-    state: &AppState,
-    last_processed_frame: Option<Frame>,
-    stack_depth: u32,
-    coverage: Option<night_amplifier_core::frame::NoiseField>,
-    crop: Option<night_amplifier_core::stacking::CropRect>,
-    noise_window: f32,
-    camera_info: &ConnectedCameraInfo,
-) {
+/// The coverage and the noise window are the PNG's, see [`render_stacked_png`]; the crop is
+/// the FITS's subframe origin.
+pub fn save_stacked_result(state: &AppState, stack: FinalStack, camera_info: &ConnectedCameraInfo, end: StackEnd) {
     use night_amplifier_core::fits::FitsMetadata;
     use chrono::Utc;
 
@@ -393,63 +408,65 @@ pub fn save_stacked_result(
         return;
     }
 
-    if let Some(stacked_frame) = last_processed_frame {
-        let mut fits_frame = stacked_frame.clone();
+    // Milliseconds: a retarget soon after a GoTo can end two stacks in one second.
+    let suffix = (end == StackEnd::MidCapture).then(|| chrono::Local::now().format("%H-%M-%S-%3f").to_string());
+    let FinalStack { frame, depth, coverage, crop, noise_window } = stack;
+    let mut fits_frame = frame.clone();
 
-        // Neutralisation and background subtraction where the render config runs them:
-        // the setting alone would run them on a planetary FITS too, which takes none.
-        let pipeline_config = super::pipeline::get_render_pipeline_config(&settings, &state.plugins, true);
-        if pipeline_config.background_subtraction || pipeline_config.neutralize_background {
-            use night_amplifier_core::render::RenderPipeline;
+    // Neutralisation and background subtraction where the render config runs them:
+    // the setting alone would run them on a planetary FITS too, which takes none.
+    let pipeline_config = super::pipeline::get_render_pipeline_config(&settings, &state.plugins, true);
+    if pipeline_config.background_subtraction || pipeline_config.neutralize_background {
+        use night_amplifier_core::render::RenderPipeline;
 
-            let pipeline = RenderPipeline::new(pipeline_config);
-            if let Err(e) = pipeline.process(&mut fits_frame) {
-                warn!(error = %e, "Failed to apply background subtraction to FITS");
+        let pipeline = RenderPipeline::new(pipeline_config);
+        if let Err(e) = pipeline.process(&mut fits_frame) {
+            warn!(error = %e, "Failed to apply background subtraction to FITS");
+        }
+    }
+
+    let mut metadata = FitsMetadata::new()
+        .with_exposure_us(settings.exposure_us)
+        .with_gain(settings.gain)
+        .with_camera(&camera_info.info.name)
+        .with_stacked_frames(stacked_count)
+        .with_date_obs(Utc::now().format("%Y-%m-%dT%H:%M:%S%.3f").to_string());
+    if let Some(rect) = crop {
+        metadata = metadata.with_subframe_origin(rect.x, rect.y);
+    }
+
+    if camera_info.info.has_cooler {
+        if let Some(set_temp) = settings.target_temp_c {
+            metadata = metadata.with_set_temp(set_temp);
+        }
+        if let Some(status) = state.get_camera_status(&camera_info.info.name) {
+            metadata = metadata.with_temperature(status.temperature_c);
+        }
+    }
+
+    if let Err(e) = state
+        .disk_writer
+        .queue_stacked_frame(Arc::new(fits_frame), metadata, suffix.clone())
+    {
+        // The capture's one irreplaceable output: a writer that stopped responding gave
+        // it up, and the observer must hear it rather than find it missing tomorrow.
+        warn!(error = %e, "Failed to queue stacked FITS frame for saving");
+        state.send_error(format!("The stack was not saved: {e}"));
+    }
+
+    match render_stacked_png(frame, &settings, &state.plugins, depth as u32, coverage, noise_window) {
+        Ok((rgb8, width, height)) => {
+            if let Err(e) = state.disk_writer.queue_stacked_png(
+                Arc::new(rgb8),
+                width,
+                height,
+                stacked_count,
+                suffix,
+            ) {
+                warn!(error = %e, "Failed to queue stretched PNG for saving");
             }
         }
-
-        let mut metadata = FitsMetadata::new()
-            .with_exposure_us(settings.exposure_us)
-            .with_gain(settings.gain)
-            .with_camera(&camera_info.info.name)
-            .with_stacked_frames(stacked_count)
-            .with_date_obs(Utc::now().format("%Y-%m-%dT%H:%M:%S%.3f").to_string());
-        if let Some(rect) = crop {
-            metadata = metadata.with_subframe_origin(rect.x, rect.y);
-        }
-
-        if camera_info.info.has_cooler {
-            if let Some(set_temp) = settings.target_temp_c {
-                metadata = metadata.with_set_temp(set_temp);
-            }
-            if let Some(status) = state.get_camera_status(&camera_info.info.name) {
-                metadata = metadata.with_temperature(status.temperature_c);
-            }
-        }
-
-        if let Err(e) = state
-            .disk_writer
-            .queue_stacked_frame(Arc::new(fits_frame), metadata)
-        {
-            // The capture's one irreplaceable output: a writer that stopped responding gave
-            // it up, and the observer must hear it rather than find it missing tomorrow.
-            warn!(error = %e, "Failed to queue stacked FITS frame for saving");
-            state.send_error(format!("The stack was not saved: {e}"));
-        }
-
-        match render_stacked_png(stacked_frame, &settings, &state.plugins, stack_depth, coverage, noise_window) {
-            Ok((rgb8, width, height)) => {
-                if let Err(e) = state.disk_writer.queue_stacked_png(
-                    Arc::new(rgb8),
-                    width,
-                    height,
-                    stacked_count,
-                ) {
-                    warn!(error = %e, "Failed to queue stretched PNG for saving");
-                }
-            }
-            Err(e) => warn!(error = %e, "Failed to process frame for PNG output"),
-        }
+        Err(e) => warn!(error = %e, "Failed to process frame for PNG output"),
     }
 }
 
@@ -566,8 +583,9 @@ mod tests {
             info: night_amplifier_core::camera::CameraInfo { name: "Mock".into(), ..Default::default() },
         };
 
-        let stack = Frame::filled(8, 8, 3, 0.25).unwrap();
-        save_stacked_result(&state, Some(stack), 1, None, None, 1.0, &camera);
+        let frame = Frame::filled(8, 8, 3, 0.25).unwrap();
+        let stack = FinalStack { frame, depth: 1, coverage: None, crop: None, noise_window: 1.0 };
+        save_stacked_result(&state, stack, &camera, StackEnd::Capture);
 
         let errors: Vec<String> = std::iter::from_fn(|| events.try_recv().ok())
             .filter_map(|event| match event {

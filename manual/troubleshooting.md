@@ -15,6 +15,10 @@
 | Live view lags | Lower [Processing Resolution](./processing.md#resolution); turn off AI denoising. |
 | Stream slow on phones or eyepiece | Lower [Streaming Resolution](./processing.md#streaming-resolution). |
 | *Slow disk* | Faster card, or save raw frames for fewer modes. |
+| *The INDI server runs no telescope driver* | Start your mount's driver in INDI Web Manager (or however you run INDI), then **Connect telescope** again. |
+| Telescope won't connect | Check the port or address and that no other program holds it; some mounts must be aligned first ([Mounts](./push-to.md#mounts)). |
+| Telescope goes to the wrong place | Check the mount's location and clock, and align it. *align the telescope first* means it was more than 15° off. |
+| *not checked: …* after a GoTo | Start a capture, so there is a picture to check the aim with. |
 | Push-To won't solve | Enter focal length and pixel size; pick a database matching the FOV ([Equipment](./push-to.md#equipment)); focus; make sure stars show. |
 
 ## Startup warnings

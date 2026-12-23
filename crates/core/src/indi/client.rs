@@ -11,7 +11,7 @@ use crate::indi::device::{IndiDevice, IndiProperty};
 use crate::indi::error::{IndiError, Result};
 use crate::indi::xml::{
     BlobEnable, EnableBlob, GetProperties, IndiMessage, NewNumber, NewNumberVector, NewSwitch,
-    NewSwitchVector, PropertyState, SwitchState, READ_ONLY,
+    NewSwitchVector, NewText, NewTextVector, PropertyState, SwitchState, READ_ONLY,
 };
 
 /// Room for a burst of property updates around a frame: messages are small (a BLOB's bytes
@@ -199,6 +199,18 @@ impl IndiClient {
                     name: n.to_string(),
                     value: v,
                 })
+                .collect(),
+        };
+        self.send_message(&req).await
+    }
+
+    pub async fn set_text(&self, device: &str, property: &str, elements: Vec<(&str, &str)>) -> Result<()> {
+        let req = NewTextVector {
+            device: device.to_string(),
+            name: property.to_string(),
+            elements: elements
+                .into_iter()
+                .map(|(name, value)| NewText { name: name.to_string(), value: value.to_string() })
                 .collect(),
         };
         self.send_message(&req).await

@@ -50,6 +50,7 @@ impl CaptureSettings {
             indi_server_mode,
             indi_server_host,
             indi_server_port,
+            mount,
             eula_accepted,
             // Reset, except the AI compute unit the observer picked for their hardware
             denoise,
@@ -109,6 +110,7 @@ impl CaptureSettings {
             indi_server_mode,
             indi_server_host,
             indi_server_port,
+            mount,
             eula_accepted,
             denoise: DenoiseSettings {
                 ai_compute: denoise.ai_compute,

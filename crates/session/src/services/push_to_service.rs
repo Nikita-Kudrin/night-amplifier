@@ -10,6 +10,8 @@ use serde::Serialize;
 
 use super::super::events::{PushToTarget, ServerEvent, SolveStatus};
 use super::super::state::AppState;
+use super::MountService;
+use night_amplifier_core::mount::SkyPosition;
 use night_amplifier_core::push_to::{
     CatalogEntryResponse, CoordinateResponse, PushToDirectionResponse, PushToError, PushToResult,
     PushToStatusResponse, TelescopeSettings,
@@ -78,7 +80,7 @@ impl PushToService {
         }
     }
 
-    /// Cancel the current plate solving process.
+    /// Cancel the current plate solving process, and the GoTo it was for.
     ///
     /// The event is sent only when a solve was actually in flight. Announcing an
     /// unconditional `PositionSolveFailed` meant every settings save that touched
@@ -86,6 +88,8 @@ impl PushToService {
     /// a cancel is not a failure in any case — reporting it as one made a still-good
     /// last position look untrustworthy.
     pub async fn cancel_solve(state: &AppState) -> PushToResult<bool> {
+        // Before the licence is asked for: stopping a mount needs none.
+        MountService::cancel_run(state).await;
         let Some(plugin) = state.plugins.push_to_solver() else {
             return Err(PushToError::PluginRequired);
         };
@@ -113,6 +117,23 @@ impl PushToService {
             .push_to_announcer
             .announce(ServerEvent::plate_solving_restarted(reason));
         Ok(())
+    }
+
+    /// [`Self::restart_solve`] once a mount has stopped: see
+    /// [`PushToSolverPlugin::solve_at_rest`](night_amplifier_core::push_to::PushToSolverPlugin::solve_at_rest).
+    pub async fn solve_at_rest(state: &AppState) {
+        let Some(plugin) = state.plugins.push_to_solver() else { return };
+        if plugin.solve_at_rest().await.is_ok() {
+            state.push_to_announcer.announce(ServerEvent::plate_solving_restarted("The telescope arrived"));
+        }
+    }
+
+    /// Keeps a cancel in force once the mount it stopped is still: see
+    /// [`PushToSolverPlugin::cancel_at_rest`](night_amplifier_core::push_to::PushToSolverPlugin::cancel_at_rest).
+    pub async fn cancel_at_rest(state: &AppState) {
+        if let Some(plugin) = state.plugins.push_to_solver() {
+            let _ = plugin.cancel_at_rest().await;
+        }
     }
 
     /// Tell the solver the whole rig at once — which camera, through which optics.
@@ -154,7 +175,7 @@ impl PushToService {
         }
     }
 
-    /// Set target by name
+    /// Set target by name; with a telescope connected, go there.
     pub async fn set_target_by_name(
         state: &AppState,
         name: &str,
@@ -168,13 +189,15 @@ impl PushToService {
                 ra_degrees: result.ra_degrees,
                 dec_degrees: result.dec_degrees,
             });
+            let target = SkyPosition { ra_degrees: result.ra_degrees, dec_degrees: result.dec_degrees };
+            MountService::follow_target(state, target).await;
             Ok(result)
         } else {
             Err(PushToError::PluginRequired)
         }
     }
 
-    /// Set target by coordinates
+    /// Set target by coordinates; with a telescope connected, go there.
     pub async fn set_target_by_coords(
         state: &AppState,
         ra_degrees: f64,
@@ -189,6 +212,8 @@ impl PushToService {
                 ra_degrees: result.ra_degrees,
                 dec_degrees: result.dec_degrees,
             });
+            let target = SkyPosition { ra_degrees: result.ra_degrees, dec_degrees: result.dec_degrees };
+            MountService::follow_target(state, target).await;
             Ok(result)
         } else {
             Err(PushToError::PluginRequired)
@@ -197,6 +222,7 @@ impl PushToService {
 
     /// Clear the current target
     pub async fn clear_target(state: &AppState) -> PushToResult<()> {
+        MountService::cancel_run(state).await;
         if let Some(plugin) = state.plugins.push_to_catalog() {
             let result = plugin.clear_target().await;
             // Only a clear that actually happened — a failed clear leaves the plugin

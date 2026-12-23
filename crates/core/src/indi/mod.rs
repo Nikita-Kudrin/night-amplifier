@@ -14,6 +14,7 @@ pub mod device;
 pub mod discovery;
 pub mod error;
 pub mod fits_decoder;
+pub mod handshake;
 pub mod probe;
 pub mod xml;
 pub mod xml_stream;

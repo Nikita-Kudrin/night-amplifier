@@ -11,6 +11,7 @@
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
+use std::time::Instant;
 
 use night_amplifier_core::camera::RawFrame;
 use night_amplifier_core::frame::Frame;
@@ -250,6 +251,8 @@ pub struct CapturedFrame {
     pub settings: Arc<CaptureSettings>,
     /// Camera info for metadata (disk saving, etc.).
     pub camera_info: ConnectedCameraInfo,
+    /// When the camera handed it over: with the exposure, when it began at the latest.
+    pub delivered_at: Instant,
 }
 
 /// A processed frame ready for preview rendering and streaming.

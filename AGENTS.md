@@ -74,7 +74,7 @@ When designing new features or refactoring, adhere to the following architectura
 - Design for Failure (Resilience).
 - Plugin system: performance-critical / Pro-only logic lives behind traits, collected in one `plugins::Plugins`
   value (rejection, background, planetary, saturation, denoise, AI denoise, comet, Push-To's solver, catalog and
-  installer, and the field-objects port background protection solves stacks through) so Community works standalone. The binary `install`s its set via `app::run`; `AppState::plugins` carries
+  installer, the field-objects port background protection solves stacks through, and the telescope mount) so Community works standalone. The binary `install`s its set via `app::run`; `AppState::plugins` carries
   it to stacking, rendering and Push-To, so a test hands in its own set (`always_licensed` for fakes) instead of
   filling process-wide slots. Accessors are licence-gated per call: a lapsed licence degrades the next frame.
   A Pro default is keyed on the build (`best_available`, `ships_*`) and resolved per frame (`resolve_rejection`,
@@ -234,7 +234,7 @@ have answered mid-test.
 | `camera/`          | Traits + vendor SDKs + simulator                                               |
 | `planetary/` / `ser/` | Correlation alignment + percentile stacking; SER video read/write           |
 | `disk_writer/`     | Async bounded-queue frame writer                                               |
-| `plugins/` / `push_to/` | Pro-delegated trait definitions, incl. Community-side Push-To (impl in Pro) |
+| `plugins/` / `push_to/` / `mount/` | Pro-delegated trait definitions, incl. Community-side Push-To and the mount (impl in Pro) |
 | `crates/session/`  | Application layer: `AppState`, capture/guide threads, camera lifecycle, services, events |
 | `server/`          | Axum REST + WebSocket adapter over `session` (api, ws, dto, assets)            |
 | `app.rs` / `parallel.rs` | Shared `app::run()`; `balanced_chunk_len` rayon partitioning, both shared with Pro |
@@ -255,6 +255,7 @@ Routes (`server/api/mod.rs` is the source of truth; 🔒 = needs the Pro plugin,
 | Capture      | `capture/start`·`stop` POST, `capture/status`, `eyepiece/snapshot`, `streams/viewers`             |
 | Settings     | `settings` GET/POST, `settings/reset` POST, `settings/stacking-types`                             |
 | Push-To 🔒   | `push-to/status`·`direction`, `push-to/target` POST/DELETE, `push-to/cancel`·`config` POST, `push-to/catalog/{search,messier,ngc,ic}` |
+| Mount 🔒     | `mount/status`·`devices`, `mount/connect`·`disconnect`·`stop`·`unpark`·`site` POST; a GoTo is `push-to/target` |
 | Installs 🔒  | `astap/status`·`databases`, `astap/install` POST, `catalog/status`, `catalog/install` POST         |
 
 **Every `/ws/events` event is a topic or a notice** (`session::events::sync`). A topic is state the server can always
@@ -474,6 +475,19 @@ looks unchanged and nothing re-solves. `position_solved` means a solve **on this
 `plate_solving_cancelled` keeps the position, `plate_solving_restarted` promises a retry. Target, direction, solve
 state and blocker are Value topics, and `GET /api/push-to/status` carries solve and blocker too, so a lost event
 never leaves "Searching…" or a stale arrow up.
+
+**GoTo** (Pro's mount plugin; `state::mount`, `services::mount_service`): `PushToService::set_target_*` calls
+`follow_target`, so a pick is the GoTo while a telescope that can slew is connected; a cancel, a cleared target and a
+shutdown stop it. A refusal leaves a Push-To target and its reason in `mount_status` (Value topic). Connecting never
+moves the mount; at startup only one its driver still holds open is attached to. The last `MountStop` is kept, so Stop
+outlives the licence. INDI detection keeps the saved server while the remembered telescope is on it (Pro).
+**A slew and the pipeline**: `MountControl` stamps its end, and a sub counts as after it by `delivered_at - exposure`.
+Until one does, subs are shown raw, stacked nowhere and offered to no solve; the first restarts the stack. The old
+stack waits from the command (`Hold`) and ends once the mount moves (`Leave`), saved as at Stop under a name with the
+time (`StackEnd::MidCapture`: the next target's overwrote it); a refused slew gives it back. A parked stack carries the
+slews behind it. A solve of an older frame is no fix: it would repeat the correction just made. `slew_ended` calls
+`solve_at_rest`, or `cancel_at_rest` after a cancel (not after the status bar's Stop).
+INDI relays every client's commands to the others: `connection` drops them before parsing.
 
 ## Storage Formats
 

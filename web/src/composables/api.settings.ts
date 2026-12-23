@@ -110,6 +110,11 @@ export const SERVER_DEFAULT_SETTINGS = {
   "indi_server_mode": "auto",
   "indi_server_host": "127.0.0.1",
   "indi_server_port": 7624,
+  "mount": {
+    "device": null,
+    "sync": true,
+    "min_altitude_deg": 10.0
+  },
   "focus_mode": false
 } satisfies Settings
 
@@ -165,6 +170,10 @@ export const SERVER_SETTING_RANGES = {
   "denoise.detail": {
     "min": 0.0,
     "max": 1.0
+  },
+  "mount.min_altitude_deg": {
+    "min": 0.0,
+    "max": 60.0
   },
   "eyepiece.black_floor": {
     "min": -0.045,

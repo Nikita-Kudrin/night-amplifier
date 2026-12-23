@@ -6,7 +6,8 @@ import type {Ref} from 'vue'
 import PushToPanel from './PushToPanel.vue'
 import {createEventStreamStub} from '../test/eventStream'
 import {camera, capabilities, catalogEntry, settings} from '../test/fixtures'
-import type {AstapStatus, Camera, DatabaseType, InstalledDatabaseInfo, Settings} from '../composables/api.types'
+import {NO_MOUNT} from '../composables/events/mountEvents'
+import type {AstapStatus, Camera, DatabaseType, InstalledDatabaseInfo, MountStatus, Settings} from '../composables/api.types'
 
 // Mock the full API module used by PushToPanel and its composables
 vi.mock('../composables/api', async (importOriginal) =>
@@ -30,6 +31,7 @@ import {
     searchCatalog,
     setTargetByName,
     setTargetByCoordinates,
+    cancelPushToSolve,
 } from '../composables/api'
 import ManualCoordinates from './ManualCoordinates.vue'
 import {fieldOfViewDeg} from '../utils/optics'
@@ -125,7 +127,7 @@ function mountPanel(
                 settings,
                 cameras: ref(cameras),
                 selectedCamera: ref(selected),
-                capabilities: ref(capabilities({has_pro: true, push_to: {astap_solver: true}})),
+                capabilities: ref(capabilities({has_pro: true, push_to: {astap_solver: true, goto: true}})),
                 eventStream: createEventStreamStub(),
             }),
             stubs: {
@@ -766,5 +768,33 @@ describe('PushToPanel – event stream', () => {
             global: {provide: contextProvides({settings: ref(settings())}), stubs: {AstapInstallOverlay: true}},
         })).toThrow('PushToPanel needs the provided event stream')
         warn.mockRestore()
+    })
+})
+
+describe('PushToPanel – telescope', () => {
+    const panel = (goto: boolean, run: MountStatus['run'] = null) => mount(PushToPanel, {
+        global: {
+            provide: contextProvides({
+                settings: ref(settings()),
+                capabilities: ref(capabilities({has_pro: true, push_to: {astap_solver: true, goto}})),
+                eventStream: createEventStreamStub({mount: {...NO_MOUNT, run}}),
+            }),
+            stubs: {AstapInstallOverlay: true, BaseProLock: true},
+        },
+    })
+
+    it('offers to connect one only where the server can', () => {
+        expect(panel(true).text()).toContain('Connect telescope')
+        expect(panel(false).find('[data-test="telescope"]').exists()).toBe(false)
+    })
+
+    // A pick is the GoTo and Cancel the stop: neither has a button of its own.
+    it('locks the search during a GoTo, and its Cancel stops the telescope', async () => {
+        const run = {phase: 'slewing', correction: 0, max_corrections: 3, remaining_deg: 12} as const
+        const wrapper = panel(true, run)
+        expect(wrapper.get('.search-input').attributes('disabled')).toBeDefined()
+        await wrapper.get('.btn-cancel-solve').trigger('click')
+        expect(cancelPushToSolve).toHaveBeenCalled()
+        expect(panel(true).find('.btn-cancel-solve').exists()).toBe(false)
     })
 })

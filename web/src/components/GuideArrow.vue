@@ -17,6 +17,7 @@ import {
 import {solveProgress} from '../composables/events/pushToEvents'
 import type {ClientPushDirection, PlateSolving} from '../composables/events/pushToEvents'
 import type {OtherSolvedCamera} from '../composables/useDisplayedFov'
+import type {GotoRun} from '../composables/api.types'
 import type {ScreenRect} from '../composables/useCometRoi'
 import type {FrameSize} from '../composables/useImageStream'
 import PushToReadout from './PushToReadout.vue'
@@ -48,6 +49,11 @@ const props = withDefaults(defineProps<{
    */
   solving?: boolean
   solveStage?: PlateSolving['stage']
+  /**
+   * The GoTo under way. While the mount slews, and until a picture says where it arrived,
+   * the direction is from where the telescope was: neither the arrow nor its numbers show.
+   */
+  goto?: GotoRun | null
 }>(), {
   bounds: () => ({left: 0, top: 0, width: 400, height: 300}),
   fovDeg: 0,
@@ -55,7 +61,11 @@ const props = withDefaults(defineProps<{
   otherCamera: null,
   solving: false,
   solveStage: null,
+  goto: null,
 })
+
+const slewing = computed(() => props.goto?.phase === 'slewing')
+const unchecked = computed(() => props.goto?.phase === 'checking' && props.direction?.stale !== false)
 
 const angleDeg = computed(() => props.direction?.angleDeg ?? 0)
 const distanceDeg = computed(() => props.direction?.distanceDeg ?? 0)
@@ -73,7 +83,7 @@ const screenSizes = computed(() => screensAway(
     distanceDeg.value, props.fovDeg, props.otherCamera ? 1 : frameSpan(angleDeg.value, frameAspect.value)))
 const viewScreens = computed(() => screensAway(
     distanceDeg.value, props.fovDeg, props.otherCamera ? 1 : viewSpan(angleDeg.value, frameAspect.value, props.isCircular)))
-const offScreen = computed(() => isOffScreen(viewScreens.value))
+const offScreen = computed(() => !slewing.value && !unchecked.value && isOffScreen(viewScreens.value))
 const arrowScale = computed(() => scaleFor(distanceDeg.value, viewScreens.value))
 const responsiveBaseSize = computed(() => baseSize(props.bounds.width, props.bounds.height, offScreen.value))
 const arrowSize = computed(() => responsiveBaseSize.value * arrowScale.value)
@@ -151,8 +161,13 @@ const readout = computed(() => ({
 
 <template>
   <div class="guide-arrow-container" :style="containerStyle">
-    <template v-if="!direction">
-      <PushToSolving v-if="solving" :stage="solveStage"/>
+    <div v-if="slewing && goto" class="hud-chip slew-chip" role="status" aria-label="Telescope slewing">
+      <span class="slew-distance">{{ formatAngle(goto.remaining_deg) }}</span>
+      <span class="slew-label">slewing</span>
+    </div>
+
+    <template v-else-if="unchecked || !direction">
+      <PushToSolving v-if="solving || unchecked" :stage="solveStage"/>
     </template>
 
     <div v-else-if="isOnTarget" class="on-target">
@@ -229,6 +244,27 @@ const readout = computed(() => ({
 </template>
 
 <style scoped>
+.slew-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0.45rem 0.9rem;
+  white-space: nowrap;
+}
+
+.slew-distance {
+  font-size: 1.2rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+}
+
+.slew-label {
+  font-size: var(--fs-base);
+  color: var(--text-secondary);
+}
+
 .guide-arrow-container {
   display: flex;
   flex-direction: column;

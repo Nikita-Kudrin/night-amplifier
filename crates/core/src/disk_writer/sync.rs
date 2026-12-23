@@ -233,8 +233,8 @@ mod tests {
         assert!(queue_raw(&handle, 1));
         assert!(queue_raw(&handle, 2));
         let stack = crate::frame::Frame::filled(16, 16, 3, 0.5).unwrap();
-        handle.queue_stacked_frame(Arc::new(stack), FitsMetadata::new()).unwrap();
-        handle.queue_stacked_png(Arc::new(vec![128; 16 * 16 * 3]), 16, 16, 2).unwrap();
+        handle.queue_stacked_frame(Arc::new(stack), FitsMetadata::new(), None).unwrap();
+        handle.queue_stacked_png(Arc::new(vec![128; 16 * 16 * 3]), 16, 16, 2, None).unwrap();
         handle.end_session();
 
         let report = handle.sync(SyncGroup::Shared).unwrap();
@@ -430,7 +430,7 @@ mod tests {
             let handle = handle.clone();
             std::thread::spawn(move || {
                 let stack = crate::frame::Frame::filled(16, 16, 1, 0.5).unwrap();
-                handle.queue_stacked_frame(Arc::new(stack), FitsMetadata::new())
+                handle.queue_stacked_frame(Arc::new(stack), FitsMetadata::new(), None)
             })
         };
         // The depth counts a request before it is sent: at 2 the stack is waiting on the queue.
@@ -517,7 +517,7 @@ mod tests {
 
         let started = Instant::now();
         let stack = crate::frame::Frame::filled(16, 16, 1, 0.5).unwrap();
-        let queued = handle.queue_stacked_frame(Arc::new(stack), FitsMetadata::new());
+        let queued = handle.queue_stacked_frame(Arc::new(stack), FitsMetadata::new(), None);
 
         assert_eq!(queued, Err(DiskWriterError::Unresponsive));
         assert!(started.elapsed() >= STALL_PATIENCE, "gave up after {:?}", started.elapsed());
@@ -544,7 +544,7 @@ mod tests {
         });
 
         let stack = crate::frame::Frame::filled(16, 16, 1, 0.5).unwrap();
-        let queued = handle.queue_stacked_frame(Arc::new(stack), FitsMetadata::new());
+        let queued = handle.queue_stacked_frame(Arc::new(stack), FitsMetadata::new(), None);
         let report = handle.sync(SyncGroup::Shared);
         drop(handle);
         slow_card.join().unwrap();

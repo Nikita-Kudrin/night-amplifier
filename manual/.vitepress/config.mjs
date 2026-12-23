@@ -37,7 +37,7 @@ export default defineConfig({
     nav: [
       { text: 'Home', link: '/' },
       { text: 'Your First Stack', link: '/getting-started' },
-      { text: 'Push-To', link: '/push-to' },
+      { text: 'GoTo / Push-To', link: '/push-to' },
       { text: 'Pro', link: '/pro' }
     ],
 

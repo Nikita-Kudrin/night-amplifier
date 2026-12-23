@@ -15,6 +15,7 @@ import type {
     CatalogStatus,
     ConfigureSimulatorRequest,
     ConnectCameraRequest,
+    ConnectTelescopeRequest,
     Coordinate,
     Credits,
     DatabaseType,
@@ -26,12 +27,16 @@ import type {
     IndiTestRequest,
     LicenseStatus,
     Message,
+    MountDevice,
+    MountPort,
+    MountStatus,
     PushToConfigRequest,
     PushToStatus,
     SearchCatalogRequest,
     SetTargetRequest,
     Settings,
     SimulatorConfig,
+    Site,
     SoftwareLicenses,
     StackingTypeInfo,
     StartCaptureRequest,
@@ -499,6 +504,39 @@ export async function updatePushToConfig(config: PushToConfigRequest): Promise<P
 /** Cancel current plate solving process */
 export async function cancelPushToSolve(): Promise<Message> {
     return post('/push-to/cancel')
+}
+
+// ============================================================================
+// Telescope mount: with one connected, setting a target goes there
+// ============================================================================
+
+/** The telescopes on the INDI server. In Automatic mode a missing server is searched for first. */
+export async function listTelescopes(): Promise<MountDevice[]> {
+    return request('/mount/devices', {timeoutMs: LONG_REQUEST_TIMEOUT_MS})
+}
+
+/** Connect a telescope, at `port` or as its driver is configured. */
+export async function connectTelescope(device: string, port?: MountPort): Promise<MountStatus> {
+    const body = {device, port: port ?? null} satisfies ConnectTelescopeRequest
+    return post('/mount/connect', body, LONG_REQUEST_TIMEOUT_MS)
+}
+
+export async function disconnectTelescope(): Promise<MountStatus> {
+    return post('/mount/disconnect')
+}
+
+/** Stop the mount, whatever moves it. */
+export async function stopTelescope(): Promise<MountStatus> {
+    return post('/mount/stop')
+}
+
+export async function unparkTelescope(): Promise<MountStatus> {
+    return post('/mount/unpark')
+}
+
+/** Tell a telescope without a location where it stands, in degrees, north and east positive. */
+export async function setTelescopeSite(latitude: number, longitude: number): Promise<MountStatus> {
+    return post('/mount/site', {latitude, longitude} satisfies Site)
 }
 
 // ============================================================================

@@ -167,6 +167,11 @@ fn non_default_settings() -> CaptureSettings {
         indi_server_mode: IndiServerMode::Manual,
         indi_server_host: "127.0.0.1".to_string(),
         indi_server_port: 7624,
+        mount: night_amplifier_core::mount::MountSettings {
+            device: Some("EQMod Mount".to_string()),
+            sync: false,
+            min_altitude_deg: 25.0,
+        },
         // Focus/Finder mode live: the snapshot is the only record of what the five
         // managed settings were, so losing it in the file loses them for good.
         focus_mode: true,
@@ -468,6 +473,11 @@ fn test_save_and_load_settings() {
         indi_server_mode: IndiServerMode::Manual,
         indi_server_host: "127.0.0.1".to_string(),
         indi_server_port: 7624,
+        mount: night_amplifier_core::mount::MountSettings {
+            device: Some("EQMod Mount".to_string()),
+            sync: false,
+            min_altitude_deg: 25.0,
+        },
         focus_mode: false,
         focus_mode_snapshot: None,
     };
