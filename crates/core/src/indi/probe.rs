@@ -44,8 +44,8 @@ impl Default for ProbeLimits {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ProbeOutcome {
-    /// A libindi driver answered: its devices, and how many of them are cameras.
-    Verified { devices: Vec<String>, cameras: usize },
+    /// A libindi driver answered: its devices, and how many of them are cameras and telescopes.
+    Verified { devices: Vec<String>, cameras: usize, telescopes: usize },
     /// The port is open, but nothing INDI came back within the reply window.
     Unverified,
     /// The port answered with something else: HTTP, an SSH banner, other XML.
@@ -58,6 +58,13 @@ impl ProbeOutcome {
     pub fn cameras(&self) -> usize {
         match self {
             Self::Verified { cameras, .. } => *cameras,
+            _ => 0,
+        }
+    }
+
+    pub fn telescopes(&self) -> usize {
+        match self {
+            Self::Verified { telescopes, .. } => *telescopes,
             _ => 0,
         }
     }
@@ -106,9 +113,10 @@ impl Evidence {
     fn outcome(self) -> ProbeOutcome {
         if self.proven() {
             let cameras = self.devices.values().filter(|d| d.is_ccd()).count();
+            let telescopes = self.devices.values().filter(|d| d.is_telescope()).count();
             let mut devices: Vec<String> = self.devices.into_keys().collect();
             devices.sort();
-            return ProbeOutcome::Verified { devices, cameras };
+            return ProbeOutcome::Verified { devices, cameras, telescopes };
         }
         if self.foreign { ProbeOutcome::NotIndi } else { ProbeOutcome::Unverified }
     }

@@ -278,6 +278,13 @@ pub(crate) fn apply(
         telescope, camera_profiles, eula_accepted, indi_server_host, indi_server_port,
     );
     settings.indi_server_mode = indi_mode;
+    // Not the whole group: a client's copy of the connected telescope may be an old one.
+    if let Some(sync) = request.mount_sync {
+        settings.mount.sync = sync;
+    }
+    if let Some(limit) = request.mount_min_altitude_deg {
+        settings.mount.min_altitude_deg = limit;
+    }
     // Upserted, never replaced: a client posting the map it last fetched erased a profile
     // seeded at connect since, and the solving guide camera fell back to the imaging
     // scope's optics. No client removes a profile.

@@ -17,10 +17,13 @@ withDefaults(defineProps<{
   icon?: keyof typeof STATUS_ICON_SHAPES | undefined
   text: string
   dismissible?: boolean
+  /** What a click does, in place of the × that only hides the chip. */
+  dismissLabel?: string | undefined
 }>(), {
   icon: undefined,
   tone: 'muted',
   dismissible: false,
+  dismissLabel: undefined,
 })
 
 const emit = defineEmits<{dismiss: []}>()
@@ -36,7 +39,8 @@ const emit = defineEmits<{dismiss: []}>()
       <StatusIcon v-if="icon" :name="icon"/>
     </slot>
     <span class="status-chip-text">{{ text }}</span>
-    <button v-if="dismissible" class="btn-close btn-dismiss" aria-label="Dismiss">&times;</button>
+    <button v-if="dismissible && dismissLabel" class="btn-action">{{ dismissLabel }}</button>
+    <button v-else-if="dismissible" class="btn-close btn-dismiss" aria-label="Dismiss">&times;</button>
   </div>
 </template>
 
@@ -91,6 +95,17 @@ const emit = defineEmits<{dismiss: []}>()
 .tone-primary {
   --chip-fg: var(--primary);
   --chip-bg: transparent;
+}
+
+/* Inherits the chip's click: a stray tap that stops a telescope does no harm. */
+.btn-action {
+  background: none;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-sm);
+  color: inherit;
+  font: inherit;
+  padding: 0 0.375rem;
+  cursor: pointer;
 }
 
 .btn-dismiss {

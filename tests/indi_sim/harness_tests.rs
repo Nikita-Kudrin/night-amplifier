@@ -15,7 +15,7 @@ async fn outcome(sim: &IndiSim) -> ProbeOutcome {
 async fn a_simulator_is_verified_with_its_devices() {
     let sim = IndiSim::with(&[Driver::Ccd, Driver::Telescope]).await;
 
-    let ProbeOutcome::Verified { mut devices, cameras } = outcome(&sim).await else { panic!("{:?}", outcome(&sim).await) };
+    let ProbeOutcome::Verified { mut devices, cameras, .. } = outcome(&sim).await else { panic!("{:?}", outcome(&sim).await) };
     devices.sort();
     assert_eq!((devices, cameras), (vec!["CCD Simulator".to_string(), "Telescope Simulator".to_string()], 1));
 }
@@ -121,5 +121,5 @@ async fn a_stopped_driver_s_device_goes_and_the_others_stay() {
 
     sim.stop_driver(Driver::Telescope).await;
     assert!(sim.driver_pid(Driver::Telescope).is_none());
-    assert!(matches!(outcome(&sim).await, ProbeOutcome::Verified { cameras: 1, ref devices } if devices == &["CCD Simulator"]));
+    assert!(matches!(outcome(&sim).await, ProbeOutcome::Verified { cameras: 1, ref devices, .. } if devices == &["CCD Simulator"]));
 }

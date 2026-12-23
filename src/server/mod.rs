@@ -100,6 +100,14 @@ pub struct Server {
     disk_writer: Option<DiskWriter>,
 }
 
+/// Hands Push-To and the mount the ports they report through.
+fn init_plugins(state: &Arc<AppState>) {
+    if let Some(plugin) = state.plugins.push_to_solver() {
+        plugin.init(state.push_to_announcer.clone());
+    }
+    crate::session::services::MountService::init(state);
+}
+
 impl Server {
     /// Create a new server with the given configuration
     pub fn new(config: ServerConfig) -> Self {
@@ -108,10 +116,7 @@ impl Server {
         state.set_debug_mode(tracing::enabled!(tracing::Level::DEBUG));
         let state_arc = Arc::new(state);
 
-        // Initialize Push-To plugin if available
-        if let Some(plugin) = state_arc.plugins.push_to_solver() {
-            plugin.init(state_arc.push_to_announcer.clone());
-        }
+        init_plugins(&state_arc);
 
         Self {
             config,
@@ -124,9 +129,7 @@ impl Server {
     /// test binary serves the real routes over `AppState::new_for_testing`'s isolated state
     /// (`tests/indi_sim/server_tests.rs`), not the machine's cameras and settings.
     pub fn with_state(config: ServerConfig, state: Arc<AppState>) -> Self {
-        if let Some(plugin) = state.plugins.push_to_solver() {
-            plugin.init(state.push_to_announcer.clone());
-        }
+        init_plugins(&state);
         Self { config, state, disk_writer: None }
     }
 

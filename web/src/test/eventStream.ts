@@ -3,7 +3,8 @@ import type {UnwrapRef} from 'vue'
 import {vi} from 'vitest'
 import type {Mock} from 'vitest'
 import type {EventOf, IndiDetectionStatus, ServerEvent, ServerEventType, SyncedEvent} from '../composables/api.events'
-import type {CameraRole, CaptureState} from '../composables/api.types'
+import type {CameraRole, CaptureState, MountStatus} from '../composables/api.types'
+import {NO_MOUNT} from '../composables/events/mountEvents'
 import type {EventHandlers, EventStream, Sync} from '../composables/useEventStream'
 import {handlerOf} from '../composables/events/handlers'
 import type {EventHandler} from '../composables/events/handlers'
@@ -95,6 +96,11 @@ function stub(wiring: Wiring): EventStream {
         astapInstallProgress: ref<AstapInstallProgress | null>(null),
         catalogInstallProgress: ref<CatalogInstallProgress | null>(null),
         indiDetection: ref<IndiDetectionStatus>({state: 'idle'}),
+        mount: ref<MountStatus>({...NO_MOUNT}),
+        isSlewing: computed(() => stream.mount.value.run?.phase === 'slewing'),
+        isGoingTo: computed(() => stream.mount.value.run !== null),
+        gotoOutcome: computed(() => stream.mount.value.outcome),
+        dismissGotoOutcome: vi.fn(),
         on: spy(on),
         onSync: vi.fn((fn: (sync: Sync) => void) =>
             on('synced', ({cause, dropped}) => fn({cause, dropped, first: wiring.syncs === 1}))),

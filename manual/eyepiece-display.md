@@ -21,7 +21,7 @@ Controls (bottom-right) fade after 10 s; tap to show.
 ## Camera shown
 Both pages follow the operator's **Guide camera** switch on `/`.
 
-[Push-To](./push-to.md#following-the-arrow) shows an arrow plus distance in degrees and screens (needs focal length or a plate solve). A spinning compass means solving; *last fix* means the last solve failed.
+[Push-To](./push-to.md#following-the-arrow) shows an arrow plus distance in degrees and screens (needs focal length or a plate solve). A spinning compass means solving; *last fix* means the last solve failed. While a telescope slews, the distance left shows instead.
 
 ## Eyepiece settings
 

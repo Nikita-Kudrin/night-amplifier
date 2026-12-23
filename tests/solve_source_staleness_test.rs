@@ -19,7 +19,7 @@ use night_amplifier::push_to::{
     CatalogEntryResponse, FrameOutcome, PushToDirectionResponse, PushToResult, PushToSolverPlugin,
     PushToStatusResponse, TelescopeSettings,
 };
-use night_amplifier::session::capture::solving::{solve_frame, watch_frame, SolveSource};
+use night_amplifier::session::capture::solving::{solve_frame, watch_frame, SolveSource, Taken};
 use night_amplifier::session::services::PushToState;
 use night_amplifier::session::state::AppState;
 
@@ -219,7 +219,7 @@ async fn a_rig_switch_between_the_gate_and_the_dispatch_drops_the_stale_frame() 
     let state = state_ready_to_solve(&plugins).await;
     state.set_guide_loop_running(false);
 
-    solve_frame(&state, Arc::clone(&frame), SolveSource::Main).await;
+    solve_frame(&state, Arc::clone(&frame), SolveSource::Main, Taken::now()).await;
     wait_for_count(&process_calls, 1).await;
 
     // ---- solve arm: the rig changes while `get_status` is in flight ---------------
@@ -233,7 +233,7 @@ async fn a_rig_switch_between_the_gate_and_the_dispatch_drops_the_stale_frame() 
         flip_state.set_guide_loop_running(true);
     }));
 
-    solve_frame(&state, Arc::clone(&frame), SolveSource::Main).await;
+    solve_frame(&state, Arc::clone(&frame), SolveSource::Main, Taken::now()).await;
     assert_eq!(
         process_calls.load(Ordering::SeqCst),
         1,

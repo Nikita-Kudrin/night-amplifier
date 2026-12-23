@@ -3,9 +3,12 @@ import {setupMocks, mountLiveView} from './setup'
 import type {Mocks} from './setup'
 import {camera, clientDirection} from '../../../test/fixtures'
 import type {PushToTarget} from '../../../composables/api.events'
+import {NO_MOUNT} from '../../../composables/events/mountEvents'
 import {NOT_SOLVING} from '../../../composables/events/pushToEvents'
 import type {PlateSolving} from '../../../composables/events/pushToEvents'
 import {FAILED_SOLVE_HOLD_MS} from '../../../constants'
+
+const M31: PushToTarget = {name: null, designation: 'M31', ra_degrees: 10.68, dec_degrees: 41.27}
 
 describe('LiveView - Guide Arrow Integration', () => {
     let mocks: Mocks
@@ -396,5 +399,11 @@ describe('LiveView - Guide Arrow Integration', () => {
 
             expect(wrapper.findComponent({name: 'GuideArrow'}).props('otherCamera')).toBeNull()
         })
+    })
+
+    it('shows a slew to the first target, before any direction is known', () => {
+        const run = {phase: 'slewing', correction: 0, max_corrections: 3, remaining_deg: 12} as const
+        const wrapper = mountLiveView({currentTarget: M31, eventStream: {mount: {...NO_MOUNT, run}}})
+        expect(wrapper.findComponent({name: 'GuideArrow'}).props('goto')).toEqual(run)
     })
 })

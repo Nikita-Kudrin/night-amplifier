@@ -12,6 +12,7 @@ use crate::state::{AppState, CameraRole, CaptureState, ConnectedCameraInfo, Sess
 use std::sync::mpsc;
 use std::sync::Arc;
 use std::thread::JoinHandle;
+use std::time::Instant;
 use tracing::{debug, error, info, warn};
 
 use super::pipeline;
@@ -93,17 +94,20 @@ pub async fn run_capture_loop(
     // Send the probe frame as the first frame through the pipeline
     let first_number = numbers.claim();
     let first_raw = Arc::new(probe_raw);
+    let delivered_at = Instant::now();
     let first_msg = CapturedFrame {
         frame: Arc::clone(&first_raw),
         frame_number: first_number,
         settings: settings.clone(),
         camera_info: camera_info.clone(),
+        delivered_at,
     };
     let first_msg_storage = CapturedFrame {
         frame: first_raw,
         frame_number: first_number,
         settings: settings.clone(),
         camera_info: camera_info.clone(),
+        delivered_at,
     };
     // The probe frame counts toward the drop-rate denominator like any other.
     state.frame_delivered();

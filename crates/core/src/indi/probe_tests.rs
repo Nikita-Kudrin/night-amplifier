@@ -35,7 +35,7 @@ async fn a_libindi_reply_is_verified_with_its_devices_and_cameras() {
     let result = probe("127.0.0.1", server.port, limits()).await;
     assert_eq!(
         result.outcome,
-        ProbeOutcome::Verified { devices: vec!["CCD Simulator".into(), "Telescope Simulator".into()], cameras: 1 }
+        ProbeOutcome::Verified { devices: vec!["CCD Simulator".into(), "Telescope Simulator".into()], cameras: 1, telescopes: 1 }
     );
     assert_eq!(result.peer.map(|p| p.port()), Some(server.port));
 }
@@ -44,7 +44,7 @@ async fn a_libindi_reply_is_verified_with_its_devices_and_cameras() {
 async fn driver_info_alone_is_proof() {
     let xml = r#"<defTextVector device="Focuser" name="DRIVER_INFO" state="Idle"><defText name="DRIVER_INTERFACE">8</defText></defTextVector>"#;
     let (outcome, _) = probe_reply(raw(xml)).await;
-    assert_eq!(outcome, ProbeOutcome::Verified { devices: vec!["Focuser".into()], cameras: 0 });
+    assert_eq!(outcome, ProbeOutcome::Verified { devices: vec!["Focuser".into()], cameras: 0, telescopes: 0 });
 }
 
 #[tokio::test]

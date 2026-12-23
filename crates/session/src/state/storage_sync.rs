@@ -160,7 +160,7 @@ mod tests {
         let (tx, mut rx) = broadcast::channel(8);
         let sync = StorageSync::new(tx);
         let frame = night_amplifier_core::frame::Frame::filled(4, 4, 3, 0.5).unwrap();
-        handle.queue_stacked_frame(std::sync::Arc::new(frame), FitsMetadata::new()).unwrap();
+        handle.queue_stacked_frame(std::sync::Arc::new(frame), FitsMetadata::new(), None).unwrap();
 
         sync.sync(CameraRole::Main, &handle);
 

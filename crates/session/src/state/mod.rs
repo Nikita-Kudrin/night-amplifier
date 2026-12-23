@@ -24,6 +24,7 @@ mod frame_stream;
 mod guide_loop;
 mod indi_server;
 mod installs;
+mod mount;
 mod push_to_announcer;
 mod reopen_hold;
 mod roster;
@@ -61,6 +62,7 @@ pub use indi_server::{
     IndiServerSource, DETECTION_TIMEOUT, STARTUP_DETECTION_DELAY,
 };
 pub use installs::{InstallEvents, InstallStatus, Installer, Installs};
+pub use mount::{MountControl, SubVerdict};
 pub use push_to_announcer::PushToAnnouncer;
 pub use reopen_hold::ReopenHold;
 pub use storage_sync::{StorageSync, StorageSyncState, StorageSyncStatus};
@@ -131,6 +133,9 @@ pub struct AppState {
     /// What clients were told about Push-To, and the plugin's event port. Present without
     /// the plugin too, so a Community sync still says "no target".
     pub push_to_announcer: Arc<PushToAnnouncer>,
+    /// The mount: what clients were told, when it last slewed, its Stop. Present without the
+    /// plugin too, so a Community sync says "no telescope".
+    pub mount: MountControl,
     /// The stack's one plate solve for background protection (Pro); see
     /// `capture::field_solve`.
     pub field_solve: crate::capture::field_solve::FieldSolve,
@@ -253,6 +258,7 @@ impl AppState {
             stream_crop: StreamCropView::new(events_tx.clone()),
             stack_noise: StackNoiseWindow::default(),
             push_to_announcer: Arc::new(PushToAnnouncer::new(events_tx.clone())),
+            mount: MountControl::new(events_tx.clone()),
             field_solve: Default::default(),
             installs: Arc::new(Installs::new(events_tx.clone())),
             events: events_tx,

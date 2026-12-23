@@ -14,6 +14,7 @@ workspace = true
 [dependencies]
 night_amplifier_core = { workspace = true }
 bytes = { workspace = true }
+async-trait = { workspace = true }
 chrono = { workspace = true }
 futures-util = { workspace = true }
 # LZ4 compression for high-quality RGB16 streaming
@@ -39,4 +40,3 @@ api-schema = ["dep:schemars", "night_amplifier_core/api-schema"]
 night_amplifier_core = { workspace = true, features = ["test-support"] }
 image = { version = "0.25.10" }
 tempfile = { workspace = true }
-async-trait = { workspace = true }

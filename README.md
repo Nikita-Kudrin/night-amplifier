@@ -49,7 +49,7 @@ The [user manual](manual/index.md) covers every setting.
 
 > [!NOTE]
 > Pro features, in 'Night Amplifier Pro' (their controls show a lock without a licence):
-> - **Push-To Navigation** (via ASTAP) - real-time directions for centering objects by hand ![Testing](https://img.shields.io/badge/🚀_Testing-green)
+> - **GoTo and Push-To Navigation** (via ASTAP) - sends an INDI mount to a target and centers it, or shows where to push by hand ![Testing](https://img.shields.io/badge/🚀_Testing-green)
 > - **Comet Stacking** - aligns frames on the comet's nucleus ![Testing](https://img.shields.io/badge/🚀_Testing-green)
 > - **Multi-Point Alignment** (Planetary) - aligns many points across the disc to undo seeing distortion
 > - **Outlier Rejection** - removes satellite trails, aircraft and cosmic rays (Sigma clipping, Winsorized)
@@ -196,7 +196,7 @@ cargo run --release -- 3000
 cargo run --release --features telemetry -- --telemetry
 ```
 
-REST under `/api`, WebSocket streams under `/ws`; the Push-To routes need the **Night Amplifier Pro** plugin. The
+REST under `/api`, WebSocket streams under `/ws`; the Push-To and mount routes need the **Night Amplifier Pro** plugin. The
 route list and the Push-To solve lifecycle are developer reference, kept in [AGENTS.md](AGENTS.md).
 
 The Vue 3 frontend is embedded in the binary; `--static-dir web/dist` serves it from disk instead.
@@ -253,7 +253,7 @@ OpenTelemetry Collector, Prometheus (metrics) and Grafana (dashboards); then run
 
 Vue 3 and strict TypeScript interface for camera control from any browser: mobile-first, dark theme for night use, real-time WebSocket
 streaming (dynamic JPEG for WiFi, LZ4 for the lossless eyepiece), WebGL rendering with Canvas2D fallback,
-pinch-to-zoom, and Push-To and Comet Stacking panels (Pro). All npm commands run from `web/`:
+pinch-to-zoom, and GoTo / Push-To and Comet Stacking panels (Pro). All npm commands run from `web/`:
 
 ```bash
 npm install

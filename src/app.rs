@@ -368,6 +368,7 @@ pub async fn run(plugins: crate::plugins::Plugins, license_texts: crate::license
     server.state().settings.update(|settings| apply_cli_indi_override(settings, &args));
     #[cfg(feature = "indi")]
     crate::session::services::IndiService::spawn_startup_detection(&server.state());
+    crate::session::services::MountService::spawn_startup_attach(&server.state());
 
     let state = server.state();
     tokio::select! {

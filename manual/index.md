@@ -16,8 +16,8 @@ features:
     details: Real-time image alignment, stacking, and rendering for deep sky and planetary observation.
   - title: Hardware Support
     details: ZWO, Player One, QHY, ToupTek, SVBony and INDI cameras, plus a simulator.
-  - title: Push-To (Pro)
-    details: Plate solving points you to any catalogued target, for Dobsonians and other manual mounts.
+  - title: GoTo and Push-To (Pro)
+    details: Plate solving takes a motorised mount to any catalogued target, or shows you where to push a manual one.
     link: /push-to
   - title: Performance
     details: High performance multi-threaded Rust backend with a fast, modern web frontend.

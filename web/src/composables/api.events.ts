@@ -10,6 +10,7 @@ import type {
     CameraRole,
     CaptureState,
     DirectionHint,
+    MountStatus,
     SolveStage,
     SolveVerdict,
 } from './api.types'
@@ -73,6 +74,12 @@ export interface CameraDiscoveredEvent {
 export interface IndiDetectionEvent {
     type: 'indi_detection'
     status: IndiDetectionStatus
+}
+
+/** The telescope mount (Pro): its link, where it points and the GoTo under way. */
+export interface MountStatusEvent {
+    type: 'mount_status'
+    status: MountStatus
 }
 
 /** Cooled camera status sample (sensor temperature, cooler power, cooler state) */
@@ -541,6 +548,7 @@ export type ServerEvent =
     | CameraDisconnectedEvent
     | CameraDiscoveredEvent
     | IndiDetectionEvent
+    | MountStatusEvent
     | CameraStatusUpdatedEvent
     | CameraPhaseChangedEvent
     | CameraPhasesEvent
@@ -697,6 +705,7 @@ export const SERVER_EVENTS = {
     camera_disconnected: {topic: 'camera_list', kind: 'refetch'},
     camera_discovered: {topic: 'camera_list', kind: 'refetch'},
     indi_detection: {topic: 'indi_detection', kind: 'value'},
+    mount_status: {topic: 'mount', kind: 'value'},
     camera_status_updated: {topic: null, kind: 'notice'},
     camera_phase_changed: {topic: 'camera_phases', kind: 'value'},
     camera_phases: {topic: 'camera_phases', kind: 'value'},
@@ -764,6 +773,7 @@ export const TOPICS = {
     astap_install: 'value',
     catalog_install: 'value',
     indi_detection: 'value',
+    mount: 'value',
     settings: 'refetch',
     ai_compute: 'refetch',
     camera_list: 'refetch',

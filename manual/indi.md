@@ -1,6 +1,6 @@
-# INDI Cameras
+# INDI
 
-INDI is a common driver system for astronomy gear on Linux. Use it for a camera on another computer, or for a brand Night Amplifier has no driver of its own for.
+INDI is a common driver system for astronomy gear on Linux. Use it for a camera on another computer or of a brand Night Amplifier has no driver of its own for, and for [telescope mounts](./push-to.md#connecting-a-telescope) *(Pro)*.
 
 ## Connecting
 
@@ -17,7 +17,7 @@ Not there? Open **Settings → INDI server** and press **Detect**.
 |---|---|
 | **Automatic** (default) | Shortly after start, looks for a server on this machine and on common astronomy computers (StellarMate, Astroberry, AstroArch, Raspberry Pi). |
 | A typed `host` or `host:port` | Kept as typed; never detected over. Port 7624 if left out. **Test** checks it. |
-| **Off** | No INDI cameras. |
+| **Off** | No INDI cameras or telescopes. |
 
 **Detect** lists the servers found without changing anything; pick one to use it. **Scan local network** makes it ask every address of your network too.
 
@@ -26,7 +26,7 @@ Not there? Open **Settings → INDI server** and press **Detect**.
 <details>
 <summary>Details</summary>
 
-- Automatic runs 3 s after start, for up to 10 s. It asks the last server found, this machine and `stellarmate.local`, `astroberry.local`, `astroarch.local`, `raspberrypi.local` on port 7624, and keeps the first where a driver answers, preferring one with a camera.
+- Automatic runs 3 s after start, for up to 10 s. It asks the last server found, this machine and `stellarmate.local`, `astroberry.local`, `astroarch.local`, `raspberrypi.local` on port 7624, and keeps the first where a driver answers, preferring one with a camera. The last one is kept if the telescope you connected (Pro) is on it.
 - Gain and offset past what the driver allows are sent at its limit.
 - Some drivers trim a binned frame by a few pixels to fit the camera; the picture is that much smaller.
 - Colour cameras are debayered with the pattern their driver names.

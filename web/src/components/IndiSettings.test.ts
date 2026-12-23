@@ -1,8 +1,11 @@
 import {flushPromises, mount} from '@vue/test-utils'
+import {ref} from 'vue'
 import type {VueWrapper} from '@vue/test-utils'
 import IndiSettings from './IndiSettings.vue'
 import SettingsPanel from './SettingsPanel.vue'
-import {settings} from '../test/fixtures'
+import {proCapabilities, settings} from '../test/fixtures'
+import {DEFAULT_CAPABILITIES} from '../constants'
+import type {Capabilities} from '../composables/api.types'
 import type {SettingsOverrides} from '../test/fixtures'
 import {createEventStreamStub, emitEvent} from '../test/eventStream'
 import {mountWithDefaults} from '../test/mount'
@@ -17,11 +20,11 @@ import type * as Api from '../composables/api'
 import {contextProvides} from '../composables/appContext'
 import {createIndiEvents} from '../composables/events/indiEvents'
 
-function mountSection(server: SettingsOverrides = {}, stream: EventStream = createEventStreamStub()) {
+function mountSection(server: SettingsOverrides = {}, stream: EventStream = createEventStreamStub(), capabilities: Capabilities = DEFAULT_CAPABILITIES) {
     const save = vi.fn(async () => {})
     const wrapper = mount(IndiSettings, {
         props: {settings: settings(server), save},
-        global: {provide: contextProvides({eventStream: stream})},
+        global: {provide: contextProvides({eventStream: stream, capabilities: ref(capabilities)})},
         attachTo: document.body,
     })
     return {wrapper, save, stream}
@@ -50,7 +53,7 @@ async function type(wrapper: VueWrapper, text: string, key: 'Enter' | 'blur' = '
 const DETECTED: IndiDetectionResult = {
     servers: [
         {host: 'stellarmate.local', port: 7624, source: 'well_known_host',
-         outcome: {kind: 'verified', devices: ['CCD Simulator'], cameras: 1}},
+         outcome: {kind: 'verified', devices: ['CCD Simulator'], cameras: 1, telescopes: 0}},
         {host: '10.0.0.12', port: 7624, source: 'network', outcome: {kind: 'unverified'}},
     ],
     timed_out: false,
@@ -183,7 +186,7 @@ describe('IndiSettings', () => {
 
         const {wrapper} = mountSection({indi_server_mode: 'manual', indi_server_host: 'pi.lan', indi_server_port: 7624})
         const outcomes: [IndiProbeOutcome, string][] = [
-            [{kind: 'verified', devices: ['CCD Simulator', 'Mount'], cameras: 1}, 'INDI server: CCD Simulator, Mount (1 camera)'],
+            [{kind: 'verified', devices: ['CCD Simulator', 'Mount'], cameras: 1, telescopes: 0}, 'INDI server: CCD Simulator, Mount (1 camera)'],
             [{kind: 'unverified'}, 'no INDI driver answered'],
             [{kind: 'not_indi'}, 'Something other than INDI answered'],
             [{kind: 'unreachable'}, 'Could not reach the server'],
@@ -195,6 +198,21 @@ describe('IndiSettings', () => {
             expect(wrapper.get('.indi-test').text()).toContain(said)
         }
         expect(testIndiServer).toHaveBeenCalledWith('pi.lan', 7624)
+    })
+
+    it('names telescopes only where they can be used', async () => {
+        const said = async (capabilities: Capabilities, cameras: number, telescopes: number) => {
+            const {wrapper} = mountSection({indi_server_mode: 'manual'}, createEventStreamStub(), capabilities)
+            const outcome: IndiProbeOutcome = {kind: 'verified', devices: ['Mount'], cameras, telescopes}
+            vi.mocked(testIndiServer).mockResolvedValueOnce({host: 'pi.lan', port: 7624, outcome})
+            await button(wrapper, 'Test').trigger('click')
+            await flushPromises()
+            return wrapper.get('.indi-test').text()
+        }
+        expect(await said(DEFAULT_CAPABILITIES, 1, 1)).toContain('(1 camera)')
+        expect(await said(DEFAULT_CAPABILITIES, 0, 1)).toContain('(no camera)')
+        expect(await said(proCapabilities(), 1, 1)).toContain('(1 camera, 1 telescope)')
+        expect(await said(proCapabilities(), 0, 0)).toContain('(no camera or telescope)')
     })
 
     it.each([

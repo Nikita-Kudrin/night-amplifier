@@ -132,6 +132,7 @@ export function useCapabilities() {
         aiDenoise: flag((c) => c.deep_sky.ai_denoise),
         advancedPlanetary: flag((c) => c.planetary.advanced_stacking),
         astapSolver: flag((c) => c.push_to.astap_solver),
+        gotoMount: flag((c) => c.push_to.goto),
         cometPro: flag((c) => c.comet.pro_stacking),
         debugLogging: flag((c) => c.debug_logging),
     }

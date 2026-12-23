@@ -75,6 +75,7 @@ import * as api from '../../composables/api'
 import { IDLE_HIDE_MS } from '../../composables/useOverlayVisibility'
 import {contextProvides} from '../../composables/appContext'
 import { createEventStreamStub } from '../../test/eventStream'
+import { NO_MOUNT } from '../../composables/events/mountEvents'
 import { camera, capabilities, catalogEntry, clientDirection, settings } from '../../test/fixtures'
 import { FAILED_SOLVE_HOLD_MS, SOLVING_HOLD_MS } from '../../constants'
 import { NOT_SOLVING } from '../../composables/events/pushToEvents'
@@ -288,6 +289,22 @@ describe('EyepieceView.vue Layout', () => {
     // `/guest` is monocular: one eye, one arrow, and no hidden binoview pair beside it.
     const arrows = wrapper.findAllComponents({ name: 'GuideArrow' })
     expect(arrows.length).toBe(1)
+  })
+
+  it('shows a guest the slew to the first target', async () => {
+    installResizeObserverStub()
+    const EyepieceView = (await import('../EyepieceView.vue')).default
+    const run = { phase: 'slewing', correction: 0, max_corrections: 3, remaining_deg: 12 } as const
+    const wrapper = mount(EyepieceView, {
+      global: {
+        provide: contextProvides({
+          settings: eyepieceSettings({}),
+          eventStream: createEventStreamStub({ currentTarget: catalogEntry(), mount: { ...NO_MOUNT, run } }),
+        })
+      }
+    })
+    expect(wrapper.findComponent({ name: 'GuideArrow' }).props('goto')).toEqual(run)
+    expect(wrapper.find('button.btn-action').exists()).toBe(false)
   })
 
   it('does not render GuideArrow when pushDirection is null and nothing is solving', async () => {

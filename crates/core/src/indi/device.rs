@@ -13,6 +13,8 @@ pub const DRIVER_INFO: &str = "DRIVER_INFO";
 pub const CCD_CFA: &str = "CCD_CFA";
 /// `INDI::BaseDevice::CCD_INTERFACE`.
 pub const CCD_INTERFACE: u32 = 1 << 1;
+/// `INDI::BaseDevice::TELESCOPE_INTERFACE`.
+pub const TELESCOPE_INTERFACE: u32 = 1;
 
 #[derive(Debug, Clone)]
 pub enum IndiProperty {
@@ -91,8 +93,11 @@ impl IndiDevice {
         self.get_switch(CONNECTION, "CONNECT").is_some_and(|s| s.value == SwitchState::On)
     }
 
+    /// A mount, or encoders on one, connected or not: a telescope driver defines
+    /// `EQUATORIAL_EOD_COORD` only once connected, but announces itself from the start.
     pub fn is_telescope(&self) -> bool {
         self.properties.contains_key("EQUATORIAL_EOD_COORD")
+            || self.driver_interface().is_some_and(|bits| bits & TELESCOPE_INTERFACE != 0)
     }
 
     pub fn get_number(&self, property_name: &str, element_name: &str) -> Option<&DefNumber> {
@@ -184,7 +189,9 @@ mod tests {
     fn a_telescope_driver_is_not_a_camera() {
         let mount = device(&[&driver("Telescope Simulator", 5)]);
         assert!(!mount.is_ccd());
+        assert!(mount.is_telescope(), "before it connects, by its interface");
         assert!(mount.has_driver_identity());
+        assert!(!device(&[&driver("CCD Simulator", 22)]).is_telescope());
     }
 
     #[test]

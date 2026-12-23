@@ -108,7 +108,7 @@ const installButtonText = computed(() => {
       <!-- Ready to install / manage databases -->
       <div v-else class="overlay-body">
         <p v-if="!allowManage" class="intro-text">
-          ASTAP plate solver is required for Push-To navigation. It will be downloaded and installed
+          ASTAP plate solver is required for GoTo and Push-To. It will be downloaded and installed
           automatically.
         </p>
         <p v-else class="intro-text">

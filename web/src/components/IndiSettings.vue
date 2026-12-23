@@ -8,7 +8,7 @@ import {computed, ref, watch} from 'vue'
 import {BaseComboBox, BaseInfoIcon} from './ui'
 import type {ComboOption} from './ui/BaseComboBox.vue'
 import {detectIndiServers, testIndiServer} from '../composables/api'
-import {useEventStreamContext} from '../composables/appContext'
+import {useCapabilities, useEventStreamContext} from '../composables/appContext'
 import {HELP_TEXTS} from '../constants'
 import {formatHostPort, parseHostPort} from '../utils/hostPort'
 import type {
@@ -33,6 +33,7 @@ const OFF = 'off'
 const SERVER = 'server:'
 
 const stream = useEventStreamContext()
+const {gotoMount} = useCapabilities()
 const detection = computed(() => stream?.indiDetection.value ?? {state: 'idle' as const})
 
 const mode = computed(() => props.settings.indi_server_mode)
@@ -58,14 +59,20 @@ const testing = ref(false)
 const testNote = ref<string | null>(null)
 const inputError = ref<string | null>(null)
 
-function cameras(count: number): string {
-  if (count === 0) return 'no camera'
-  return count === 1 ? '1 camera' : `${count} cameras`
+function devices(outcome: Extract<IndiProbeOutcome, {kind: 'verified'}>): string {
+  const {cameras} = outcome
+  // Community cannot use one, so it is not told of any.
+  const telescopes = gotoMount.value ? outcome.telescopes : 0
+  const named = [
+    cameras === 1 ? '1 camera' : cameras > 1 ? `${cameras} cameras` : null,
+    telescopes === 1 ? '1 telescope' : telescopes > 1 ? `${telescopes} telescopes` : null,
+  ].filter((text) => text !== null)
+  return named.length ? named.join(', ') : gotoMount.value ? 'no camera or telescope' : 'no camera'
 }
 
 function describe(outcome: IndiProbeOutcome): string {
   switch (outcome.kind) {
-    case 'verified': return cameras(outcome.cameras)
+    case 'verified': return devices(outcome)
     case 'unverified': return 'no driver running'
     case 'not_indi': return 'not an INDI server'
     case 'unreachable': return 'unreachable'
@@ -145,7 +152,7 @@ async function detect() {
 
 function proved(outcome: IndiProbeOutcome): string {
   switch (outcome.kind) {
-    case 'verified': return `INDI server: ${outcome.devices.join(', ')} (${cameras(outcome.cameras)})`
+    case 'verified': return `INDI server: ${outcome.devices.join(', ')} (${devices(outcome)})`
     case 'unverified': return 'The port is open, but no INDI driver answered'
     case 'not_indi': return 'Something other than INDI answered'
     case 'unreachable': return 'Could not reach the server'

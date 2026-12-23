@@ -81,6 +81,9 @@ pub struct WriteRequest {
     /// session or write them into the wrong container. `None` only when nothing was
     /// open: an error for a raw frame, a fallback to a bare timestamp for a stacked one.
     pub session: Option<OpenSession>,
+    /// Tells a stack ended in the middle of its capture from the ones after it, which
+    /// would otherwise overwrite it.
+    pub name_suffix: Option<String>,
     /// Frame number (for raw frames)
     pub frame_number: u64,
     /// Metadata for FITS headers

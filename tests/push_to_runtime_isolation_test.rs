@@ -18,7 +18,7 @@ use night_amplifier::push_to::{
     CatalogEntryResponse, FrameOutcome, PushToDirectionResponse, PushToResult, PushToSolverPlugin,
     PushToStatusResponse, TelescopeSettings,
 };
-use night_amplifier::session::capture::solving::{offer_plate_solve, SolveSource};
+use night_amplifier::session::capture::solving::{offer_plate_solve, SolveSource, Taken};
 use night_amplifier::session::services::PushToState;
 use night_amplifier::session::state::AppState;
 
@@ -154,7 +154,7 @@ async fn push_to_work_never_holds_the_servers_runtime() {
 
     let frame = Arc::new(Frame::from_f32_vec(vec![0.1f32; 16], 4, 4, 1).unwrap());
     assert!(
-        offer_plate_solve(&state, &tokio::runtime::Handle::current(), frame, SolveSource::Main),
+        offer_plate_solve(&state, &tokio::runtime::Handle::current(), frame, SolveSource::Main, Taken::now()),
         "an idle Push-To task must take the frame"
     );
 

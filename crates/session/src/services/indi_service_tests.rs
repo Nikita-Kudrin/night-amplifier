@@ -243,7 +243,7 @@ async fn the_detect_button_lists_servers_and_adopts_nothing() {
     assert_eq!(
         listed,
         [
-            (server.port, IndiProbeOutcome::Verified { devices: vec!["CCD Simulator".into()], cameras: 1 }),
+            (server.port, IndiProbeOutcome::Verified { devices: vec!["CCD Simulator".into()], cameras: 1, telescopes: 0 }),
             (silent.port, IndiProbeOutcome::Unverified),
         ]
     );
@@ -267,4 +267,31 @@ async fn the_test_button_reports_what_the_server_proves() {
     assert!(matches!(IndiService::test(&state, " ".into(), 7624).await, Err(ApiError::InvalidIndiServer(_))));
     assert!(matches!(IndiService::test(&state, "pi".into(), 0).await, Err(ApiError::InvalidIndiServer(_))));
     assert!(matches!(IndiService::test(&state, "indi://pi".into(), 7624).await, Err(ApiError::InvalidIndiServer(_))));
+}
+
+/// What the observer chose stays: only Pro remembers a telescope, so Community goes by cameras.
+#[tokio::test]
+async fn a_saved_server_with_the_remembered_telescope_is_kept_over_a_camera_elsewhere() {
+    use night_amplifier_core::mount::testing::FakeMount;
+    use night_amplifier_core::plugins::Plugins;
+
+    let mounts = || FakeReply::Drivers(vec![("EQMod Mount", 5)]);
+    for (pro, remembered, kept) in
+        [(true, Some("EQMod Mount"), true), (true, Some("Another"), false), (true, None, false), (false, Some("EQMod Mount"), false)]
+    {
+        let (saved, other) = (FakeIndiServer::start(mounts()).await, ccd_server().await);
+        let mut state = Arc::try_unwrap(rig(IndiServerMode::Auto, &[&other], IndiDetectionConfig::isolated()))
+            .unwrap_or_else(|_| panic!("nobody else holds it yet"));
+        if pro {
+            state.plugins = Plugins::none().with_mount(Arc::new(FakeMount::default())).always_licensed();
+        }
+        state.settings.update(|settings| {
+            settings.indi_server_port = saved.port;
+            settings.mount.device = remembered.map(Into::into);
+        });
+        let state = Arc::new(state);
+        IndiService::detect_and_adopt(&state).await;
+        let expected = if kept { saved.port } else { other.port };
+        assert_eq!(server_of(&state).2, expected, "pro {pro}, remembered {remembered:?}");
+    }
 }

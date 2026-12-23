@@ -12,6 +12,7 @@ use crate::state::{
     CameraPhase, CameraRole, CaptureState, FrameCounts, IndiDetectionStatus, InstallStatus, StorageSyncState,
     StorageSyncStatus,
 };
+use night_amplifier_core::mount::{GotoPhase, GotoRun, MountLink, MountStatus, SkyPosition};
 use night_amplifier_core::push_to::{DirectionHint, InstallStage};
 
 const WARMUP: Duration = Duration::from_secs(300);
@@ -68,6 +69,21 @@ impl ServerEvent {
             E::camera_discovered(camera()),
             E::IndiDetection {
                 status: IndiDetectionStatus::Found { host: "stellarmate.local".into(), port: 7624, cameras: 1 },
+            },
+            E::MountStatus {
+                status: MountStatus {
+                    link: MountLink::Connected,
+                    device: Some("EQMod Mount".into()),
+                    can_slew: true,
+                    position: Some(SkyPosition { ra_degrees: 10.68, dec_degrees: 41.27 }),
+                    run: Some(GotoRun {
+                        phase: GotoPhase::Slewing,
+                        correction: 0,
+                        max_corrections: 3,
+                        remaining_deg: 12.4,
+                    }),
+                    ..Default::default()
+                },
             },
             E::camera_status_updated("ASI533MC Pro", -9.8, Some(42.0), true, false, Some(-10.0)),
             E::camera_phase_changed("ASI533MC Pro", CameraRole::Main, CameraPhase::WarmingUp, Some(WARMUP)),

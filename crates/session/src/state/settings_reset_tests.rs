@@ -93,6 +93,11 @@ fn edited() -> CaptureSettings {
         indi_server_mode: IndiServerMode::Manual,
         indi_server_host: "10.0.0.2".to_string(),
         indi_server_port: 7625,
+        mount: night_amplifier_core::mount::MountSettings {
+            device: Some("EQMod Mount".to_string()),
+            sync: false,
+            min_altitude_deg: 25.0,
+        },
         eula_accepted: true,
         sensor_correction: SensorCorrectionSettings {
             fpn_removal: !defaults.sensor_correction.fpn_removal,

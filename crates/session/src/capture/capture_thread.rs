@@ -201,6 +201,7 @@ pub(crate) fn run_capture_task(
             },
         };
 
+        let delivered_at = Instant::now();
         stalls.frame_delivered();
         refusals.frame_delivered();
 
@@ -235,6 +236,7 @@ pub(crate) fn run_capture_task(
             frame_number,
             settings: settings.clone(),
             camera_info: camera_info.clone(),
+            delivered_at,
         };
         // Counted before the send and given back on failure — see `QueueDepth`.
         stacking_depth.sent();
@@ -256,6 +258,7 @@ pub(crate) fn run_capture_task(
                 frame_number,
                 settings,
                 camera_info,
+                delivered_at,
             };
             storage_depth.sent();
             if storage_tx.try_send(storage_msg).is_err() {

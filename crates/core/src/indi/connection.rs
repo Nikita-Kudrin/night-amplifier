@@ -211,7 +211,7 @@ impl IndiConnection {
         parser: &MessageParser,
         message_tx: &mpsc::Sender<Result<IndiMessage>>,
     ) {
-        for xml in elements {
+        for xml in elements.into_iter().filter(|xml| !is_another_clients(xml)) {
             let parsed = if xml.len() > BLOCKING_PARSE_THRESHOLD {
                 let parser = parser.clone();
                 tokio::task::spawn_blocking(move || parse(&parser, xml)).await
@@ -247,12 +247,28 @@ fn keep_alive(stream: &TcpStream) {
     }
 }
 
+/// A command: indiserver passes each client's to the others that watch the device. With a
+/// camera and a mount open side by side every setting of one was a warning on the other.
+fn is_another_clients(xml: &[u8]) -> bool {
+    [b"<new".as_slice(), b"<getProperties", b"<enableBLOB"].iter().any(|command| xml.starts_with(command))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::indi::client::IndiClient;
     use crate::indi::testing::{FakeIndiServer, FakeReply};
     use crate::indi::xml::GetProperties;
+
+    #[test]
+    fn only_what_a_driver_says_is_parsed() {
+        for command in ["<newNumberVector device=\"M\"/>", "<newSwitchVector/>", "<getProperties/>", "<enableBLOB/>"] {
+            assert!(is_another_clients(command.as_bytes()), "{command}");
+        }
+        for said in ["<setNumberVector/>", "<defNumberVector/>", "<message/>", "<delProperty/>"] {
+            assert!(!is_another_clients(said.as_bytes()), "{said}");
+        }
+    }
 
     fn blob(bytes: usize) -> String {
         let payload = "A".repeat(bytes);

@@ -28,7 +28,7 @@ Neither listed? Set about a quarter of the slider for now. Once you are in focus
 
 Start with something bright: the Orion Nebula (M42) in winter, the Hercules Cluster (M13), the Dumbbell (M27) or the Ring Nebula (M57) in summer, the core of the Andromeda Galaxy (M31) in autumn.
 
-Centre it in the live view. With Pro, [Push-To](./push-to.md) shows which way to push.
+Centre it in the live view. With Pro, [GoTo / Push-To](./push-to.md) takes a motorised mount there, or shows which way to push.
 
 ## 5. Set the exposure
 

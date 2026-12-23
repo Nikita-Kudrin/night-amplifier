@@ -1,5 +1,6 @@
 use std::sync::mpsc;
 use std::sync::Arc;
+use std::time::Duration;
 use tracing::{debug, info};
 
 use night_amplifier_core::cfa::CfaPipeline;
@@ -7,7 +8,7 @@ use night_amplifier_core::cfa::SensorCorrectionSettings;
 use night_amplifier_core::debayer::DebayerAlgorithm;
 use night_amplifier_core::camera::{CameraInfo, CameraResult, RawFrame};
 use night_amplifier_core::frame::{Frame, NoiseField};
-use crate::state::{AppState, CameraRole, CaptureSettings, ShownStack, StackingType};
+use crate::state::{AppState, CameraRole, CaptureSettings, ShownStack, StackingType, SubVerdict};
 use night_amplifier_core::telemetry::metrics as telemetry_metrics;
 
 use super::channel::{CapturedFrame, QueueDepth, StackedFrame};
@@ -17,6 +18,7 @@ use super::context::{LiveStacker, StackingCarryover};
 use super::stack_crop::{self, StackCrop};
 use super::stop_drain::{StopDrain, STOP_DRAIN};
 use super::wanderer::Wanderer;
+use super::storage::{FinalStack, StackEnd};
 use super::{pipeline, solving, storage};
 
 /// The channel ends the stacking task owns, with the depth counters that shadow them.
@@ -63,6 +65,7 @@ pub fn run_stacking_task(
 
     debug!(resumed = carryover.is_some(), "Stacking task started");
 
+    let mut slews_seen = carryover.as_ref().map_or_else(|| state.mount.slews_seen(), |carried| carried.slews_seen);
     let mut stacker: Option<Box<dyn LiveStacker>> = carryover.map(|carried| carried.stacker);
     let (mut was_stacking_enabled, mut last_stacking_type) =
         reset_detector_start(stacker.as_deref());
@@ -87,7 +90,9 @@ pub fn run_stacking_task(
             frame_number,
             settings,
             camera_info,
+            delivered_at,
         } = msg;
+        let taken = solving::Taken { delivered_at, exposure: Duration::from_micros(settings.exposure_us) };
 
         // Decode, correct on the mosaic, then debayer — all in the stacking task
         // so the camera thread stays free to start the next exposure.
@@ -129,13 +134,19 @@ pub fn run_stacking_task(
             state.reset_counters();
         }
 
+        let after_slew = state.mount.verdict(&mut slews_seen, taken.delivered_at, taken.exposure);
+        if matches!(after_slew, SubVerdict::Leave | SubVerdict::Restart) && stacker.is_some() {
+            end_stack_at_slew(&state, stacker.take().as_deref(), &mut stack_crop, stack_generation);
+            stacking_failed = false;
+            wanderer.forget();
+        }
+
+        // A sub of the way there is offered to no stack, so it is not a rejected one either.
+        let offered = matches!(after_slew, SubVerdict::Stack | SubVerdict::Restart);
+
         // Process frame through stacking pipeline
-        let mut step = if stacking_enabled && !stacking_failed {
-            debug!(
-                stacking = settings.stacking,
-                stacking_type = ?settings.stacking_type,
-                "Processing frame through stacking pipeline"
-            );
+        let mut step = if stacking_enabled && !stacking_failed && offered {
+            debug!("Processing frame through stacking pipeline");
 
             // Build the display copy only when the render task has nothing queued.
             // Checked here rather than inside the pipeline functions so all three modes
@@ -158,12 +169,7 @@ pub fn run_stacking_task(
             );
             FrameStep::from(outcome)
         } else {
-            debug!(
-                stacking = settings.stacking,
-                stacking_type = ?settings.stacking_type,
-                stacking_failed = stacking_failed,
-                "Stacking disabled or failed, using raw frame"
-            );
+            debug!(stacking = settings.stacking, stacking_failed, offered, "Not stacked, using the raw frame");
             FrameStep::raw(&frame)
         };
 
@@ -176,7 +182,7 @@ pub fn run_stacking_task(
         // Wanderer mode: reset stack if movement is confirmed
         if wanderer.confirms_movement(
             settings.wanderer_mode,
-            stacking_enabled,
+            stacking_enabled && offered,
             step.registration_succeeded,
             step.rejected_because,
         ) {
@@ -203,9 +209,9 @@ pub fn run_stacking_task(
         // stacked, leaving the UI's rejection counter pinned at zero.
         let was_stacked = stacking_enabled && registration_succeeded;
 
-        offer_solves(&state, &rt, &settings, showing_stack.then_some(stack_depth), display_frame.as_ref());
+        offer_solves(&state, &rt, &settings, taken, showing_stack.then_some(stack_depth), display_frame.as_ref());
 
-        publish_counts(&state, was_stacked, settings.stacking, rejected_because);
+        publish_counts(&state, was_stacked, settings.stacking && offered, rejected_because);
 
         // Release our handle on the captured frame before handing the display
         // frame downstream. On the raw-fallback paths the two are the same
@@ -249,12 +255,12 @@ pub fn run_stacking_task(
 
     drain.finish();
     // Save stacked result before exiting
-    save_stacked_result(&state, stacker.as_deref(), &mut stack_crop, stack_generation);
+    save_stacked_result(&state, stacker.as_deref(), &mut stack_crop, stack_generation, StackEnd::Capture);
 
     // Park the accumulator in case this capture is about to be resumed after a
     // reconnect. A fresh start or a clean stop clears it; see
     // `CaptureService::start_capture` and `stop_capture`.
-    state.resume.park_stack(stacker.map(|stacker| StackingCarryover { stacker }));
+    state.resume.park_stack(stacker.map(|stacker| StackingCarryover { stacker, slews_seen }));
 
     debug!("Stacking task ended");
 }
@@ -406,6 +412,7 @@ fn offer_solves(
     state: &Arc<AppState>,
     rt: &tokio::runtime::Handle,
     settings: &CaptureSettings,
+    taken: solving::Taken,
     showing_stack: Option<u32>,
     display_frame: Option<&Arc<Frame>>,
 ) {
@@ -434,6 +441,7 @@ fn offer_solves(
             rt,
             Arc::clone(frame_to_solve),
             solving::SolveSource::Main,
+            taken,
         );
     }
 }
@@ -505,18 +513,6 @@ fn display_crop(
     stack_crop.decide(settings.auto_crop && showing_stack, stack_depth as usize, coverage)
 }
 
-/// The stack a session ends with, and what its export needs beside the pixels.
-struct FinalStack {
-    frame: Frame,
-    depth: usize,
-    /// The deep-sky stack's coverage map, when its subs did not all cover it.
-    coverage: Option<night_amplifier_core::frame::NoiseField>,
-    /// Where `frame` was cut from the stack, when `auto_crop` cropped it.
-    crop: Option<night_amplifier_core::stacking::CropRect>,
-    /// The noise window the live view showed this crop through (`StackNoiseWindow`).
-    noise_window: f32,
-}
-
 /// The session's stack, if it holds one, cropped as the live view last showed it when
 /// `auto_crop` is on.
 ///
@@ -554,6 +550,18 @@ fn final_stack(
     Some(FinalStack { frame, depth, coverage, crop, noise_window })
 }
 
+/// The mount is on its way elsewhere: the stack so far is finished, and is saved as at Stop.
+fn end_stack_at_slew(
+    state: &Arc<AppState>,
+    stacker: Option<&dyn LiveStacker>,
+    stack_crop: &mut StackCrop,
+    generation: u64,
+) {
+    info!("The telescope moved to another target, ending the stack");
+    save_stacked_result(state, stacker, stack_crop, generation, StackEnd::MidCapture);
+    state.reset_counters();
+}
+
 /// Save the final stacked result at the end of a capture session, through the noise window
 /// the live view showed stack `generation` through.
 fn save_stacked_result(
@@ -561,23 +569,20 @@ fn save_stacked_result(
     stacker: Option<&dyn LiveStacker>,
     stack_crop: &mut StackCrop,
     generation: u64,
+    end: StackEnd,
 ) {
-    let auto_crop = state.settings.snapshot().auto_crop;
+    let settings = state.settings.snapshot();
+    if !settings.saves_stacked_image() {
+        return;
+    }
+    let auto_crop = settings.auto_crop;
     if let Some(stack) = final_stack(stacker, stack_crop, auto_crop, state.stack_noise.shown(generation)) {
         // The imaging camera specifically: it is the one whose frames are in this
         // stack, and with a guide camera connected an arbitrary map entry could name
         // the wrong instrument in the FITS header.
         let camera_info = state.camera_in_role(CameraRole::Main);
         if let Some(info) = camera_info {
-            storage::save_stacked_result(
-                state,
-                Some(stack.frame),
-                stack.depth as u32,
-                stack.coverage,
-                stack.crop,
-                stack.noise_window,
-                &info,
-            );
+            storage::save_stacked_result(state, stack, &info, end);
         }
     }
 }
@@ -775,3 +780,7 @@ mod tests {
 #[cfg(test)]
 #[path = "stacking_task_export_tests.rs"]
 mod export_tests;
+
+#[cfg(test)]
+#[path = "stacking_task_slew_tests.rs"]
+mod slew_tests;

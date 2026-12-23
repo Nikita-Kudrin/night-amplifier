@@ -15,6 +15,7 @@ pub use camera_list::{CameraInfoResponse, CameraListEntry, SensorModeDto};
 pub use push_to::{PushDirection, PushToTarget, SolveStage, SolveStatus, SolveVerdict};
 pub use sync::{SyncCause, Topic, TopicKind};
 
+use night_amplifier_core::mount::MountStatus;
 use night_amplifier_core::push_to::{InstallStage, PushToDirectionResponse};
 use serde::Serialize;
 
@@ -91,6 +92,8 @@ pub enum ServerEvent {
 
     /// What automatic INDI server detection is doing, or last did.
     IndiDetection { status: IndiDetectionStatus },
+    /// The telescope mount (Pro): its link, where it points and the GoTo under way.
+    MountStatus { status: MountStatus },
 
     /// Cooled camera status sample (sensor temperature, cooler power, cooler state)
     CameraStatusUpdated {

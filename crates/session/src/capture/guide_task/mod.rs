@@ -16,7 +16,7 @@ use sensor::{GuideCooler, SensorReadout};
 use std::panic::AssertUnwindSafe;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tracing::{debug, error, info, warn};
 
@@ -291,6 +291,7 @@ pub(super) fn run(
         super::config_overrides::apply_guide_acquisition_override(&mut config);
 
         frame_number += 1;
+        let exposure = Duration::from_micros(config.exposure_us);
         let watchdog_timeout = capture_watchdog_timeout(&config, camera.info());
         let (returned, result) = match capture_frame_bounded(
             camera,
@@ -337,6 +338,7 @@ pub(super) fn run(
                 continue;
             }
         };
+        let delivered_at = Instant::now();
         refusals.frame_delivered();
         stalls.frame_delivered();
         if !std::mem::replace(&mut delivered, true) {
@@ -375,7 +377,8 @@ pub(super) fn run(
         };
 
         if solving_wanted {
-            solving::offer_plate_solve(state, rt, Arc::clone(&frame), SolveSource::Guide);
+            let taken = solving::Taken { delivered_at, exposure };
+            solving::offer_plate_solve(state, rt, Arc::clone(&frame), SolveSource::Guide, taken);
         }
 
         if !watched {

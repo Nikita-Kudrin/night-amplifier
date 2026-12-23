@@ -98,7 +98,7 @@ fn save_through(ctx: &StackingContext, on: bool, shown: Option<ShownStack>) -> (
     if let Some(shown) = shown {
         state.stack_noise.publish(0, shown.crop, shown.window);
     }
-    save_stacked_result(&state, Some(ctx as &dyn LiveStacker), &mut StackCrop::new(), 0);
+    save_stacked_result(&state, Some(ctx as &dyn LiveStacker), &mut StackCrop::new(), 0, crate::capture::storage::StackEnd::Capture);
 
     let settings = (*state.settings.snapshot()).clone();
     state.disk_writer.end_session();

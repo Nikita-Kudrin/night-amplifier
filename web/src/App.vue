@@ -89,7 +89,7 @@ onMounted(() => {
       <button
           class="btn btn-icon btn-header-icon"
           :class="{ active: activeTab === SIDEBAR_TABS.PUSH_TO, loading: checkingSetup }"
-          title="Push-To Navigation"
+          title="GoTo / Push-To"
           data-test="tab-push-to"
           :aria-pressed="activeTab === SIDEBAR_TABS.PUSH_TO"
           :disabled="checkingSetup"

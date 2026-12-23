@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
- * Push-To's object search: the query field, its result list, and Cancel while a solve
- * runs. Emits `select(designation)` for a picked object and `cancel` for the solve.
+ * Push-To's object search: the query field, its result list, and Cancel while a solve or a
+ * GoTo runs. Emits `select(designation)` for a picked object, which with a telescope
+ * connected sends it there, and `cancel` for both.
  *
  * A pick puts the object's name in the field without searching for it again; see
  * `useCatalogSearch` for why that is decided by value rather than by a flag.
@@ -13,10 +14,10 @@ import {BaseSpinner} from './ui'
 import type {CatalogEntry} from '../composables/api.types'
 
 withDefaults(defineProps<{
-  /** A solve is running: the field is locked and Cancel is offered. */
-  solving?: boolean
+  /** A solve or a GoTo is running: the field is locked and Cancel is offered. */
+  busy?: boolean
 }>(), {
-  solving: false,
+  busy: false,
 })
 
 const emit = defineEmits<{select: [designation: string]; cancel: []}>()
@@ -40,16 +41,16 @@ useClickOutside([containerRef], hideResults)
         type="text"
         placeholder="Search Messier, NGC, Stars..."
         class="input search-input"
-        :disabled="solving"
+        :disabled="busy"
         @focus="revealResults"
     />
-    <div v-if="searching || solving" class="search-spinner-wrapper">
+    <div v-if="searching || busy" class="search-spinner-wrapper">
       <BaseSpinner size="sm" />
     </div>
     <button
-        v-if="solving"
+        v-if="busy"
         class="btn-cancel-solve"
-        title="Cancel solving"
+        title="Cancel: stop solving, and the telescope if it is moving"
         @click="emit('cancel')"
     >
       Cancel

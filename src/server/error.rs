@@ -4,6 +4,7 @@ use axum::http::StatusCode;
 use thiserror::Error;
 
 pub use crate::session::error::{ApiError, ApiResult};
+use crate::mount::MountError;
 use crate::push_to::PushToError;
 
 /// Server-level errors (startup, binding, etc.)
@@ -79,6 +80,27 @@ impl HttpStatus for PushToError {
             | PushToError::ExtractionFailed(_)
             | PushToError::ChecksumMismatch { .. }
             | PushToError::IoError(_) => StatusCode::INTERNAL_SERVER_ERROR,
+        }
+    }
+}
+
+/// Most are a mount that stays put for a reason the observer can act on: a conflict.
+impl HttpStatus for MountError {
+    fn status_code(&self) -> StatusCode {
+        match self {
+            MountError::PluginRequired => StatusCode::FORBIDDEN,
+            MountError::Unsupported => StatusCode::NOT_IMPLEMENTED,
+            MountError::InvalidRequest(_) => StatusCode::BAD_REQUEST,
+            MountError::DeviceNotFound(_) => StatusCode::NOT_FOUND,
+            MountError::ServerUnreachable(_) => StatusCode::SERVICE_UNAVAILABLE,
+            MountError::Refused(_) | MountError::Lost => StatusCode::BAD_GATEWAY,
+            MountError::NoServer
+            | MountError::NotConnected
+            | MountError::CannotSlew
+            | MountError::Parked
+            | MountError::TooLow { .. }
+            | MountError::NearSun(_)
+            | MountError::PathNearSun(_) => StatusCode::CONFLICT,
         }
     }
 }

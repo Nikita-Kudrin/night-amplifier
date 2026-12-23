@@ -25,6 +25,7 @@ import type {createCaptureEvents} from './events/captureEvents'
 import type {createPushToEvents} from './events/pushToEvents'
 import type {createInstallEvents} from './events/installEvents'
 import type {createIndiEvents} from './events/indiEvents'
+import type {createMountEvents} from './events/mountEvents'
 import type {createSettingsStore} from './settingsStore'
 import type {createCameraStore} from './cameraStore'
 
@@ -41,6 +42,7 @@ type Followed =
     | keyof ReturnType<typeof createPushToEvents>['handlers']
     | keyof ReturnType<typeof createInstallEvents>['handlers']
     | keyof ReturnType<typeof createIndiEvents>['handlers']
+    | keyof ReturnType<typeof createMountEvents>['handlers']
     | keyof ReturnType<typeof createSettingsStore>['handlers']
     | keyof ReturnType<typeof createCameraStore>['handlers']
     | keyof ReturnType<typeof createAiComputeStore>['handlers']
