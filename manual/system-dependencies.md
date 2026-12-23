@@ -18,15 +18,15 @@ The build targets a newer CPU. Use the x64 release (`x86-64-v3`, any AVX2 CPU) o
 
 Install only the SDKs for the brands you use. Each is a default Cargo feature (`playerone`, `zwo`, `qhy`, `touptek`, `svbony`, `indi`).
 
-| Provider   | SDK Required                                                         | Supported                                                 |
-|------------|----------------------------------------------------------------------|-----------------------------------------------------------|
-| Player One | [Player One SDK](https://player-one-astronomy.com/service/software/) | ✅                                                        |
-| ZWO (ASI)  | [ZWO ASI SDK](https://astronomy-imaging-camera.com/software-drivers) | Testing                                                   |
-| ToupTek    | [ToupTek SDK](http://www.touptek.com/download/)                      | Testing                                                   |
-| QHYCCD     | [QHYCCD SDK](https://www.qhyccd.com/download/)                       | Testing                                                   |
-| SVBony     | [SVBony SDK](https://www.svbony.com/downloads)                       | Testing                                                   |
-| INDI       | [INDI server](https://indilib.org/download.html)                     | Testing                                                   |
-| Simulated  | Loads PNG/TIFF/FITS/SER from directories                             | ✅                                                        |
+| Provider   | SDK Required                                                         | Supported                               |
+|------------|----------------------------------------------------------------------|-----------------------------------------|
+| Player One | [Player One SDK](https://player-one-astronomy.com/service/software/) | ✅                                      |
+| ZWO (ASI)  | [ZWO ASI SDK](https://astronomy-imaging-camera.com/software-drivers) | ![In Development](./in-development.svg) |
+| ToupTek    | [ToupTek SDK](http://www.touptek.com/download/)                      | ![In Development](./in-development.svg) |
+| QHYCCD     | [QHYCCD SDK](https://www.qhyccd.com/download/)                       | ![In Development](./in-development.svg) |
+| SVBony     | [SVBony SDK](https://www.svbony.com/downloads)                       | ![In Development](./in-development.svg) |
+| INDI       | [INDI server](https://indilib.org/download.html)                     | ![In Development](./in-development.svg) |
+| Simulated  | Loads PNG/TIFF/FITS/SER from directories                             | ✅                                      |
 
 ### Linux setup
 
