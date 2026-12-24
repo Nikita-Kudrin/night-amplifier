@@ -8,13 +8,13 @@ import {useAutoFit} from '../composables/useAutoFit'
 import {useOverlayVisibility} from '../composables/useOverlayVisibility'
 import {useCometRoi} from '../composables/useCometRoi'
 import {useTimeouts} from '../composables/useTimeouts'
+import {useTransientMessage} from '../composables/useTransientMessage'
 import {isFitted, reframeForCrop, useCropFraming} from '../composables/useCropFraming'
 import {CAPTURE_STATES, FIT_MARGIN, isCaptureRunning, liveStreamEndpoint} from '../constants'
 import {fitScale} from '../utils/viewGeometry'
 import GuideArrow from './GuideArrow.vue'
 import LiveViewControls from './LiveViewControls.vue'
 import LiveViewCometOverlay from './LiveViewCometOverlay.vue'
-import {useAppState} from '../composables/useAppState'
 import {
   useApplySettings,
   useCapabilities,
@@ -37,9 +37,10 @@ const FIT_AFTER_LAYOUT_MS = 10
 
 const eventStream = useEventStreamContext()
 const settings = useSettings()
-const {setGlobalError} = useAppState()
 const {later} = useTimeouts()
 const {debugLogging} = useCapabilities()
+/** Why the last thing asked for here was refused, over the image it was asked from. */
+const {message: refusal, show: showRefusal, clear: clearRefusal} = useTransientMessage()
 const hasGuideCamera = useHasGuideCamera()
 const guideCamera = useGuideCamera()
 const mainCamera = useMainCamera()
@@ -51,7 +52,12 @@ const mainCamera = useMainCamera()
  */
 const showGuide = computed(() => hasGuideCamera.value && eventStream?.viewedCamera.value === 'guide')
 
+function reportRefusal(e: unknown) {
+  showRefusal(e instanceof Error ? e.message : String(e))
+}
+
 async function setShowGuide(show: boolean) {
+  clearRefusal()
   const revision = eventStream?.viewedCameraRevision.value
   try {
     const answer = await setViewedCamera(show ? 'guide' : 'main')
@@ -62,7 +68,7 @@ async function setShowGuide(show: boolean) {
       eventStream.viewedCamera.value = answer.camera
     }
   } catch (e) {
-    setGlobalError(e instanceof Error ? e.message : String(e))
+    reportRefusal(e)
   }
 }
 
@@ -152,7 +158,10 @@ const {
   handleMouseDown: handleRoiMouseDown,
   handleMouseMove: handleRoiMouseMove,
   handleMouseUp: handleRoiMouseUp,
-} = useCometRoi(settings, dimensions, canvasBounds, containerRef, {save: useApplySettings()})
+} = useCometRoi(settings, dimensions, canvasBounds, containerRef, {
+  save: useApplySettings(),
+  onError: reportRefusal,
+})
 
 const isCapturing = computed(() => isCaptureRunning(eventStream?.captureState.value ?? CAPTURE_STATES.IDLE))
 const hasFrame = computed(() => frameData.value !== null && dimensions.value.width > 0)
@@ -450,6 +459,8 @@ onUnmounted(() => {
         @start-comet-roi-selection="startCometRoiSelection"
     />
 
+    <!-- Outside the overlay's fade: it answers a press the observer just made. -->
+    <div v-if="refusal" class="hud-chip refusal" role="alert">{{ refusal }}</div>
 
     <!-- Connection status -->
     <div
@@ -504,6 +515,20 @@ onUnmounted(() => {
   transform-origin: center center;
   transition: none;
   image-rendering: high-quality;
+}
+
+.refusal {
+  position: absolute;
+  top: 1rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: var(--z-hud-top);
+  width: max-content;
+  max-width: calc(100% - 2rem);
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--error-border);
+  color: var(--error);
+  font-size: var(--fs-base);
 }
 
 .connection-status {

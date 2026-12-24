@@ -9,6 +9,7 @@ import {useFullscreen} from '../composables/useFullscreen'
 import {useOverlayVisibility} from '../composables/useOverlayVisibility'
 import {useEyepieceZoom} from '../composables/useEyepieceZoom'
 import {useTimeouts} from '../composables/useTimeouts'
+import {useTransientMessage} from '../composables/useTransientMessage'
 import {
   useCapabilities,
   useEventStreamContext,
@@ -173,27 +174,14 @@ const {
   handlePressEnd,
 } = useOverlayVisibility()
 
-/** How long a failed download stays on screen before it clears itself. */
-const DOWNLOAD_ERROR_MS = 4000
-
 const downloading = ref(false)
-const downloadError = ref<string | null>(null)
+const {message: downloadError, show: showDownloadError} = useTransientMessage()
 const menuOpen = ref(false)
-let errorTimer: ReturnType<typeof setTimeout> | null = null
 
 // The controls stay put while a menu is open or a download is running: a retry
 // against a busy server can take fifteen seconds, and the spinner saying so must
 // not fade out halfway through it.
 watch([menuOpen, downloading], ([open, busy]) => holdOverlay(open || busy))
-
-function reportDownloadError(message: string) {
-  if (errorTimer) clearTimeout(errorTimer)
-  downloadError.value = message
-  errorTimer = setTimeout(() => {
-    errorTimer = null
-    downloadError.value = null
-  }, DOWNLOAD_ERROR_MS)
-}
 
 /**
  * Save the frame the server last rendered, at its own resolution rather than the
@@ -211,7 +199,7 @@ async function downloadSnapshot(circular: boolean) {
     const {blob, filename} = await fetchEyepieceSnapshot(circular)
     saveBlob(blob, filename)
   } catch (e) {
-    reportDownloadError((e instanceof Error && e.message) || 'Download failed')
+    showDownloadError((e instanceof Error && e.message) || 'Download failed')
   } finally {
     downloading.value = false
   }
@@ -267,7 +255,6 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
-  if (errorTimer) clearTimeout(errorTimer)
   if (resizeObserver) {
     resizeObserver.disconnect()
     resizeObserver = null

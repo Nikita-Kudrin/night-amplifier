@@ -269,14 +269,6 @@ describe('useAppState loading', () => {
         await expect(app.refreshCapabilities()).rejects.toThrow('capabilities')
         vi.restoreAllMocks()
     })
-
-    it('sets and clears the global error', async () => {
-        const app = await freshAppState()
-        app.setGlobalError('Lost the camera')
-        expect(app.globalError.value).toBe('Lost the camera')
-        app.clearGlobalError()
-        expect(app.globalError.value).toBeNull()
-    })
 })
 
 describe('useAppState cameras', () => {

@@ -24,7 +24,6 @@ describe('LiveView guide camera source', () => {
         setupMocks()
         setViewedCamera.mockClear()
         setViewedCamera.mockImplementation(async (camera) => ({camera}))
-        useAppState().clearGlobalError()
     })
 
     it('hides the source toggle when no guide camera is connected', () => {
@@ -91,7 +90,9 @@ describe('LiveView guide camera source', () => {
         expect(readEndpoint()).toBe('/ws/stream')
     })
 
-    it('stays off and says why when the server refuses', async () => {
+    /// Over the picture: `globalError` once replaced the whole UI with "Cannot Connect to
+    /// Server", and nothing but a reload brought it back.
+    it('stays off and says why over the picture when the server refuses', async () => {
         setViewedCamera.mockRejectedValueOnce(new Error('No guide camera is connected'))
         const wrapper = mountLiveView({hasGuideCamera: true})
 
@@ -100,7 +101,13 @@ describe('LiveView guide camera source', () => {
 
         expect(wrapper.find('.guide-toggle').classes()).not.toContain('active')
         expect(readEndpoint()).toBe('/ws/stream')
-        expect(useAppState().globalError.value).toContain('No guide camera')
+        expect(wrapper.find('[role="alert"]').text()).toBe('No guide camera is connected')
+        expect(useAppState().globalError.value).toBeNull()
+
+        await wrapper.find('.guide-toggle').trigger('click')
+        await flushPromises()
+
+        expect(wrapper.find('[role="alert"]').exists()).toBe(false)
     })
 
     /// The server falls back when the guide camera goes away; the toggle follows.
