@@ -44,16 +44,6 @@ impl DetectionConfig {
         self
     }
 
-    pub fn with_search_radius(mut self, radius: usize) -> Self {
-        self.search_radius = radius;
-        self
-    }
-
-    pub fn with_centroid_radius(mut self, radius: usize) -> Self {
-        self.centroid_radius = radius;
-        self
-    }
-
     pub fn with_max_stars(mut self, max: usize) -> Self {
         self.max_stars = Some(max);
         self
@@ -66,16 +56,6 @@ impl DetectionConfig {
 
     pub fn with_min_snr(mut self, snr: f32) -> Self {
         self.min_snr = snr;
-        self
-    }
-
-    pub fn with_hot_pixel_threshold(mut self, threshold: f32) -> Self {
-        self.hot_pixel_threshold = threshold;
-        self
-    }
-
-    pub fn with_min_star_pixels(mut self, pixels: usize) -> Self {
-        self.min_star_pixels = pixels;
         self
     }
 
@@ -119,24 +99,5 @@ impl DetectionConfig {
             max_stars: Some(30),
             min_snr: 3.0,
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_detection_config_builder() {
-        let config = DetectionConfig::new()
-            .with_sigma(4.0)
-            .with_search_radius(5)
-            .with_centroid_radius(7)
-            .with_max_stars(100);
-
-        assert!((config.sigma_threshold - 4.0).abs() < 1e-6);
-        assert_eq!(config.search_radius, 5);
-        assert_eq!(config.centroid_radius, 7);
-        assert_eq!(config.max_stars, Some(100));
     }
 }

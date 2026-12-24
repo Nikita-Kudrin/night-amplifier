@@ -205,24 +205,6 @@ fn test_weighted_stacking_favor_high_snr() {
 }
 
 #[test]
-fn test_frame_qualities_stored() {
-    let config = StackingConfig::default();
-    let mut stack = MasterStack::new(4, 4, 1, config).unwrap();
-
-    let frame = Frame::filled(4, 4, 1, 0.5).unwrap();
-    let q1 = FrameQuality::new(2.0, 15.0);
-    let q2 = FrameQuality::new(3.0, 12.0);
-
-    stack.add_frame_with_quality(&frame, q1).unwrap();
-    stack.add_frame_with_quality(&frame, q2).unwrap();
-
-    let qualities = stack.frame_qualities();
-    assert_eq!(qualities.len(), 2);
-    assert_eq!(qualities[0].fwhm, Some(2.0));
-    assert_eq!(qualities[1].snr, Some(12.0));
-}
-
-#[test]
 fn test_weighting_enabled_by_default() {
     let config = StackingConfig::default();
     assert!(!config.weighting.is_disabled());

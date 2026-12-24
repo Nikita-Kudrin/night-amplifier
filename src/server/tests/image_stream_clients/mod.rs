@@ -287,25 +287,9 @@ pub(super) fn assert_lossless(payload: &[u8], size: (u32, u32), context: &str) -
     decode_sa09(payload)
 }
 
-/// Decompress an SA09 payload into interleaved RGB8.
+/// The interleaved RGB8 an SA09 payload holds.
 pub(super) fn decode_sa09(payload: &[u8]) -> Vec<u8> {
-    use crate::session::encoding::{SA09_CHUNK_DESCRIPTOR_SIZE, SA09_HEADER_SIZE};
-    assert_eq!(magic(payload), crate::session::encoding::RGB8_CHUNKED_MAGIC, "not SA09");
-    let chunk_count = u32::from_le_bytes(payload[16..20].try_into().unwrap()) as usize;
-    let mut data_offset = SA09_HEADER_SIZE + chunk_count * SA09_CHUNK_DESCRIPTOR_SIZE;
-    let mut rgb = Vec::new();
-    for i in 0..chunk_count {
-        let desc = SA09_HEADER_SIZE + i * SA09_CHUNK_DESCRIPTOR_SIZE;
-        let compressed = u32::from_le_bytes(payload[desc..desc + 4].try_into().unwrap()) as usize;
-        let decompressed =
-            u32::from_le_bytes(payload[desc + 4..desc + 8].try_into().unwrap()) as usize;
-        let chunk = &payload[data_offset..data_offset + compressed];
-        rgb.extend(lz4_flex::decompress(chunk, decompressed).unwrap());
-        data_offset += compressed;
-    }
-    let (w, h) = dimensions(payload);
-    assert_eq!(rgb.len(), w as usize * h as usize * 3, "SA09 payload is short");
-    rgb
+    crate::session::encoding::testing::decode_sa09(payload).2
 }
 
 /// Poll until `condition` holds; the server notices joins and leaves asynchronously.

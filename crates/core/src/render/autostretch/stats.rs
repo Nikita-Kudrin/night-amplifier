@@ -9,7 +9,6 @@ pub struct AutoStretchResult {
     /// the sky was *really* mapped to is recorded. The shadow floor anchors to
     /// it, which is why it has to be reported rather than recomputed.
     pub target_background: f32,
-    pub midtones: [f32; 3],
     pub black_point: f32,
     /// Sigmas below the sky the black point was placed at — `black_point_sigma` after
     /// the signal-fraction adaptation and `logic::depth_grain_gain`. Reported because a
@@ -17,13 +16,10 @@ pub struct AutoStretchResult {
     /// path once built its own from the raw setting,
     /// which at depth disagreed with the curve solved against this by the whole depth
     /// gain — "solved for a sky 1.75x brighter than the one it rendered", a failure
-    /// flooring `effective_median` alone once caused. `0.0` from `solver`'s own results,
-    /// which place no black point.
+    /// flooring `effective_median` alone once caused.
     pub adaptive_sigma: f32,
-    pub original_median: f32,
-    pub adjusted_median: f32,
-    pub iterations: u32,
-    pub converged: bool,
+    /// The sky level measured, before the black point is taken off.
+    pub sky: f32,
 }
 
 /// Estimate the fraction of pixels that likely contain signal (stars/nebulae). Takes

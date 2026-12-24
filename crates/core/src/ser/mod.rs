@@ -22,50 +22,27 @@ mod writer;
 
 pub use color_id::SerColorId;
 pub use header::{ticks, SerHeader};
-pub use reader::{SerFrameIterator, SerReader};
+pub use reader::SerReader;
 pub use writer::SerWriter;
-
-use crate::error::{Result, StackError};
-use crate::frame::Frame;
-use std::path::Path;
 
 /// SER file signature (14 bytes).
 const SER_SIGNATURE: &[u8; 14] = b"LUCAM-RECORDER";
 
-/// Convenience function to write a sequence of frames to a SER file.
-pub fn write_ser<P: AsRef<Path>>(
-    path: P,
-    frames: &[Frame],
-    color_id: SerColorId,
-    bit_depth: u32,
-) -> Result<()> {
-    if frames.is_empty() {
-        return Err(StackError::InvalidConfiguration(
-            "No frames to write".to_string(),
-        ));
-    }
-
-    let first = &frames[0];
-    let header = SerHeader::new(
-        first.width() as u32,
-        first.height() as u32,
-        color_id,
-        bit_depth,
-    );
-
-    let mut writer = SerWriter::create(path, header)?;
-
-    for frame in frames {
-        writer.write_frame(frame, None)?;
-    }
-
-    writer.finalize()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::frame::Frame;
     use tempfile::tempdir;
+
+    fn write(path: &std::path::Path, frames: &[Frame], bit_depth: u32) {
+        let (width, height) = (frames[0].width() as u32, frames[0].height() as u32);
+        let header = SerHeader::new(width, height, SerColorId::Rgb, bit_depth);
+        let mut writer = SerWriter::create(path, header).unwrap();
+        for frame in frames {
+            writer.write_frame(frame, None).unwrap();
+        }
+        writer.finalize().unwrap();
+    }
 
     #[test]
     fn test_ser_write_and_read() {
@@ -75,7 +52,7 @@ mod tests {
         let frame1 = Frame::filled(64, 64, 3, 0.3).unwrap();
         let frame2 = Frame::filled(64, 64, 3, 0.6).unwrap();
 
-        write_ser(&path, &[frame1, frame2], SerColorId::Rgb, 8).unwrap();
+        write(&path, &[frame1, frame2], 8);
 
         let mut reader = SerReader::open(&path).unwrap();
         assert_eq!(reader.frame_count(), 2);
@@ -102,7 +79,7 @@ mod tests {
         let path = dir.path().join("test16.ser");
 
         let frame = Frame::filled(32, 32, 3, 0.123456).unwrap();
-        write_ser(&path, &[frame], SerColorId::Rgb, 16).unwrap();
+        write(&path, &[frame], 16);
 
         let mut reader = SerReader::open(&path).unwrap();
         let read_frame = reader.read_frame(0).unwrap();
@@ -244,14 +221,5 @@ mod tests {
         let samples: Vec<u8> = mosaic.channel_data(0).iter().flat_map(|&v| ((v * 65535.0).round() as u16).to_le_bytes()).collect();
         assert_eq!(samples, raw(1));
         assert_eq!(reader.read_frame(1).unwrap().channels(), 3, "read_frame still demosaics");
-    }
-
-    #[test]
-    fn test_empty_frames_error() {
-        let dir = tempdir().unwrap();
-        let path = dir.path().join("empty.ser");
-
-        let result = write_ser(&path, &[], SerColorId::Rgb, 8);
-        assert!(result.is_err());
     }
 }

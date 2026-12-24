@@ -200,7 +200,7 @@ fn planes_of(frame: &Frame) -> (&[f32], &[f32], &[f32]) {
 /// # Rounding
 ///
 /// Uses [`crate::frame::sample_to_u8`], the same conversion PNG, JPEG (SA10) and LZ4
-/// (SA08/SA09) go through, so one frame produces the same 8-bit samples everywhere —
+/// (SA09) go through, so one frame produces the same 8-bit samples everywhere —
 /// this used to truncate (`* 255.0 as u8`), putting every SER sample up to one LSB
 /// below the same frame's PNG. [`encode_16bit`] truncates instead, through
 /// [`crate::frame::sample_to_u16`] like `write_fits_u16`, so the two 16-bit writers

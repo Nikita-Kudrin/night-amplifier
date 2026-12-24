@@ -72,32 +72,6 @@ pub fn depth_grain_gain(frames: u32, grain_split: f32) -> f32 {
         .powf(grain_split.clamp(0.0, MAX_GRAIN_SPLIT))
 }
 
-/// Curve a channel gets when its own median sits at or below the luminance black point.
-///
-/// Not a numerical guard and **not** [`MIN_EFFECTIVE_MEDIAN`], which is one: this is the
-/// answer for a channel with no gap left to measure. The black point comes from the
-/// *luminance* mode, so on a light-polluted sky the two dimmer channels routinely sit
-/// below it and nothing about them is measurable — the smaller this is, the harder such
-/// a channel is stretched. `1e-4` is the shipped value and moving it moves the colour of
-/// every cast sky, so it stays until there is real-data evidence for another.
-const UNLINKED_BELOW_BLACK: f32 = 1e-4;
-
-/// The per-channel counterpart of `effective_median`. Two cases the one literal
-/// here used to conflate. A channel *above* the black point has a real gap and
-/// gets it, floored by the same guard the luminance gap uses — at `1e-4` that was
-/// overridden from the depth where `k * sigma` drops under 6.5 ADU (~7e-5 by 106
-/// subs on an IMX533), drifting the linked and unlinked midtones apart with stack
-/// depth for no reason in the data. A channel at or below the black point has no
-/// gap at all and gets [`UNLINKED_BELOW_BLACK`]. Pinned by
-/// `an_unlinked_channel_tracks_its_own_gap`.
-fn unlinked_effective_median(gap: f32) -> f32 {
-    if gap > 0.0 {
-        gap.max(MIN_EFFECTIVE_MEDIAN)
-    } else {
-        UNLINKED_BELOW_BLACK
-    }
-}
-
 /// Half-width of the band each signal-fraction gate blends across.
 ///
 /// The gates were steps, and a stack deepening through one jumped: sigma falls with depth,
@@ -183,75 +157,22 @@ pub fn compute_auto_stretch_with_algorithm(
         "Auto-stretch inputs"
     );
 
-    let mut midtones = [0.5, 0.5, 0.5];
-    let mut w = 0.0;
-    let mut eff_r = effective_median;
-    let mut eff_g = effective_median;
-    let mut eff_b = effective_median;
-
-    if stats.channels.len() == 3 {
-        let m_r = stats.channels[0].median;
-        let m_g = stats.channels[1].median;
-        let m_b = stats.channels[2].median;
-
-        let m_avg = (m_r + m_g + m_b) / 3.0;
-        // Only unlink if the background is bright enough to represent a real color cast
-        // (e.g., > 0.005). If it's near zero (e.g. after background subtraction),
-        // calculating divergence on residual noise will force unlinked stretching
-        // and destroy the color balance (often turning the image green).
-        if m_avg > 0.005 {
-            let max_m = m_r.max(m_g).max(m_b);
-            let min_m = m_r.min(m_g).min(m_b);
-            let delta_rel = (max_m - min_m) / m_avg;
-
-            w = ((delta_rel - 0.05) / (0.15 - 0.05)).clamp(0.0, 1.0);
-
-            let adj_r = m_r - black_point;
-            let adj_g = m_g - black_point;
-            let adj_b = m_b - black_point;
-
-            eff_r = unlinked_effective_median(adj_r);
-            eff_g = unlinked_effective_median(adj_g);
-            eff_b = unlinked_effective_median(adj_b);
-        }
-    }
-
     let stretch_factor = match algorithm {
         ToneMappingAlgorithm::Asinh => {
-            let adaptive_config = AutoStretchConfig {
-                target_background,
-                ..config
-            };
-            let result =
-                solve_stretch_factor_newton(effective_median, target_background, &adaptive_config);
-            midtones = [result.stretch_factor; 3];
-            result.stretch_factor
+            let adaptive_config = AutoStretchConfig { target_background, ..config };
+            solve_stretch_factor_newton(effective_median, target_background, &adaptive_config)
         }
         ToneMappingAlgorithm::Mtf => {
-            let m_linked =
-                estimate_tone_mapping_strength(algorithm, effective_median, target_background);
-            let m_r_un = estimate_tone_mapping_strength(algorithm, eff_r, target_background);
-            let m_g_un = estimate_tone_mapping_strength(algorithm, eff_g, target_background);
-            let m_b_un = estimate_tone_mapping_strength(algorithm, eff_b, target_background);
-
-            midtones[0] = m_linked * (1.0 - w) + m_r_un * w;
-            midtones[1] = m_linked * (1.0 - w) + m_g_un * w;
-            midtones[2] = m_linked * (1.0 - w) + m_b_un * w;
-
-            m_linked
+            estimate_tone_mapping_strength(algorithm, effective_median, target_background)
         }
     };
 
     AutoStretchResult {
         stretch_factor,
         target_background,
-        midtones,
         black_point,
         adaptive_sigma,
-        original_median: mode,
-        adjusted_median: effective_median,
-        iterations: 0,
-        converged: true,
+        sky: mode,
     }
 }
 
@@ -367,7 +288,7 @@ mod tests {
                 config.with_stack_depth(depth),
                 ToneMappingAlgorithm::Mtf,
             );
-            let gap = r.original_median - r.black_point;
+            let gap = r.sky - r.black_point;
             assert!(
                 (gap - r.adaptive_sigma * stats.mean_sigma()).abs() < 1e-6,
                 "{depth} frames: the black point sits {gap} below the sky but the result \
@@ -464,8 +385,8 @@ mod tests {
             ToneMappingAlgorithm::Mtf,
         );
 
-        let shallow_gap = shallow.original_median - shallow.black_point;
-        let deep_gap = deep.original_median - deep.black_point;
+        let shallow_gap = shallow.sky - shallow.black_point;
+        let deep_gap = deep.sky - deep.black_point;
         let ratio = deep_gap / shallow_gap;
         let expected = depth_grain_gain(16, config.grain_split);
         assert!(
@@ -473,106 +394,11 @@ mod tests {
             "16 frames should widen the sky-to-black gap by {expected:.3}x, got {ratio:.3}x"
         );
         assert!(
-            deep.midtones[0] > shallow.midtones[0],
+            deep.stretch_factor > shallow.stretch_factor,
             "the deeper stack should take the gentler curve: midtone {} against {}",
-            deep.midtones[0],
-            shallow.midtones[0]
+            deep.stretch_factor,
+            shallow.stretch_factor
         );
-    }
-
-    /// The unlinked per-channel curve has to follow the channel's own gap for as long
-    /// as there is one, and only fall back to a fixed answer once there is not.
-    ///
-    /// The floor here was a bare `1e-4` — 6.5 ADU — for both cases at once, so a channel
-    /// with a real gap smaller than that (which is every channel of a deep stack: the
-    /// luminance gap itself is ~7e-5 by 106 subs on an IMX533) got the same curve as one
-    /// that had fallen off the bottom. Swept across the crossing rather than sampled
-    /// either side of it, since that is where the two cases have to part company.
-    #[test]
-    fn an_unlinked_channel_tracks_its_own_gap() {
-        let below = unlinked_effective_median(-1e-3);
-        assert_eq!(below, UNLINKED_BELOW_BLACK, "a channel below black has no gap to use");
-        assert_eq!(unlinked_effective_median(0.0), UNLINKED_BELOW_BLACK);
-
-        // Above the black point the gap is the answer, down to the numerical guard —
-        // and all of these used to be flattened onto `UNLINKED_BELOW_BLACK`.
-        let mut previous = 0.0f32;
-        for gap in [2e-5f32, 5e-5, 7e-5, 9e-5, 1.5e-4, 5e-4] {
-            let effective = unlinked_effective_median(gap);
-            assert_eq!(effective, gap, "a real gap of {gap} was overridden by a floor");
-            assert!(effective > previous, "the answer must rise with the gap");
-            previous = effective;
-        }
-        assert_eq!(
-            unlinked_effective_median(1e-7),
-            MIN_EFFECTIVE_MEDIAN,
-            "the numerical guard still applies above zero"
-        );
-    }
-
-    /// The same thing end to end: a light-polluted sky with a colour cast, deep enough
-    /// that a channel's gap is under the old floor, must give that channel a curve of
-    /// its own rather than the below-black fallback.
-    #[test]
-    fn a_deep_cast_sky_unlinks_on_the_gap_it_measures() {
-        // A cast wide enough to unlink (`delta_rel` over 0.05) with the green channel
-        // landing just above the luminance black point, which is where the two cases
-        // meet — green is 0.72 of luminance, so its median sits closest to the mode.
-        let levels = [0.0108f32, 0.0100, 0.0094];
-        let frame = cast_sky(192, levels, 3.5e-5);
-        let stats = compute_image_stats(&frame).unwrap();
-        let config = AutoStretchConfig::new()
-            .with_tone_mapping(ToneMappingAlgorithm::Mtf)
-            .with_stack_depth(64);
-
-        let result =
-            compute_auto_stretch_with_algorithm(&frame, &stats, config, ToneMappingAlgorithm::Mtf);
-        let green_gap = stats.channels[1].median - result.black_point;
-        println!(
-            "green gap {green_gap:.3e}, midtones {:?}, black point {:.6}",
-            result.midtones, result.black_point
-        );
-
-        assert!(
-            green_gap > 0.0 && green_gap < UNLINKED_BELOW_BLACK,
-            "the fixture no longer lands in the window this test is about: gap {green_gap:.3e}"
-        );
-        // A measured gap smaller than the fallback must give a *more* aggressive curve
-        // than the fallback would, not the same one.
-        let fallback = estimate_tone_mapping_strength(
-            ToneMappingAlgorithm::Mtf,
-            UNLINKED_BELOW_BLACK,
-            result.target_background,
-        );
-        assert!(
-            result.midtones[1] < fallback,
-            "green solved to {} — the same curve a channel with no gap at all gets ({fallback})",
-            result.midtones[1]
-        );
-    }
-
-    /// A sky at a per-channel level, with noise: a light-polluted background with a cast.
-    fn cast_sky(size: usize, levels: [f32; 3], sigma: f32) -> Frame {
-        let mut state = 0xA076_1D64_78BD_642Fu64;
-        let mut next = || {
-            let mut sum = 0.0f32;
-            for _ in 0..12 {
-                state ^= state >> 12;
-                state ^= state << 25;
-                state ^= state >> 27;
-                sum += (state.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 40) as f32 / 16_777_216.0;
-            }
-            sum - 6.0
-        };
-        let mut frame = Frame::zeros(size, size, 3).unwrap();
-        for y in 0..size {
-            for x in 0..size {
-                for (c, level) in levels.iter().enumerate() {
-                    frame.set_pixel(x, y, c, (level + next() * sigma).max(0.0));
-                }
-            }
-        }
-        frame
     }
 
     /// A sky with per-pixel noise, which the solver needs to have any statistics at all.
@@ -610,8 +436,7 @@ mod tests {
         let result = compute_auto_stretch(&frame, &stats, config);
 
         assert!(result.stretch_factor > 1.0);
-        assert!(result.converged);
-        assert!((result.original_median - background).abs() < 0.02);
+        assert!((result.sky - background).abs() < 0.02);
     }
 
     /// Deterministic near-Gaussian sky, so `mean_sigma` is a known small number.
@@ -656,13 +481,12 @@ mod tests {
             "test needs a black point above the clamp, got {}",
             result.black_point
         );
-        let actual_gap = result.original_median - result.black_point;
+        let actual_gap = result.sky - result.black_point;
+        let solved_for = solve_stretch_factor_newton(actual_gap, result.target_background, &config);
         assert!(
-            (actual_gap - result.adjusted_median).abs() < 1e-9,
-            "solver was told the sky sits {:.3e} above black; the black point leaves it {:.3e} ({:.2}x)",
-            result.adjusted_median,
-            actual_gap,
-            result.adjusted_median / actual_gap
+            (result.stretch_factor / solved_for - 1.0).abs() < 1e-3,
+            "the curve was solved for another sky than the black point leaves: {} against {solved_for}",
+            result.stretch_factor
         );
     }
 

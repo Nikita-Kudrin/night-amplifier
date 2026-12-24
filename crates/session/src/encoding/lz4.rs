@@ -1,36 +1,6 @@
 use night_amplifier_core::render::display::frame_to_rgb8_downsampled;
 use crate::encoding::format::*;
 
-pub fn encode_rgb8_lz4(
-    ready_frame: &night_amplifier_core::render::display::RenderReadyFrame,
-    max_w: u32,
-    max_h: u32,
-) -> Result<Vec<u8>, String> {
-    use lz4_flex::block::{compress_into, get_maximum_output_size};
-
-    let (rgb8_data, width, height) = frame_to_rgb8_downsampled(ready_frame, max_w, max_h)?;
-
-    let uncompressed_len = rgb8_data.len() as u32;
-    let max_compressed_len = get_maximum_output_size(rgb8_data.len());
-
-    let mut output = vec![0u8; 16 + 4 + max_compressed_len];
-
-    // Write header
-    output[0..4].copy_from_slice(&RGB8_MAGIC.to_le_bytes());
-    output[4..8].copy_from_slice(&width.to_le_bytes());
-    output[8..12].copy_from_slice(&height.to_le_bytes());
-    output[16..20].copy_from_slice(&uncompressed_len.to_le_bytes());
-
-    let compressed_len = compress_into(&rgb8_data, &mut output[20..])
-        .map_err(|e| format!("LZ4 compression error: {:?}", e))?;
-
-    let final_payload_size = 4 + compressed_len;
-    output.truncate(16 + final_payload_size);
-    output[12..16].copy_from_slice(&(final_payload_size as u32).to_le_bytes());
-
-    Ok(output)
-}
-
 /// Encode RGB8 data with parallel chunked LZ4 compression (SA09 format)
 ///
 /// Splits the image into `chunk_count` horizontal row-stripes and compresses

@@ -1,11 +1,10 @@
 import lz4 from 'lz4js'
 
-// The stream formats' magic numbers: "SA08".."SA10" read as a little-endian u32.
-export const RGB8_MAGIC = 0x53413038 // "SA08" — legacy single-block
+// The stream formats' magic numbers: "SA09" and "SA10" read as a little-endian u32.
 export const RGB8_CHUNKED_MAGIC = 0x53413039 // "SA09" — parallel chunked
 export const SA10_MAGIC = 0x53413130 // "SA10" — dynamic resolution JPEG
 
-/** The SA08 and SA10 header: magic, width, height and payload size, each a u32. */
+/** The SA10 header, and the least any frame has: magic, width, height and payload size, each a u32. */
 export const FRAME_HEADER_SIZE = 16
 export const SA09_HEADER_SIZE = 20
 export const SA09_CHUNK_DESCRIPTOR_SIZE = 8
@@ -57,57 +56,12 @@ export function decodeFrame(buffer: ArrayBuffer, output: PixelBuffer = freshBuff
         return decodeRgb8Lz4Chunked(buffer, view, output)
     }
 
-    if (magic === RGB8_MAGIC) {
-        return decodeRgb8Lz4(buffer, view, output)
-    }
-
     if (magic === SA10_MAGIC) {
         return decodeRgb8Jpeg(buffer, view)
     }
 
     console.error('Unknown frame magic number:', magic.toString(16))
     return null
-}
-
-/**
- * Decode RGB8+LZ4 binary stream format (SA08 — legacy single-block)
- *
- * Header layout (16 bytes):
- * - bytes 0-3:   Magic number "SA08" (0x53413038)
- * - bytes 4-7:   Width (u32, little-endian)
- * - bytes 8-11:  Height (u32, little-endian)
- * - bytes 12-15: Compressed size (u32, little-endian)
- *
- * Followed by LZ4-compressed RGB8 pixel data (3 bytes per pixel)
- */
-function decodeRgb8Lz4(buffer: ArrayBuffer, view: DataView, output: PixelBuffer): PixelFrame | null {
-
-    const width = view.getUint32(4, true)
-    const height = view.getUint32(8, true)
-    const compressedSize = view.getUint32(12, true)
-
-    if (compressedSize < 4 || FRAME_HEADER_SIZE + compressedSize > buffer.byteLength) {
-        return malformed('SA08', `payload of ${compressedSize} bytes in a ${buffer.byteLength}-byte frame`)
-    }
-    // The payload opens with its decompressed size, a u32.
-    const decompressedSize = view.getUint32(FRAME_HEADER_SIZE, true)
-    if (decompressedSize !== width * height * 3) {
-        return malformed('SA08', `${decompressedSize} bytes of pixels for ${width}x${height}`)
-    }
-
-    const lz4BlockData = new Uint8Array(buffer, FRAME_HEADER_SIZE + 4, compressedSize - 4)
-
-    let decompressedBuffer: Uint8Array
-    try {
-        decompressedBuffer = output(decompressedSize)
-        const end = lz4.decompressBlock(lz4BlockData, decompressedBuffer, 0, lz4BlockData.length, 0)
-        if (end !== decompressedSize) return malformed('SA08', `decompressed to ${end} of ${decompressedSize} bytes`)
-    } catch (e) {
-        console.error('SA08 decompression failed:', e)
-        return null
-    }
-
-    return {width, height, frameData: decompressedBuffer}
 }
 
 /**

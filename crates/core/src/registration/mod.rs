@@ -25,10 +25,7 @@ mod transform;
 mod translation;
 mod triangle;
 
-pub use adaptive::{
-    AdaptiveRegistration, AdaptiveRegistrationResult, BrightnessVariation, FovType,
-    RegistrationHints,
-};
+pub use adaptive::{AdaptiveRegistration, AdaptiveRegistrationResult};
 pub use config::RegistrationConfig;
 pub use engine::ImageRegistration;
 pub use matcher::TriangleMatcher;
@@ -37,18 +34,4 @@ pub use support::Support;
 pub use transform::AffineTransform;
 pub use triangle::Triangle;
 
-use crate::detection::Star;
-use crate::error::Result;
 
-/// Convenience function to register frames with default settings.
-pub fn register_frames(ref_stars: &[Star], tgt_stars: &[Star]) -> Result<AffineTransform> {
-    ImageRegistration::with_defaults().register(ref_stars, tgt_stars)
-}
-
-/// Convenience function to register frames adaptively.
-pub fn register_frames_adaptive(
-    ref_stars: &[Star],
-    tgt_stars: &[Star],
-) -> Result<AdaptiveRegistrationResult> {
-    AdaptiveRegistration::new().register(ref_stars, tgt_stars)
-}
