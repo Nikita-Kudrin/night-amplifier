@@ -22,5 +22,6 @@ mod push_to_state;
 mod routes;
 mod server_config;
 mod settings;
+mod simulator;
 mod state_management;
 mod viewed_camera;
