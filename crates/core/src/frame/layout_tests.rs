@@ -88,12 +88,6 @@ fn to_rgb8_fast_is_interleaved() {
     );
 }
 
-#[test]
-fn to_rgb8_is_interleaved() {
-    let frame = tricolour_frame(W, H);
-    assert_interleaved_rgb8(&frame.to_rgb8(), W, H, (R_U8, G_U8, B_U8), "to_rgb8");
-}
-
 /// Mono stays one byte per pixel; callers tag the result as greyscale rather than
 /// replicating it. (The old name said "replicates", which is the opposite of what this
 /// asserts and of what the function does.)
@@ -122,20 +116,6 @@ fn write_rgb8_into_matches_to_rgb8_fast() {
         frame.write_rgb8_into(&mut got);
         assert_eq!(got, want, "channels = {}", frame.channels());
     }
-}
-
-#[test]
-fn frame_to_rgb8_is_interleaved() {
-    let frame = tricolour_frame(W, H);
-    let rgb8 = crate::render::frame_to_rgb8_simple(&frame).unwrap();
-    assert_interleaved_rgb8(&rgb8, W, H, (R_U8, G_U8, B_U8), "render::frame_to_rgb8");
-}
-
-#[test]
-fn render_to_rgb8_is_interleaved() {
-    let frame = tricolour_frame(W, H);
-    let rgb8 = crate::render::render_to_rgb8(&frame).unwrap();
-    assert_interleaved_rgb8(&rgb8, W, H, (R_U8, G_U8, B_U8), "render_to_rgb8");
 }
 
 #[test]

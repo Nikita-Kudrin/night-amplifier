@@ -14,6 +14,9 @@ pub mod planetary;
 pub mod scnr;
 pub mod simd;
 pub mod stretch;
+#[cfg(any(test, feature = "test-support"))]
+pub mod testing;
+pub mod tone;
 mod white_balance;
 
 // Re-export all public items from submodules

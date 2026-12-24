@@ -1,8 +1,8 @@
 //! Tests for auto-stretch and rendering pipeline.
 
-use night_amplifier::{
-    auto_stretch_default, auto_stretch_frame, render_to_rgb8, AutoStretchConfig, Frame,
-};
+use night_amplifier::render::testing::render_rgb8;
+use night_amplifier::render::RenderPipelineConfig;
+use night_amplifier::{AutoStretchConfig, Frame};
 use serial_test::serial;
 
 use crate::integration::image_loading::load_all_fixture_images;
@@ -35,20 +35,13 @@ fn test_stretch_pipeline_single_image() {
         ("Light Polluted", AutoStretchConfig::light_polluted()),
     ];
 
-    for (name, config) in presets {
-        let mut test_frame = img.frame.clone();
-
-        match auto_stretch_frame(&mut test_frame, config, None, night_amplifier::render::ShadowFloorRequest::NONE) {
-            Ok(result) => {
-                println!("{} preset:", name);
-                println!("  Stretch factor: {:.2}", result.stretch_factor);
-                println!("  Black point: {:.6}", result.black_point);
-                println!("  Converged: {}\n", result.converged);
-            }
-            Err(e) => {
-                println!("{} preset: Failed - {}\n", name, e);
-            }
-        }
+    for (name, stretch) in presets {
+        let config = RenderPipelineConfig::new().with_stretch_config(stretch).with_contrast(false);
+        let rendered = render_rgb8(&img.frame, &config).unwrap_or_else(|e| panic!("{name} preset: {e}"));
+        let solve = rendered.solve.expect("auto-stretch is on");
+        let (sky, wanted) = (f32::from(rendered.median(1)) / 255.0, solve.target_background);
+        println!("{name} preset: stretch factor {:.4}, sky {sky:.3} of {wanted:.3} wanted", solve.stretch_factor);
+        assert!((sky - wanted).abs() < 0.06, "{name} preset: the sky is at {sky:.3}, {wanted:.3} was asked for");
     }
 
     println!("=== Stretch Test Complete ===\n");
@@ -109,17 +102,11 @@ fn test_pipeline_edge_cases() {
     let stars = detector.detect(&frame).expect("Failed to detect stars");
     println!("  Detected {} stars", stars.len());
 
-    // Test stretching
-    let mut stretched = frame.clone();
-    let result = auto_stretch_default(&mut stretched);
-    match result {
-        Ok(r) => println!("  Auto-stretch applied (factor: {:.2})", r.stretch_factor),
-        Err(e) => println!("  Auto-stretch failed (expected for synthetic data): {}", e),
-    }
-
-    // Test rendering
-    let rgb8 = render_to_rgb8(&frame).expect("Failed to render");
-    println!("  Rendered to {} bytes", rgb8.len());
+    // Test rendering, stretched and as it is
+    let stretched = render_rgb8(&frame, &RenderPipelineConfig::new()).expect("Failed to stretch");
+    assert!(stretched.median(1) > 0 && stretched.median(1) < 255, "the sky is at {}", stretched.median(1));
+    let plain = RenderPipelineConfig::new().with_auto_stretch(false).with_contrast(false);
+    let rgb8 = render_rgb8(&frame, &plain).expect("Failed to render").rgb;
 
     assert_eq!(rgb8.len(), width * height * 3);
 
@@ -141,7 +128,7 @@ fn test_pipeline_edge_cases() {
     let out = (rgb8[idx], rgb8[idx + 1], rgb8[idx + 2]);
     assert!(
         out.2 >= out.0 && out.0 >= out.1,
-        "render_to_rgb8 lost the channel ordering: frame {src:?} -> rgb8 {out:?}"
+        "the render lost the channel ordering: frame {src:?} -> rgb8 {out:?}"
     );
 
     println!("\n=== Edge Case Tests Complete ===\n");
@@ -169,14 +156,7 @@ fn test_eyepiece_intensity_metrics() {
         img.path.file_name().unwrap_or_default()
     );
 
-    // Runs the preview pipeline at `intensity`, then applies the fused LUT it produced exactly
-    // as the streaming encoder does, and reports the mean median.
-    //
-    // Uses `apply_scale_lut_frame` rather than a hand-rolled `par_chunks_mut(width * 3)` loop:
-    // `Frame` is planar, and the loop this replaced drove the *interleaved* kernel over it, so
-    // both measurements below came from an image whose channels had been scrambled together.
-    // The comparison still passed — both sides were scrambled identically — which is exactly
-    // why it had stopped being a regression guard for the eyepiece intensity path.
+    // The preview at `intensity` as a viewer gets it, and the mean of its channel medians.
     let mean_median_at = |intensity: f32| {
         let mut settings = night_amplifier::session::state::CaptureSettings {
             auto_stretch: true,
@@ -189,31 +169,26 @@ fn test_eyepiece_intensity_metrics() {
             frame = night_amplifier::debayer_auto(&frame).unwrap().0;
         }
 
-        let res = night_amplifier::session::capture::pipeline::process_preview_frame(
-            &mut frame, &settings,
-            &night_amplifier::plugins::Plugins::installed(),
-        )
-        .unwrap()
-        .stretch_result
-        .unwrap();
-
-        night_amplifier::render::stretch::apply_scale_lut_frame(
-            &mut frame,
-            res.black_point,
-            &res.scale_lut,
-            1.0,
-        )
-        .unwrap();
-
-        let spread = crate::integration::common::mean_chroma_spread_frame(&frame);
-        crate::integration::common::assert_has_chroma(
-            spread,
-            &format!("stretched preview at intensity {intensity}"),
-        );
-
-        night_amplifier::compute_image_stats(&frame)
+        let plugins = night_amplifier::plugins::Plugins::installed();
+        let ready = night_amplifier::session::capture::pipeline::process_preview_frame(&mut frame, &settings, &plugins)
             .unwrap()
-            .mean_median()
+            .into_ready(std::sync::Arc::new(frame), None, None);
+        let (rgb, width, height) =
+            night_amplifier::render::display::frame_to_rgb8_downsampled(&ready, u32::MAX, u32::MAX).unwrap();
+        if intensity == 0.0 {
+            // Darkening draws every difference in, the channels' included: only the plain
+            // render has a spread to hold to.
+            let spread = crate::integration::common::mean_chroma_spread_rgb8(&rgb, width as usize, height as usize);
+            crate::integration::common::assert_has_chroma(spread, "the stretched preview");
+        }
+
+        (0..3)
+            .map(|c| {
+                let mut samples: Vec<u8> = rgb.as_chunks::<3>().0.iter().map(|px| px[c]).collect();
+                let middle = samples.len() / 2;
+                f32::from(*samples.select_nth_unstable(middle).1) / 3.0
+            })
+            .sum::<f32>()
     };
 
     let median_base = mean_median_at(0.0);

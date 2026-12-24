@@ -8,19 +8,19 @@ use std::io::{self, Write};
 use std::path::Path;
 
 use night_amplifier::statistics::MAD_TO_SIGMA;
-use night_amplifier::{compute_image_stats, debayer_auto, DetectionConfig, StarDetector};
+use night_amplifier::{debayer_auto, DetectionConfig, StarDetector};
 use serial_test::serial;
 
 use crate::integration::common::{
     find_fixture_sets, prepare_test_output_dir, FixtureSet, MAX_STRETCH_FACTOR,
     MIN_FRAMES_FOR_STACKING, MIN_STRETCH_FACTOR, STACKED_OUTPUT_DIR,
 };
-use crate::integration::image_loading::{load_image, save_processed_frame_to_dir};
+use crate::integration::image_loading::{load_image, save_render_to_dir};
 use crate::integration::instruments::replayed;
 
 /// Stacks and renders every fixture set, saving each result under `processed/stacked/`.
 ///
-/// Every set must render a converged, colour-neutral stretch. How many subs each keeps is
+/// Every set must render a colour-neutral stretch. How many subs each keeps is
 /// reported, not asserted: a re-base legitimately discards early subs (the globular set
 /// keeps 8 of 12 that way), and retention is held where the sets' shapes are known —
 /// `stacking_tests` and `stack_quality_tests`.
@@ -64,37 +64,30 @@ fn process_fixture_set(fixture_set: &FixtureSet, output_dir: &Path) {
     let retention = integrated as f64 / offered as f64;
     println!("  {integrated}/{offered} subs integrated ({:.0}%)", retention * 100.0);
 
-    let mut stacked = session.stack.unwrap_or_else(|| panic!("{name}: no sub took the reference"));
+    let stacked = session.stack.unwrap_or_else(|| panic!("{name}: no sub took the reference"));
     let render_config = night_amplifier::render::pipeline::RenderPipelineConfig::deep_sky();
-    let rendered = night_amplifier::render::pipeline::RenderPipeline::new(render_config)
-        .process(&mut stacked)
-        .unwrap_or_else(|e| panic!("{name}: the render pipeline failed: {e}"));
-    if let Some(stretch) = rendered.stretch_result {
-        println!(
-            "  stretch factor {:.2}, black point {:.6}, converged {}",
-            stretch.stretch_factor, stretch.black_point, stretch.converged
-        );
-        assert!(stretch.converged, "{name}: auto-stretch did not converge");
-        assert!(
-            (MIN_STRETCH_FACTOR..=MAX_STRETCH_FACTOR).contains(&stretch.stretch_factor),
-            "{name}: stretch factor {:.2} outside [{MIN_STRETCH_FACTOR}, {MAX_STRETCH_FACTOR}]",
-            stretch.stretch_factor
-        );
-    }
+    let rendered = night_amplifier::render::testing::render_rgb8(&stacked, &render_config)
+        .unwrap_or_else(|e| panic!("{name}: the render failed: {e}"));
+    let stretch = rendered.solve.expect("the deep-sky preset stretches");
+    println!("  stretch factor {:.2}, sky aimed at {:.3}", stretch.stretch_factor, stretch.target_background);
+    assert!(
+        (MIN_STRETCH_FACTOR..=MAX_STRETCH_FACTOR).contains(&stretch.stretch_factor),
+        "{name}: stretch factor {:.2} outside [{MIN_STRETCH_FACTOR}, {MAX_STRETCH_FACTOR}]",
+        stretch.stretch_factor
+    );
 
     if stacked.channels() == 3 {
-        let stats = compute_image_stats(&stacked).expect("stats of a rendered stack");
-        let medians: Vec<f32> = stats.channels.iter().map(|c| c.median * 255.0).collect();
-        println!("  channel medians R={:.2} G={:.2} B={:.2}", medians[0], medians[1], medians[2]);
+        let medians = [0, 1, 2].map(|c| i32::from(rendered.median(c)));
+        println!("  channel medians {medians:?}");
         for (a, b) in [(0, 1), (1, 2), (0, 2)] {
             assert!(
-                (medians[a] - medians[b]).abs() < 3.0,
+                (medians[a] - medians[b]).abs() <= 3,
                 "{name}: background not neutral, channel medians {medians:?}"
             );
         }
     }
 
-    let path = save_processed_frame_to_dir(&stacked, output_dir, name)
+    let path = save_render_to_dir(&rendered, output_dir, name)
         .unwrap_or_else(|e| panic!("{name}: cannot save the result: {e}"));
     println!("  saved {}", std::fs::canonicalize(&path).unwrap_or(path).display());
     let _ = io::stdout().flush();

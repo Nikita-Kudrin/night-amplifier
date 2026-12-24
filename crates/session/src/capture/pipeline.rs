@@ -14,6 +14,7 @@ use super::frame_gate::{FrameAdmission, RejectionReason};
 use night_amplifier_core::background::BackgroundModel;
 use night_amplifier_core::frame::Frame;
 use night_amplifier_core::render::linear::{apply_linear_stages, measure_white_balance, LinearEstimates};
+use night_amplifier_core::render::tone::prepare_tone;
 use night_amplifier_core::render::WhiteBalanceConfig;
 use crate::state::CaptureSettings;
 
@@ -358,8 +359,6 @@ pub fn process_preview_frame_with_analysis(
     ctx: AnalysisContext,
     analysis: &mut PreviewAnalysis,
 ) -> night_amplifier_core::error::Result<PreviewRender> {
-    use night_amplifier_core::render::autostretch::prepare_auto_stretch_frame_with_stats;
-
     // `analysis_reused` is declared here, not just recorded below: `Span::record` on a
     // field the macro never declared is a silent no-op, so the one thing that says
     // whether the cache is working would have been invisible in every trace.
@@ -404,100 +403,23 @@ pub fn process_preview_frame_with_analysis(
     // what makes them reusable: a cached set describes a frame that went through the
     // *same* cached white balance and background model, so the whole analysis is
     // internally consistent or none of it is.
-    let mut solve = None;
-    let stretch_result = if pipeline_config.auto_stretch {
+    let tone = if pipeline_config.auto_stretch {
         let _span2 = tracing::info_span!("prepare_auto_stretch").entered();
         // Not `?`: a frame too small for robust statistics (below `StatsConfig`'s
-        // 1000-sample minimum) has always rendered unstretched rather than not at all,
-        // and the error handling below is what keeps it that way. Propagating from here
-        // would make the render task drop the whole frame.
-        let prepared = analysis
+        // 1000-sample minimum) has always rendered unstretched rather than not at all.
+        // Propagating from here would make the render task drop the whole frame.
+        analysis
             .stats(|| {
                 let _span = tracing::info_span!("compute_image_stats").entered();
                 night_amplifier_core::statistics::compute_image_stats(frame)
             })
-            .and_then(|stats| {
-                prepare_auto_stretch_frame_with_stats(
-                    frame,
-                    pipeline_config.stretch_config,
-                    &stats,
-                )
-            });
-        match prepared {
-            Ok(res) => {
-                solve = Some(res);
-                // When saturation boost is off and contrast is enabled, fuse the
-                // contrast S-curve into the scale LUT.
-                // This eliminates a separate per-pixel contrast pass in the encode
-                // kernels. When saturation boost is on, contrast must run as a
-                // separate pass because saturation sits between stretch and contrast —
-                // and so does the AI denoiser, which reads the stretched image before
-                // either (`render::denoise::ai`).
-                let can_fuse_contrast = pipeline_config.contrast
-                    && frame.channels() == 3
-                    && !pipeline_config.contrast_config.is_disabled()
-                    && !pipeline_config.saturation_boost
-                    && !pipeline_config.denoise.ai.is_enabled();
-
-                let contrast_for_lut = if can_fuse_contrast {
-                    Some(&pipeline_config.contrast_config)
-                } else {
-                    None
-                };
-
-                // The floor anchors to where the sky ends up *after* contrast,
-                // so the anchor asks whether contrast runs at all — not whether
-                // it runs inside the table. Those differ exactly when saturation
-                // boost is on, and using `contrast_for_lut` here would move the
-                // slider's meaning between Community and Pro.
-                let contrast_applied = (pipeline_config.contrast
-                    && !pipeline_config.contrast_config.is_disabled())
-                .then_some(&pipeline_config.contrast_config);
-                let shadow = pipeline_config.shadow_floor.resolve(
-                    night_amplifier_core::render::sky_level_after_contrast(
-                        res.target_background,
-                        contrast_applied,
-                    ),
-                );
-
-                let scale_lut = night_amplifier_core::render::stretch::cached_scale_lut(
-                    pipeline_config.stretch_config.tone_mapping,
-                    res.stretch_factor,
-                    contrast_for_lut,
-                    // Only fused here when contrast was. Otherwise the row tail
-                    // applies it after the separate contrast pass, so that the
-                    // order is stretch -> saturation -> contrast -> floor either
-                    // way.
-                    if can_fuse_contrast {
-                        shadow.floor
-                    } else {
-                        night_amplifier_core::render::ShadowFloor::NONE
-                    },
-                );
-
-                if can_fuse_contrast {
-                    pipeline_config.contrast = false;
-                }
-
-                Some(night_amplifier_core::render::display::StretchResult {
-                    black_point: res.black_point,
-                    scale_lut,
-                    color_intensity: pipeline_config.stretch_config.color_intensity,
-                    deferred_shadow_floor: (!can_fuse_contrast && !shadow.floor.is_none())
-                        .then(|| {
-                            std::sync::Arc::new(night_amplifier_core::render::ShadowFloorTable::new(shadow.floor))
-                        }),
-                    sky_shadow: shadow.sky,
-                })
-            }
-            Err(e) => {
-                warn!(error = %e, "Auto-stretch preparation failed");
-                None
-            }
-        }
+            .and_then(|stats| prepare_tone(frame, &mut pipeline_config, &stats))
+            .inspect_err(|e| warn!(error = %e, "Auto-stretch preparation failed"))
+            .ok()
     } else {
         None
     };
+    let (stretch_result, solve) = tone.map(|tone| (tone.result, tone.solve)).unzip();
 
     Ok(PreviewRender {
         pipeline_config,

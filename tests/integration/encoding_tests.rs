@@ -1,27 +1,12 @@
-fn to_ready_frame(
-    frame: &night_amplifier::frame::Frame,
-) -> night_amplifier::render::display::RenderReadyFrame {
-    let config = night_amplifier::render::RenderPipelineConfig {
-        contrast: false,
-        auto_stretch: false,
-        saturation_boost: false,
-        ..Default::default()
-    };
-    night_amplifier::render::display::RenderReadyFrame {
-        noise: None,
-        linear_frame: std::sync::Arc::new(frame.clone()),
-        pipeline_config: config,
-        stretch_result: None,
-    }
-}
-
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use lz4_flex::decompress_size_prepended;
-use night_amplifier::frame::{luminance, Frame};
-use night_amplifier::render::{RenderPipeline, RenderPipelineConfig};
+use night_amplifier::frame::Frame;
+use night_amplifier::render::display::testing::to_ready_frame;
+use night_amplifier::render::display::{frame_to_rgb8_downsampled, RenderReadyFrame};
+use night_amplifier::session::state::CaptureSettings;
 use night_amplifier::session::encoding::{encode_rgb8_lz4, encode_rgb8_lz4_chunked};
 use night_amplifier::PixelFormat;
 use serial_test::serial;
@@ -230,15 +215,24 @@ fn load_first_fixture_frame(dir: &Path) -> Option<(PathBuf, Frame)> {
     }
 }
 
+/// `frame` as the render task hands a live view frame to the encoders, at `settings`.
+fn live_ready(frame: &Frame, settings: &CaptureSettings) -> RenderReadyFrame {
+    let mut frame = frame.clone();
+    let plugins = night_amplifier::plugins::Plugins::installed();
+    night_amplifier::session::capture::pipeline::process_preview_frame(&mut frame, settings, &plugins)
+        .expect("preview render failed")
+        .into_ready(std::sync::Arc::new(frame), None, None)
+}
+
 /// Encodes once for size, then times `ENCODE_TIMING_ITERATIONS` runs.
 /// Returns (avg_ms, encoded_wire_bytes).
-fn time_encode(frame: &Frame, chunks: usize) -> (f64, usize) {
-    let encoded = encode_rgb8_lz4_chunked(&to_ready_frame(frame), chunks, 3840, 2160).expect("encode failed");
+fn time_encode(ready: &RenderReadyFrame, chunks: usize) -> (f64, usize) {
+    let encoded = encode_rgb8_lz4_chunked(ready, chunks, 3840, 2160).expect("encode failed");
     let size = encoded.len();
 
     let start = Instant::now();
     for _ in 0..ENCODE_TIMING_ITERATIONS {
-        let _ = encode_rgb8_lz4_chunked(&to_ready_frame(frame), chunks, 3840, 2160).expect("encode failed");
+        let _ = encode_rgb8_lz4_chunked(ready, chunks, 3840, 2160).expect("encode failed");
     }
     let avg_ms = start.elapsed().as_secs_f64() * 1000.0 / ENCODE_TIMING_ITERATIONS as f64;
     (avg_ms, size)
@@ -258,10 +252,8 @@ struct BaselineRow {
 
 /// Baseline for the current live-view streaming path on real capture data.
 ///
-/// Mirrors the production render task: raw mono Bayer frame → preview render
-/// (background subtraction + autostretch + contrast, i.e. default settings) →
-/// `encode_rgb8_lz4_chunked` (debayer + f32→RGB8 + LZ4 inside). Reports wire
-/// size, compression ratio and implied fps on a saturated link.
+/// The production render task's calls at default settings: preview render, then
+/// `encode_rgb8_lz4_chunked` (tone curve + f32→RGB8 + LZ4 inside). Reports wire size, compression ratio and implied fps on a saturated link.
 #[test]
 #[serial]
 #[ignore = "integration test - run with: cargo test --release --test integration_pipeline -- --ignored --test-threads=1"]
@@ -309,14 +301,10 @@ fn baseline_live_view_stream_encoding() {
         let linear_encoded =
             encode_rgb8_lz4_chunked(&to_ready_frame(&frame), live_chunks, 3840, 2160).expect("linear encode");
 
-        // Preview render with default capture settings (live-view path)
-        let mut preview = frame.clone();
-        let pipeline =
-            RenderPipeline::new(RenderPipelineConfig::new().with_background_subtraction(true));
+        // Preview render with default capture settings (live-view path): the measuring and the
+        // linear stages. The tone curve is the encoders'.
         let render_start = Instant::now();
-        pipeline
-            .process(&mut preview)
-            .expect("preview render failed");
+        let preview = live_ready(&frame, &CaptureSettings::default());
         let render_ms = render_start.elapsed().as_secs_f64() * 1000.0;
 
         let (encode_ms_live, stretched_wire_bytes) = time_encode(&preview, live_chunks);
@@ -373,7 +361,7 @@ fn baseline_live_view_stream_encoding() {
         );
     }
     println!(
-        "\nencode ms = SA09 encode (debayer + f32→RGB8 + LZ4), avg of {} runs, live chunk count.",
+        "\nencode ms = SA09 encode (tone curve + f32→RGB8 + LZ4), avg of {} runs, live chunk count.",
         ENCODE_TIMING_ITERATIONS
     );
     for r in &rows {
@@ -476,29 +464,9 @@ fn probe_jpeg_encoding_candidates() {
             continue;
         };
 
-        let mut preview = frame.clone();
-        let pipeline =
-            RenderPipeline::new(RenderPipelineConfig::new().with_background_subtraction(true));
-        pipeline
-            .process(&mut preview)
-            .expect("preview render failed");
-
-        // Mirrors what `frame_to_rgb8` does: a 1-channel frame at encode time is
-        // genuine monochrome (colour is debayered at capture), so the channel is
-        // replicated across RGB rather than debayered.
-        let rgb8 = if preview.channels() == 1 {
-            preview
-                .data()
-                .iter()
-                .flat_map(|&v| {
-                    let val = (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
-                    [val, val, val]
-                })
-                .collect()
-        } else {
-            preview.to_rgb8_fast()
-        };
-        let (w, h) = (preview.width(), preview.height());
+        let preview = live_ready(&frame, &CaptureSettings::default());
+        let (rgb8, w, h) = frame_to_rgb8_downsampled(&preview, u32::MAX, u32::MAX).expect("render failed");
+        let (w, h) = (w as usize, h as usize);
 
         let (lz4_ms, lz4_size) = time_encode(&preview, live_chunks);
         let (half_rgb8, half_w, half_h) = downsample_rgb8_2x2(&rgb8, w, h);
@@ -545,27 +513,17 @@ fn probe_jpeg_encoding_candidates() {
 /// Times each stage the render task runs per frame, to locate the live-view FPS
 /// ceiling once bandwidth is no longer the constraint (e.g. ethernet).
 ///
-/// Mirrors production live view: debayered 3-channel frame → `process_preview_frame`
-/// (autostretch + contrast, background subtraction off) → per-tier JPEG encode.
-/// Also times the pipeline on a pre-downsampled frame to size up how much of the
-/// stretch cost is spent on pixels no client ever sees.
+/// Production live view: debayered 3-channel frame → `process_preview_frame` (background
+/// subtraction off) → per-tier JPEG encode, which applies the tone curve as it resamples.
 #[test]
 #[serial]
 #[ignore = "integration test - run with: cargo test --release --test integration_pipeline -- --ignored --test-threads=1"]
 fn probe_render_task_stage_breakdown() {
-    use night_amplifier::render::{AutoStretchConfig, StretchAggressiveness};
     use night_amplifier::session::encoding::encode_rgb8_jpeg_bounded;
 
     println!("\n=== Render Task Stage Breakdown (live view, per frame) ===\n");
 
-    // Live-view UI settings: Auto Stretch Deep Sky, background subtraction off.
-    let live_config = || {
-        RenderPipelineConfig::new()
-            .with_background_subtraction(false)
-            .with_stretch_config(AutoStretchConfig::from_profile(StretchAggressiveness::Medium))
-            .with_auto_stretch(true)
-            .with_contrast(true)
-    };
+    let live_settings = CaptureSettings { background_subtraction: false, ..Default::default() };
 
     let time_ms = |mut f: Box<dyn FnMut()>| {
         f();
@@ -599,12 +557,9 @@ fn probe_render_task_stage_breakdown() {
         );
 
         let render_ms = time_ms(Box::new({
-            let rgb = rgb.clone();
+            let (rgb, settings) = (rgb.clone(), live_settings.clone());
             move || {
-                let mut preview = rgb.clone();
-                RenderPipeline::new(live_config())
-                    .process(&mut preview)
-                    .unwrap();
+                let _ = live_ready(&rgb, &settings);
             }
         }));
         let clone_ms = time_ms(Box::new({
@@ -613,15 +568,10 @@ fn probe_render_task_stage_breakdown() {
                 let _ = rgb.clone();
             }
         }));
-
-        // Rendered frame is what the JPEG tiers actually encode.
-        let mut rendered = rgb.clone();
-        RenderPipeline::new(live_config())
-            .process(&mut rendered)
-            .unwrap();
+        let rendered = live_ready(&rgb, &live_settings);
 
         println!(
-            "  preview render (autostretch+contrast) {:>8.1} ms   (frame clone alone {:.1} ms)",
+            "  preview render (analysis + black point)  {:>8.1} ms   (frame clone alone {:.1} ms)",
             render_ms - clone_ms,
             clone_ms
         );
@@ -631,13 +581,13 @@ fn probe_render_task_stage_breakdown() {
             ("Qhd1440", (2560, 1440)),
             ("Uhd2160 (native here)", (3840, 2160)),
         ] {
-            let payload = encode_rgb8_jpeg_bounded(&to_ready_frame(&rendered), bw, bh).unwrap();
+            let payload = encode_rgb8_jpeg_bounded(&rendered, bw, bh).unwrap();
             let w = u32::from_le_bytes(payload[4..8].try_into().unwrap());
             let h = u32::from_le_bytes(payload[8..12].try_into().unwrap());
             let ms = time_ms(Box::new({
                 let rendered = rendered.clone();
                 move || {
-                    let _ = encode_rgb8_jpeg_bounded(&to_ready_frame(&rendered), bw, bh).unwrap();
+                    let _ = encode_rgb8_jpeg_bounded(&rendered, bw, bh).unwrap();
                 }
             }));
             let mbits = payload.len() as f64 * 8.0 / 1e6;
@@ -655,183 +605,4 @@ fn probe_render_task_stage_breakdown() {
     }
 
     println!("=== Breakdown Complete ===\n");
-}
-
-// ============================================================================
-// Fused render kernel — intermediate clamp impact
-// ============================================================================
-
-/// Quantifies, on real fixtures, how far the shipped fused stretch+contrast kernel (Phase 2
-/// of the live-view performance plan) diverges from the three passes it replaces: three
-/// `clamp(clamp(c * s_stretch) * s_contrast)` vs. fused `clamp(c * s_stretch * s_contrast)`, scale read from an interpolated LUT.
-///
-/// Two sources of difference, weighted differently: **clipping pixels**, where a channel
-/// exceeded 1.0 *between* stages so the reference fed a clamped (too-dark) luminance into
-/// contrast — the accepted trade, moving a blown star core by tens of LSB; and **everything
-/// else**, pure LUT quantisation that must stay under a single LSB, which regresses if the LUT loses interpolation or entry 0 stops carrying the curve's `L -> 0` limit.
-#[test]
-#[serial]
-#[ignore = "integration test - run with: cargo test --release --test integration_pipeline -- --ignored --test-threads=1"]
-fn probe_fused_render_clamp_difference() {
-    use night_amplifier::render::{
-        apply_contrast_frame, auto_stretch_frame, AutoStretchConfig, ContrastConfig,
-        StretchAggressiveness,
-    };
-
-    println!("\n=== Fused render kernel vs. the three passes it replaces ===\n");
-
-    for dir in baseline_fixture_dirs() {
-        let name = dir
-            .file_name()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .to_string();
-        let Some((_, bayer)) = load_first_fixture_frame(&dir) else {
-            continue;
-        };
-        let Ok((rgb, _)) = night_amplifier::debayer::debayer_auto(&bayer) else {
-            continue;
-        };
-
-        let stretch_config = AutoStretchConfig::from_profile(StretchAggressiveness::Medium);
-        let contrast_config = ContrastConfig::default();
-
-        // Reference: the three separate passes, i.e. stretch with no contrast fused in,
-        // then contrast as its own luminance-preserving pass. The intermediate is captured
-        // so we can tell which pixels the stretch stage clamped.
-        let mut reference = rgb.clone();
-        let stretch = auto_stretch_frame(&mut reference, stretch_config, None, night_amplifier::render::ShadowFloorRequest::NONE).unwrap();
-        let after_stretch = reference.data().to_vec();
-        apply_contrast_frame(&mut reference, &contrast_config).unwrap();
-
-        // Fused: the shipped kernel, driven exactly as RenderPipeline drives it. Running the
-        // real code rather than a hand-written model of it is the point — a reimplementation
-        // here would measure an implementation nobody ships.
-        let mut fused = rgb.clone();
-        auto_stretch_frame(&mut fused, stretch_config, Some(&contrast_config), night_amplifier::render::ShadowFloorRequest::NONE).unwrap();
-
-        let midtone = stretch.stretch_factor;
-        let black_point = stretch.black_point;
-
-        // Compare in 8-bit, which is what the JPEG stream actually carries.
-        let to_u8 = |v: f32| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8 as i32;
-
-        let mut clipped_px = 0u64;
-        let mut clipped_changed_px = 0u64;
-        let mut clipped_max_delta = 0i32;
-        let mut clipped_sum_delta = 0i64;
-        let mut clipped_changed_samples = 0u64;
-        let mut clipped_brighter = 0u64;
-        let mut clipped_darker = 0u64;
-
-        let mut clean_changed_px = 0u64;
-        let mut clean_changed_samples = 0u64;
-        let mut clean_max_delta = 0i32;
-        let mut clean_min_lum = f32::MAX;
-
-        // `Frame` is planar, so a pixel's three samples are `area` apart, not adjacent.
-        // Grouping `data()` in threes — which this loop used to do — walks three
-        // horizontally-neighbouring samples of one channel instead. The per-element
-        // deltas below survived that (both buffers share the layout), but the
-        // clipped/clean partition and the luminance did not, so the `clean_max_delta`
-        // guard was being applied to the wrong population.
-        let area = reference.pixel_count();
-        let total_px = area as u64;
-        let (ref_r, ref_g, ref_b) = reference.planes();
-        let (fus_r, fus_g, fus_b) = fused.planes();
-        let mid_planes = [
-            &after_stretch[..area],
-            &after_stretch[area..2 * area],
-            &after_stretch[2 * area..3 * area],
-        ];
-
-        for p in 0..area {
-            let pa = [ref_r[p], ref_g[p], ref_b[p]];
-            let pb = [fus_r[p], fus_g[p], fus_b[p]];
-            let mid = [mid_planes[0][p], mid_planes[1][p], mid_planes[2][p]];
-
-            // Clipping is a per-pixel property: one clamped channel drags down the
-            // luminance the reference feeds into contrast, moving all three channels.
-            let clipped = mid.iter().any(|&v| v >= 1.0);
-            let mut px_changed = false;
-            let mut px_max = 0i32;
-
-            for i in 0..3 {
-                let d = to_u8(pb[i]) - to_u8(pa[i]);
-                if d == 0 {
-                    continue;
-                }
-                px_changed = true;
-                px_max = px_max.max(d.abs());
-                if clipped {
-                    clipped_changed_samples += 1;
-                    clipped_sum_delta += d as i64;
-                    if d > 0 {
-                        clipped_brighter += 1
-                    } else {
-                        clipped_darker += 1
-                    }
-                } else {
-                    clean_changed_samples += 1;
-                }
-            }
-
-            if clipped {
-                clipped_px += 1;
-                if px_changed {
-                    clipped_changed_px += 1;
-                    clipped_max_delta = clipped_max_delta.max(px_max);
-                }
-            } else if px_changed {
-                clean_changed_px += 1;
-                clean_max_delta = clean_max_delta.max(px_max);
-                let lum = luminance(pa[0], pa[1], pa[2]);
-                clean_min_lum = clean_min_lum.min(lum);
-            }
-        }
-
-        println!("{} — {}x{}", name, rgb.width(), rgb.height());
-        println!("  midtone {:.4}  black_point {:.4}", midtone, black_point);
-        println!(
-            "  clipping between stages: {} of {} px ({:.4} %) — accepted divergence",
-            clipped_px,
-            total_px,
-            clipped_px as f64 / total_px as f64 * 100.0
-        );
-        if clipped_changed_px > 0 {
-            println!(
-                "    changed {} px, max delta {} / 255, mean signed {:+.3} LSB, \
-                 brighter {} / darker {}",
-                clipped_changed_px,
-                clipped_max_delta,
-                clipped_sum_delta as f64 / clipped_changed_samples as f64,
-                clipped_brighter,
-                clipped_darker
-            );
-        }
-        println!(
-            "  non-clipping: {} of {} px changed ({:.4} %) — LUT quantisation only",
-            clean_changed_px,
-            total_px - clipped_px,
-            clean_changed_px as f64 / (total_px - clipped_px).max(1) as f64 * 100.0
-        );
-        if clean_changed_px > 0 {
-            println!(
-                "    {} samples, max delta {} / 255, dimmest affected luminance {:.4}",
-                clean_changed_samples, clean_max_delta, clean_min_lum
-            );
-        }
-
-        // The whole point of interpolating the LUT: away from clipping the fused kernel has
-        // to be indistinguishable from the exact three-pass math at 8-bit output.
-        assert!(
-            clean_max_delta <= 1,
-            "{}: non-clipping pixels differ by up to {} LSB — LUT accuracy regressed",
-            name,
-            clean_max_delta
-        );
-        println!();
-    }
-
-    println!("=== Probe Complete ===\n");
 }
