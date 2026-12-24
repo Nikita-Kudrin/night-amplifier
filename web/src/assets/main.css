@@ -897,7 +897,7 @@ input[type="checkbox"]:disabled {
     border: 0;
 }
 
-/* A suggestion list under a search field */
+/* A list under a text field (`useListbox`) */
 .dropdown-menu {
     position: absolute;
     top: 100%;
@@ -923,8 +923,15 @@ input[type="checkbox"]:disabled {
     border-bottom: none;
 }
 
-.dropdown-item:hover {
+.dropdown-item:hover,
+.dropdown-item.active {
     background: var(--surface-hover);
+}
+
+.dropdown-item.disabled {
+    color: var(--text-muted);
+    background: none;
+    cursor: default;
 }
 
 /* A control floating over the live image */
