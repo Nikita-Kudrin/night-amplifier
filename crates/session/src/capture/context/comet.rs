@@ -4,11 +4,18 @@ use tracing::{info, warn};
 
 use super::{LiveStackError, LiveStacker, StackSettings};
 use night_amplifier_core::frame::{Frame, NoiseField};
+use night_amplifier_core::planetary::AlignmentRoi;
 use crate::capture::frame_gate::FrameAdmission;
+use crate::state::CaptureSettings;
 use night_amplifier_core::stacking::{CometContext, StackingType};
 
 /// A [`LiveStacker`] over the plugin's context, which owns the nucleus alignment.
-pub struct CometStacker(Box<dyn CometContext>);
+pub struct CometStacker {
+    context: Box<dyn CometContext>,
+    /// The box the observer drew, as the context got it. The context's own follows the
+    /// nucleus from sub to sub, so an edit shows only against this one.
+    drawn_roi: Option<AlignmentRoi>,
+}
 
 impl CometStacker {
     /// `Err` without the Pro plugin: Community has no comet alignment to run.
@@ -22,12 +29,15 @@ impl CometStacker {
             .plugins
             .comet()
             .ok_or(LiveStackError::PluginMissing(StackingType::Comet))?;
-        Ok(Self(plugin.create_context(width, height, channels, &settings.comet())))
+        Ok(Self {
+            context: plugin.create_context(width, height, channels, &settings.comet()),
+            drawn_roi: settings.comet_roi,
+        })
     }
 
     #[cfg(test)]
     pub(crate) fn from_context(context: Box<dyn CometContext>) -> Self {
-        Self(context)
+        Self { context, drawn_roi: None }
     }
 }
 
@@ -37,35 +47,29 @@ impl LiveStacker for CometStacker {
     }
 
     fn geometry(&self) -> (usize, usize, usize) {
-        (self.0.width(), self.0.height(), self.0.channels())
+        (self.context.width(), self.context.height(), self.context.channels())
     }
 
     fn depth(&self) -> usize {
-        self.0.frame_count()
+        self.context.frame_count()
     }
 
     fn has_reference(&self) -> bool {
-        self.0.frame_count() > 0
+        self.context.frame_count() > 0
     }
 
     fn apply_settings(&mut self, settings: &StackSettings) {
-        self.0.update_from_settings(&settings.comet());
-        let Some(roi) = settings.comet_roi else {
-            return;
-        };
-        let current = self.0.get_roi();
-        let moved = roi.x != current.x
-            || roi.y != current.y
-            || roi.width != current.width
-            || roi.height != current.height;
-        if moved {
-            info!(x = roi.x, y = roi.y, width = roi.width, height = roi.height, "Comet ROI updated");
-            self.0.update_roi(roi);
-        }
+        self.context.update_from_settings(&settings.comet());
+    }
+
+    /// Every sub is aligned on where the first one's box found the nucleus: another box may
+    /// find another point, so it starts another stack.
+    fn is_outdated_by(&self, settings: &CaptureSettings) -> bool {
+        settings.comet_roi.is_some_and(|roi| self.drawn_roi != Some(roi))
     }
 
     fn set_reference(&mut self, frame: &Frame) -> Result<(), LiveStackError> {
-        self.0.initialize_with_reference(frame)?;
+        self.context.initialize_with_reference(frame)?;
         info!("Comet stacking initialized with reference frame");
         Ok(())
     }
@@ -77,14 +81,14 @@ impl LiveStacker for CometStacker {
     ) -> Result<FrameAdmission, LiveStackError> {
         // An error is a frame the nucleus could not be found in, not a broken stack:
         // the accumulated comet stays on screen.
-        let added = match self.0.add_frame(frame) {
+        let added = match self.context.add_frame(frame) {
             Ok(true) => {
-                info!(frame_count = self.0.frame_count(), "Frame added to comet stack");
+                info!(frame_count = self.context.frame_count(), "Frame added to comet stack");
                 true
             }
             Ok(false) => {
                 info!(
-                    frame_count = self.0.frame_count(),
+                    frame_count = self.context.frame_count(),
                     "Comet alignment failed, frame not added to stack"
                 );
                 false
@@ -98,7 +102,7 @@ impl LiveStacker for CometStacker {
     }
 
     fn snapshot(&self) -> Result<(Frame, Option<NoiseField>), LiveStackError> {
-        Ok((self.0.compute()?, None))
+        Ok((self.context.compute()?, None))
     }
 }
 
@@ -108,9 +112,6 @@ impl LiveStacker for CometStacker {
 pub(crate) struct StubComet {
     geometry: (usize, usize, usize),
     frames: usize,
-    roi: night_amplifier_core::planetary::AlignmentRoi,
-    /// Shared so a test can keep counting once the stub is boxed into a stacker.
-    pub(crate) roi_updates: std::sync::Arc<std::sync::atomic::AtomicUsize>,
     answers: std::collections::VecDeque<night_amplifier_core::error::Result<bool>>,
 }
 
@@ -120,8 +121,6 @@ impl StubComet {
         Self {
             geometry: (width, height, channels),
             frames: 0,
-            roi: night_amplifier_core::planetary::AlignmentRoi::centered(width, height, width.min(height) / 2),
-            roi_updates: Default::default(),
             answers: Default::default(),
         }
     }
@@ -135,11 +134,6 @@ impl StubComet {
 
 #[cfg(test)]
 impl CometContext for StubComet {
-    fn update_roi(&mut self, roi: night_amplifier_core::planetary::AlignmentRoi) {
-        self.roi = roi;
-        self.roi_updates.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    }
-
     fn initialize_with_reference(&mut self, _frame: &Frame) -> night_amplifier_core::error::Result<()> {
         self.frames = 1;
         Ok(())
@@ -176,17 +170,28 @@ impl CometContext for StubComet {
     }
 
     fn update_from_settings(&mut self, _settings: &night_amplifier_core::stacking::CometSettings) {}
+}
 
-    fn get_roi(&self) -> night_amplifier_core::planetary::AlignmentRoi {
-        self.roi
+/// Hands out [`StubComet`]s: a comet mode without Pro.
+#[cfg(test)]
+pub(crate) struct StubCometPlugin;
+
+#[cfg(test)]
+impl night_amplifier_core::stacking::CometPlugin for StubCometPlugin {
+    fn create_context(
+        &self,
+        width: usize,
+        height: usize,
+        channels: usize,
+        _settings: &night_amplifier_core::stacking::CometSettings,
+    ) -> Box<dyn CometContext> {
+        Box::new(StubComet::new(width, height, channels))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use night_amplifier_core::planetary::AlignmentRoi;
-    use crate::state::CaptureSettings;
 
     fn stacker(answers: Vec<night_amplifier_core::error::Result<bool>>) -> CometStacker {
         CometStacker::from_context(Box::new(StubComet::new(32, 32, 1).answering(answers)))
@@ -242,25 +247,20 @@ mod tests {
         assert!(noise.is_none(), "the plugin keeps no coverage map");
     }
 
-    /// The ROI the observer drew reaches the plugin once, and only when it moved.
+    /// Only a box the observer drew anew: not the same one again, nor none at all.
     #[test]
-    fn an_edited_roi_reaches_the_plugin_once() {
-        use std::sync::atomic::Ordering;
+    fn only_another_box_outdates_the_stack() {
+        let plugins = night_amplifier_core::plugins::Plugins::none()
+            .with_comet(std::sync::Arc::new(StubCometPlugin))
+            .always_licensed();
+        let drawn = AlignmentRoi { x: 3, y: 4, width: 10, height: 12 };
+        let with = |comet_roi| CaptureSettings { comet_roi, ..CaptureSettings::default() };
+        let stack = |roi| CometStacker::new(32, 32, 1, &StackSettings::of(&with(roi), &plugins)).unwrap();
 
-        let stub = StubComet::new(32, 32, 1);
-        let updates = std::sync::Arc::clone(&stub.roi_updates);
-        let mut comet = CometStacker::from_context(Box::new(stub));
-        let mut settings = StackSettings::of(&CaptureSettings::default(), &night_amplifier_core::plugins::Plugins::none());
-
-        comet.apply_settings(&settings);
-        assert_eq!(updates.load(Ordering::Relaxed), 0, "no ROI drawn, nothing to send");
-
-        settings.comet_roi = Some(AlignmentRoi { x: 3, y: 4, width: 10, height: 12 });
-        comet.apply_settings(&settings);
-        comet.apply_settings(&settings);
-        assert_eq!(updates.load(Ordering::Relaxed), 1, "re-sent an unchanged ROI");
-
-        let roi = comet.0.get_roi();
-        assert_eq!((roi.x, roi.y, roi.width, roi.height), (3, 4, 10, 12));
+        assert!(!stack(None).is_outdated_by(&with(None)));
+        assert!(stack(None).is_outdated_by(&with(Some(drawn))), "the first box drawn on a running stack");
+        assert!(!stack(Some(drawn)).is_outdated_by(&with(Some(drawn))));
+        assert!(stack(Some(drawn)).is_outdated_by(&with(Some(AlignmentRoi { x: 5, ..drawn }))));
+        assert!(!stack(Some(drawn)).is_outdated_by(&with(None)), "no box says nothing about the nucleus");
     }
 }

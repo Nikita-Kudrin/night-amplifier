@@ -1,6 +1,7 @@
-//! A GoTo in the middle of a capture, through the stacking task and a real disk writer: the
-//! stack so far is finished (and saved if stacks are), the way there is never stacked, and
-//! the new target starts a stack of its own.
+//! What ends a stack in the middle of a capture, through the stacking task and a real disk
+//! writer. A GoTo: the stack so far is finished (and saved if stacks are), the way there is
+//! never stacked, and the new target starts a stack of its own. A comet's nucleus box drawn
+//! anew: the same, with nothing left out.
 
 use std::path::PathBuf;
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
@@ -9,10 +10,14 @@ use std::time::{Duration, Instant};
 
 use super::{run_stacking_task, StackingChannels};
 use crate::capture::channel::{CapturedFrame, QueueDepth, StackedFrame};
+use crate::capture::context::StubCometPlugin;
 use crate::capture::StackingCarryover;
 use crate::state::{AppState, CameraRole, CaptureSettings, ConnectedCameraInfo};
 use night_amplifier_core::camera::{CameraInfo, ImageFormat, RawFrame, SensorType};
 use night_amplifier_core::disk_writer::WritingSessionType;
+use night_amplifier_core::planetary::AlignmentRoi;
+use night_amplifier_core::plugins::Plugins;
+use night_amplifier_core::stacking::StackingType;
 
 const SIZE: usize = 256;
 const SUB: Duration = Duration::from_millis(1);
@@ -54,7 +59,12 @@ struct Session {
 
 impl Session {
     fn start(rt: &tokio::runtime::Runtime, edit: impl FnOnce(&mut CaptureSettings)) -> Self {
-        let (state, writer) = AppState::new_for_testing();
+        Self::start_with(rt, Plugins::none(), edit)
+    }
+
+    fn start_with(rt: &tokio::runtime::Runtime, plugins: Plugins, edit: impl FnOnce(&mut CaptureSettings)) -> Self {
+        let (mut state, writer) = AppState::new_for_testing();
+        state.plugins = plugins;
         let state = Arc::new(state);
         let writer = std::thread::spawn(move || writer.run());
         let captures = state.disk_writer.raw_dir().parent().unwrap().to_path_buf();
@@ -254,4 +264,31 @@ fn the_finished_stack_is_saved_only_where_stacks_are() {
         assert_eq!(session.state.stats.counts().stacked, 1, "the stack restarts whatever is saved");
         assert_eq!(session.stop(), Vec::<String>::new());
     }
+}
+
+/// The manual has the observer draw the box once the comet is on screen, so mid-stack. The
+/// stack once stopped growing there: every later sub was turned away.
+#[test]
+fn a_nucleus_box_drawn_mid_stack_starts_a_stack_that_grows() {
+    let rt = runtime();
+    let plugins = Plugins::none().with_comet(Arc::new(StubCometPlugin)).always_licensed();
+    let mut session = Session::start_with(&rt, plugins, |s| s.stacking_type = StackingType::Comet);
+    let draw = |session: &Session, x| {
+        session.state.settings.update(|s| s.comet_roi = Some(AlignmentRoi { x, y: 90, width: 40, height: 40 }));
+    };
+    for _ in 0..4 {
+        session.sub(1, Instant::now());
+    }
+    draw(&session, 100);
+    let first = session.sub(1, Instant::now());
+    assert!(!first.showing_stack, "the old stack is gone, the new one is this sub");
+    for depth in 2..=6 {
+        assert_eq!(session.sub(1, Instant::now()).stack_depth, depth);
+    }
+    draw(&session, 100);
+    assert_eq!(session.sub(1, Instant::now()).stack_depth, 7, "the same box again changes nothing");
+    assert_eq!(session.state.stats.counts().stacked, 7);
+
+    let names = session.stop();
+    assert_eq!(names.len(), 4, "two stacks, a FITS and a PNG each: {names:?}");
 }

@@ -13,7 +13,7 @@ mod probation;
 
 pub use comet::CometStacker;
 #[cfg(test)]
-pub(crate) use comet::StubComet;
+pub(crate) use comet::{StubComet, StubCometPlugin};
 pub use deep_sky::StackingContext;
 pub use planetary::PlanetaryStackingContext;
 pub use probation::PROBATION_SUBS;
@@ -75,6 +75,12 @@ pub trait LiveStacker: Send {
 
     /// Re-reads the mode's parameters; called before every frame so an edit lands mid-stack.
     fn apply_settings(&mut self, settings: &StackSettings);
+
+    /// Whether `settings` changed something the subs already stacked were aligned by, which
+    /// no running stack can take on: the caller ends this one and starts another.
+    fn is_outdated_by(&self, _settings: &CaptureSettings) -> bool {
+        false
+    }
 
     fn set_reference(&mut self, frame: &Frame) -> Result<(), LiveStackError>;
 

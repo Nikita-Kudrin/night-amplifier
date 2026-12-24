@@ -13,7 +13,7 @@ mod warp;
 mod stack_tests;
 
 // Re-export public types
-pub use comet_plugin::{CometCentroid, CometContext, CometPlugin, CometSettings};
+pub use comet_plugin::{CometContext, CometPlugin, CometSettings};
 pub use config::{
     FrameQuality, StackingConfig, StackingType, StackingTypeInfo, WeightingConfig, WeightingPreset,
 };
