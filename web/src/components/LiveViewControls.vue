@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BaseIcon from './ui/BaseIcon.vue'
 import BaseInfoIcon from './ui/BaseInfoIcon.vue'
 
 withDefaults(defineProps<{
@@ -77,28 +78,7 @@ defineEmits<{
         </svg>
       </button>
       <button class="btn btn-icon btn-overlay" title="Fullscreen" @click="$emit('toggleFullscreen')">
-        <svg
-            v-if="!isFullscreen"
-            viewBox="0 0 24 24"
-            width="18"
-            height="18"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-        >
-          <path d="M15 3h6v6M9 21H3v-6M21 15v6h-6M3 9V3h6" />
-        </svg>
-        <svg
-            v-else
-            viewBox="0 0 24 24"
-            width="18"
-            height="18"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-        >
-          <path d="M4 14h6v6M20 10h-6V4M14 10l7-7M10 14l-7 7" />
-        </svg>
+        <BaseIcon :name="isFullscreen ? 'exitFullscreen' : 'fullscreen'" :size="18"/>
       </button>
       <!-- Comet ROI selection button -->
       <button

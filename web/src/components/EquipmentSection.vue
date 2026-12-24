@@ -3,7 +3,7 @@ import {ref, computed, useTemplateRef, watch} from 'vue'
 import {useError} from '../composables/useError'
 import {useTelescopeSetup} from '../composables/useTelescopeSetup'
 import {useClickOutside} from '../composables/useClickOutside'
-import {formatFov} from '../utils/format'
+import {formatFov, formatFovRange} from '../utils/format'
 import {CAMERA_DATABASE} from '../constants/cameras'
 import {TELESCOPE_LIMITS, HELP_TEXTS} from '../constants'
 import {BaseAlert, BaseToggle, BaseInfoIcon, CollapseToggle} from './ui'
@@ -269,7 +269,7 @@ const hasMultipleDatabases = computed(() => props.installedDatabases.length > 1)
               @change="emit('database-select', ($event.target as HTMLSelectElement).value)"
           >
             <option v-for="db in installedDatabases" :key="db.id" :value="db.id">
-              {{ db.id }} ({{ db.min_fov_deg }}°–{{ db.max_fov_deg }}°)
+              {{ db.id }} ({{ formatFovRange(db) }})
             </option>
           </select>
         </div>

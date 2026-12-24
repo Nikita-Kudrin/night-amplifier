@@ -3,10 +3,10 @@ import {computed} from 'vue'
 import {captureStateDisplay, HELP_TEXTS} from '../constants'
 import BaseInfoIcon from './ui/BaseInfoIcon.vue'
 import BaseSpinner from './ui/BaseSpinner.vue'
-import StatusIcon from './ui/StatusIcon.vue'
+import BaseIcon from './ui/BaseIcon.vue'
 import StatusNotice from './StatusNotice.vue'
 import type {StatusTone} from './StatusNotice.vue'
-import type {STATUS_ICON_SHAPES} from './ui/StatusIcon.vue'
+import type {IconName} from './ui/BaseIcon.vue'
 import {useCapabilities, useEventStreamContext, useSelectedCamera} from '../composables/appContext'
 import type {CameraRole, SolveVerdict} from '../composables/api.types'
 import {stopTelescope} from '../composables/api'
@@ -17,7 +17,7 @@ import {formatAngle, formatPercent} from '../utils/format'
 interface Chip {
   kind: string
   tone: StatusTone
-  icon?: keyof typeof STATUS_ICON_SHAPES
+  icon?: IconName
   spinner?: boolean
   text: string
   dismiss?: () => void
@@ -207,7 +207,7 @@ const notices = computed(() => {
     </div>
 
     <div v-if="currentCamera" class="status-item camera">
-      <StatusIcon name="camera"/>
+      <BaseIcon name="camera"/>
       <span>{{ currentCamera.name }}</span>
     </div>
 
@@ -241,14 +241,14 @@ const notices = computed(() => {
     />
 
     <div v-if="eventStream.frameCount.value > 0" class="status-item frames">
-      <StatusIcon name="frames"/>
+      <BaseIcon name="frames"/>
       <span v-if="rejectedCount > 0">Rejected {{ rejectedCount }} | Total {{ eventStream.frameCount.value }}</span>
       <span v-else>Total {{ eventStream.frameCount.value }}</span>
       <BaseInfoIcon :message="framesTooltip"/>
     </div>
 
     <div v-if="debugLogging && eventStream.droppedCount.value > 0" class="status-item frames dropped">
-      <StatusIcon name="dropped"/>
+      <BaseIcon name="dropped"/>
       <span>
         Dropped: {{ eventStream.droppedCount.value }}<template v-if="dropRate !== null">
           ({{ formatPercent(dropRate) }})</template>

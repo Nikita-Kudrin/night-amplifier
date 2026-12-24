@@ -570,7 +570,7 @@ describe('StatusBar', () => {
     })
 
     describe('StatusNotice', () => {
-        it('takes only an icon StatusIcon draws', () => {
+        it('takes only an icon BaseIcon draws', () => {
             const notice = mount(StatusNotice, {props: {text: 'Slow disk', icon: 'warning'}})
             expect(notice.find('svg').exists()).toBe(true)
 

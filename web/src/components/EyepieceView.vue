@@ -20,11 +20,12 @@ import {
 import {fetchEyepieceSnapshot} from '../composables/api'
 import {useDisplayedFov, useDisplayedFrame, useOtherSolvedCamera} from '../composables/useDisplayedFov'
 import {useSolveIndicator} from '../composables/useSolveIndicator'
+import {errorMessage} from '../utils/errors'
 import {saveBlob} from '../utils/saveBlob'
 import {offsetBounds} from '../utils/viewGeometry'
 import {eyepieceStreamEndpoint, PAGES} from '../constants'
 import GuideArrow from './GuideArrow.vue'
-import {BaseSpinner, BaseSplitButton} from './ui'
+import {BaseIcon, BaseSpinner, BaseSplitButton} from './ui'
 import type {ScreenRect} from '../composables/useCometRoi'
 
 const eventStream = useEventStreamContext()
@@ -199,7 +200,7 @@ async function downloadSnapshot(circular: boolean) {
     const {blob, filename} = await fetchEyepieceSnapshot(circular)
     saveBlob(blob, filename)
   } catch (e) {
-    showDownloadError((e instanceof Error && e.message) || 'Download failed')
+    showDownloadError(errorMessage(e, 'Download failed'))
   } finally {
     downloading.value = false
   }
@@ -341,12 +342,7 @@ onUnmounted(() => {
         </BaseSplitButton>
 
         <button v-if="canFullscreen" class="eyepiece-btn" :title="isFullscreen ? 'Exit fullscreen' : 'Fullscreen'" @click="toggleFullscreen">
-          <svg v-if="!isFullscreen" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M15 3h6v6M9 21H3v-6M21 15v6h-6M3 9V3h6" />
-          </svg>
-          <svg v-else xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M4 14h6v6M20 10h-6V4M14 10l7-7M10 14l-7 7" />
-          </svg>
+          <BaseIcon :name="isFullscreen ? 'exitFullscreen' : 'fullscreen'" :size="20" round/>
         </button>
 
         <button v-if="isZoomAllowed && zoomScale > 1" class="eyepiece-btn fit-all-btn" @click="resetZoom">

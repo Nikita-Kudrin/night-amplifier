@@ -19,6 +19,7 @@ import {
 import {hardwareBlock} from '../composables/useCameraHardwareSettings'
 import type {HardwareEdit} from '../composables/useCameraHardwareSettings'
 import {useCaptureTarget} from '../composables/useCaptureTarget'
+import {errorMessage} from '../utils/errors'
 import {BaseAlert, BaseToggle, BaseInfoIcon, ButtonGroup, BaseProLock, BasePanel, BaseSlider} from './ui'
 import ExposureControl from './ExposureControl.vue'
 import {
@@ -116,7 +117,7 @@ onMounted(async () => {
   try {
     stackingTypes.value = await getStackingTypes()
   } catch (e) {
-    setError(`Could not load the stacking types: ${e instanceof Error ? e.message : e}`)
+    setError(`Could not load the stacking types: ${errorMessage(e)}`)
   }
 })
 

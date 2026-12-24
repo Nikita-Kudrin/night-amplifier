@@ -8,6 +8,7 @@ import {formatBytes, formatPercent} from '../utils/format'
 import type {AstapStatus, DatabaseType} from './api.types'
 import type {InstallStage} from './api.events'
 import type {AstapInstallProgress, InstallProgress} from './events/installEvents'
+import {errorMessage} from '../utils/errors'
 
 /** Where an install stands as the client follows it, the same phases for ASTAP and the catalog. */
 export type InstallPhase = InstallProgress<object>['stage']
@@ -154,7 +155,7 @@ export function useAstapInstall({onComplete}: InstallOptions<AstapStatus | null>
             databases.value = state.databases
             return state.status
         } catch (e) {
-            error.value = e instanceof Error ? e.message : String(e)
+            error.value = errorMessage(e)
             return null
         } finally {
             loading.value = false
@@ -177,7 +178,7 @@ export function useAstapInstall({onComplete}: InstallOptions<AstapStatus | null>
             return true
         } catch (e) {
             // A 409 too: another page's install runs, which this one joins on its next event.
-            error.value = e instanceof Error ? e.message : String(e)
+            error.value = errorMessage(e)
             installing.value = false
             return false
         } finally {

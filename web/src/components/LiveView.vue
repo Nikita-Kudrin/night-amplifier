@@ -11,6 +11,7 @@ import {useTimeouts} from '../composables/useTimeouts'
 import {useTransientMessage} from '../composables/useTransientMessage'
 import {isFitted, reframeForCrop, useCropFraming} from '../composables/useCropFraming'
 import {CAPTURE_STATES, FIT_MARGIN, isCaptureRunning, liveStreamEndpoint} from '../constants'
+import {errorMessage} from '../utils/errors'
 import {fitScale} from '../utils/viewGeometry'
 import GuideArrow from './GuideArrow.vue'
 import LiveViewControls from './LiveViewControls.vue'
@@ -53,7 +54,7 @@ const mainCamera = useMainCamera()
 const showGuide = computed(() => hasGuideCamera.value && eventStream?.viewedCamera.value === 'guide')
 
 function reportRefusal(e: unknown) {
-  showRefusal(e instanceof Error ? e.message : String(e))
+  showRefusal(errorMessage(e))
 }
 
 async function setShowGuide(show: boolean) {

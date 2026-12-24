@@ -1,5 +1,5 @@
 import type {DatabaseType, InstalledDatabaseInfo} from '../composables/api.types'
-import {formatFov} from './format'
+import {formatFov, formatFovRange} from './format'
 
 type FovRange = Pick<DatabaseType, 'min_fov_deg' | 'max_fov_deg'>
 
@@ -33,7 +33,7 @@ export function fovWarning({fovDeg, activeId, installed = [], available = []}: {
     const fov = formatFov(fovDeg)
     const direction = fovDeg < active.min_fov_deg ? 'too narrow' : 'too wide'
     const message = `FOV ${fov} is ${direction} for the ${active.id} database ` +
-        `(${active.min_fov_deg}°–${active.max_fov_deg}°). Plate solving may fail with this setup.`
+        `(${formatFovRange(active)}). Plate solving may fail with this setup.`
 
     const matching = available.filter((db) => db.id !== active.id && covers(db))
     const switchTo = matching.filter((db) => db.installed).map((db) => db.id)
