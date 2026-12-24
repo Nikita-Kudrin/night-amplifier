@@ -8,8 +8,6 @@
 use crate::render::stretch::{scale_lut_position, ScaleLut};
 use wide::f32x4;
 
-const SIMD_MIN_LEN: usize = 8;
-
 /// Four Rec.709 luminances at once, in [`crate::frame::luminance`]'s summation order so
 /// SIMD bodies and their scalar tails agree bit for bit.
 #[inline(always)]
@@ -23,7 +21,7 @@ mod interleaved;
 pub use interleaved::{
     apply_luminance_preserving_simd, apply_luminance_scale_lut_scalar,
     apply_luminance_scale_lut_simd, apply_max_channel_scale_lut_scalar,
-    apply_max_channel_scale_lut_simd,
+    apply_max_channel_scale_lut_simd, map_rgb_x4,
 };
 
 /// An interleaved row through `scale_lut`, read by the brightness the table is indexed by.
@@ -39,71 +37,29 @@ pub fn apply_scale_lut_simd(data: &mut [f32], black_point: f32, scale_lut: &Scal
         }
     }
 }
-/// SIMD-optimized scalar subtraction with clamping to [0, 1].
-///
-/// Equivalent to: `data[i] = (data[i] - scalar).clamp(0.0, 1.0)`
+/// `v - scalar` clamped to `[0, 1]`, for every sample.
 #[inline]
 pub fn subtract_scalar_clamp_simd(data: &mut [f32], scalar: f32) {
-    let len = data.len();
-    if len < SIMD_MIN_LEN {
-        for v in data.iter_mut() {
-            *v = (*v - scalar).clamp(0.0, 1.0);
-        }
-        return;
-    }
-
-    let scalar_vec = f32x4::splat(scalar);
-    let zero = f32x4::ZERO;
-    let one = f32x4::ONE;
-    let chunks = len / 4;
-
-    for i in 0..chunks {
-        let idx = i * 4;
-        let v = f32x4::new([data[idx], data[idx + 1], data[idx + 2], data[idx + 3]]);
-        let result = (v - scalar_vec).max(zero).min(one);
-        let arr = result.to_array();
-        data[idx] = arr[0];
-        data[idx + 1] = arr[1];
-        data[idx + 2] = arr[2];
-        data[idx + 3] = arr[3];
-    }
-
-    for v in data[chunks * 4..].iter_mut() {
-        *v = (*v - scalar).clamp(0.0, 1.0);
-    }
+    let lanes = f32x4::splat(scalar);
+    map_clamp_x4(data, |v| v - lanes, |v| v - scalar);
 }
 
-/// SIMD-optimized scalar multiplication with clamping to [0, 1].
-///
-/// Equivalent to: `data[i] = (data[i] * scalar).clamp(0.0, 1.0)`
+/// `v * scalar` clamped to `[0, 1]`, for every sample.
 #[inline]
 pub fn multiply_scalar_clamp_simd(data: &mut [f32], scalar: f32) {
-    let len = data.len();
-    if len < SIMD_MIN_LEN {
-        for v in data.iter_mut() {
-            *v = (*v * scalar).clamp(0.0, 1.0);
-        }
-        return;
+    let lanes = f32x4::splat(scalar);
+    map_clamp_x4(data, |v| v * lanes, |v| v * scalar);
+}
+
+/// One operation over every sample, spelled for four and for one, each clamped to `[0, 1]`.
+#[inline(always)]
+fn map_clamp_x4(data: &mut [f32], lanes: impl Fn(f32x4) -> f32x4, sample: impl Fn(f32) -> f32) {
+    let (body, tail) = data.as_chunks_mut::<4>();
+    for chunk in body {
+        *chunk = lanes(f32x4::new(*chunk)).max(f32x4::ZERO).min(f32x4::ONE).to_array();
     }
-
-    let scalar_vec = f32x4::splat(scalar);
-    let zero = f32x4::ZERO;
-    let one = f32x4::ONE;
-    let chunks = len / 4;
-
-    for i in 0..chunks {
-        let idx = i * 4;
-        let v = f32x4::new([data[idx], data[idx + 1], data[idx + 2], data[idx + 3]]);
-        let result = (v * scalar_vec).max(zero).min(one);
-        let arr = result.to_array();
-        data[idx] = arr[0];
-        data[idx + 1] = arr[1];
-        data[idx + 2] = arr[2];
-        data[idx + 3] = arr[3];
-    }
-
-    for v in data[chunks * 4..].iter_mut() {
-        *v = (*v * scalar).clamp(0.0, 1.0);
+    for v in tail {
+        *v = sample(*v).clamp(0.0, 1.0);
     }
 }
 
