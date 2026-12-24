@@ -58,6 +58,16 @@ pub(crate) enum Poll {
     },
 }
 
+/// Why a call that asks an SDK for the frame returned none, told from its code: matched by
+/// the rendered text, SVBony's timeout stopped being one the day that text was reworded.
+#[derive(Debug, PartialEq)]
+pub enum WaitError {
+    /// None yet, or the SDK refused: the next wait may deliver.
+    NotReady(String),
+    /// No wait can deliver: the device or the handle is gone, or the buffer is too small.
+    Refused(String),
+}
+
 /// The calls one vendor's SDK makes for [`ExposureLoop`].
 pub(crate) trait SdkExposure {
     fn info(&self) -> &CameraInfo;
