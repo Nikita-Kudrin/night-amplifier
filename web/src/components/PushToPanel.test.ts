@@ -5,9 +5,17 @@ import {ref} from 'vue'
 import type {Ref} from 'vue'
 import PushToPanel from './PushToPanel.vue'
 import {createEventStreamStub} from '../test/eventStream'
-import {camera, capabilities, catalogEntry, settings} from '../test/fixtures'
+import {
+    astapDatabases,
+    astapStatus,
+    camera,
+    capabilities,
+    catalogEntry,
+    installedDatabases,
+    settings,
+} from '../test/fixtures'
 import {NO_MOUNT} from '../composables/events/mountEvents'
-import type {AstapStatus, Camera, DatabaseType, InstalledDatabaseInfo, MountStatus, Settings} from '../composables/api.types'
+import type {AstapStatus, Camera, MountStatus, Settings} from '../composables/api.types'
 
 // Mock the full API module used by PushToPanel and its composables
 vi.mock('../composables/api', async (importOriginal) =>
@@ -78,34 +86,13 @@ function settingsForFov(sensorHeightPx: number) {
 
 // ─── ASTAP status factories ───────────────────────────────────────────────────
 
-const DB_CONFIGS = {
-    D80: {id: 'D80', database_path: '/db/d80', min_fov_deg: 0.15, max_fov_deg: 6.0},
-    G05: {id: 'G05', database_path: '/db/g05', min_fov_deg: 3.0, max_fov_deg: 20.0},
-    W08: {id: 'W08', database_path: '/db/w08', min_fov_deg: 20.0, max_fov_deg: 80.0},
-} satisfies Record<string, InstalledDatabaseInfo>
+type DbId = 'D80' | 'G05' | 'W08'
 
-type DbId = keyof typeof DB_CONFIGS
-
-function astapStatus(activeDbId: DbId, ...extraDbs: DbId[]): AstapStatus {
-    return {
-        binary_installed: true,
-        database_installed: true,
+function solverWith(activeDbId: DbId, ...extraDbs: DbId[]): AstapStatus {
+    return astapStatus({
         database_type: activeDbId,
-        installed_databases: [DB_CONFIGS[activeDbId], ...extraDbs.map(id => DB_CONFIGS[id])],
-        ready: true,
-    }
-}
-
-// All available databases (from getAstapDatabases API) with numeric FOV fields
-const ALL_DATABASES: DatabaseType[] = [
-    {id: 'D80', description: 'General Purpose', min_fov_deg: 0.15, max_fov_deg: 6.0, size: '~1.3GB', installed: false},
-    {id: 'G05', description: 'Camera Lenses', min_fov_deg: 3.0, max_fov_deg: 20.0, size: '~100MB', installed: false},
-    {id: 'W08', description: 'Fisheye Lenses', min_fov_deg: 20.0, max_fov_deg: 80.0, size: '<1MB', installed: false},
-]
-
-/** Build a getAstapDatabases mock response with specified DBs marked as installed */
-function databases(installedIds: string[] = []) {
-    return ALL_DATABASES.map(db => ({...db, installed: installedIds.includes(db.id)}))
+        installed_databases: [activeDbId, ...extraDbs].flatMap((id) => installedDatabases(id)),
+    })
 }
 
 // ─── Component mounting ───────────────────────────────────────────────────────
@@ -114,7 +101,7 @@ function databases(installedIds: string[] = []) {
 function mountPanel(
     settings: Ref<Settings>,
     mockedAstapStatus: AstapStatus | ApiError,
-    mockedDatabases = databases(),
+    mockedDatabases = astapDatabases(),
     {cameras = [], selected = null}: {cameras?: Camera[]; selected?: string | null} = {},
 ) {
     if (mockedAstapStatus instanceof ApiError) vi.mocked(getAstapStatus).mockRejectedValue(mockedAstapStatus)
@@ -184,7 +171,7 @@ describe('PushToPanel – FOV warning', () => {
 
         it('no telescope settings provided (calculatedFov is null)', async () => {
             const emptySettings = ref(settings()) // the server's default: no optics
-            const wrapper = mountPanel(emptySettings, astapStatus('D80'))
+            const wrapper = mountPanel(emptySettings, solverWith('D80'))
             await flushPromises()
 
             expect(wrapper.find('.fov-warning-btn').exists()).toBe(false)
@@ -209,7 +196,7 @@ describe('PushToPanel – FOV warning', () => {
             const {db, h} = row
             if (row.op === 'gte') expect(computedFovY(h)).toBeGreaterThanOrEqual(row.minFov)
             if (row.op === 'lte') expect(computedFovY(h)).toBeLessThanOrEqual(row.maxFov)
-            const wrapper = mountPanel(settingsForFov(h), astapStatus(db))
+            const wrapper = mountPanel(settingsForFov(h), solverWith(db))
             await flushPromises()
             expect(wrapper.find('.fov-warning-btn').exists()).toBe(false)
         })
@@ -228,7 +215,7 @@ describe('PushToPanel – FOV warning', () => {
         ] as const)('$db: shows warning icon when FOV is $direction', async ({db, h, threshold, op}) => {
             if (op === 'lt') expect(computedFovY(h)).toBeLessThan(threshold)
             if (op === 'gt') expect(computedFovY(h)).toBeGreaterThan(threshold)
-            const wrapper = mountPanel(settingsForFov(h), astapStatus(db))
+            const wrapper = mountPanel(settingsForFov(h), solverWith(db))
             await flushPromises()
             expect(wrapper.find('.fov-warning-btn').exists()).toBe(true)
         })
@@ -241,7 +228,7 @@ describe('PushToPanel – FOV warning', () => {
             {db: 'W08', h: belowMin(20), direction: 'too narrow'},
             {db: 'W08', h: aboveMax(80), direction: 'too wide'},
         ] as const)('$db: message says "$direction" and mentions database name', async ({db, h, direction}) => {
-            const wrapper = mountPanel(settingsForFov(h), astapStatus(db))
+            const wrapper = mountPanel(settingsForFov(h), solverWith(db))
             await flushPromises()
             await wrapper.find('.fov-warning-btn').trigger('click')
             const text = wrapper.find('.alert-warning').text()
@@ -257,12 +244,12 @@ describe('PushToPanel – FOV warning', () => {
             const h = insideMax(6) // just under 6°, within both D80 and G05
 
             // Active DB = D80 → no warning (≤ D80 max 6°)
-            const wrapperD80 = mountPanel(settingsForFov(h), astapStatus('D80'))
+            const wrapperD80 = mountPanel(settingsForFov(h), solverWith('D80'))
             await flushPromises()
             expect(wrapperD80.find('.fov-warning-btn').exists()).toBe(false)
 
             // Active DB = G05 → no warning (≥ G05 min 3°)
-            const wrapperG05 = mountPanel(settingsForFov(h), astapStatus('G05'))
+            const wrapperG05 = mountPanel(settingsForFov(h), solverWith('G05'))
             await flushPromises()
             expect(wrapperG05.find('.fov-warning-btn').exists()).toBe(false)
         })
@@ -271,12 +258,12 @@ describe('PushToPanel – FOV warning', () => {
             const h = aboveMax(6) // just over 6°
 
             // Active DB = D80 → warning (> D80 max 6°)
-            const wrapperD80 = mountPanel(settingsForFov(h), astapStatus('D80'))
+            const wrapperD80 = mountPanel(settingsForFov(h), solverWith('D80'))
             await flushPromises()
             expect(wrapperD80.find('.fov-warning-btn').exists()).toBe(true)
 
             // Active DB = G05 → no warning (within G05 3°–20°)
-            const wrapperG05 = mountPanel(settingsForFov(h), astapStatus('G05'))
+            const wrapperG05 = mountPanel(settingsForFov(h), solverWith('G05'))
             await flushPromises()
             expect(wrapperG05.find('.fov-warning-btn').exists()).toBe(false)
         })
@@ -285,12 +272,12 @@ describe('PushToPanel – FOV warning', () => {
             const h = insideMax(20) // just under 20°
 
             // Active DB = G05 → no warning (≤ G05 max 20°)
-            const wrapperG05 = mountPanel(settingsForFov(h), astapStatus('G05'))
+            const wrapperG05 = mountPanel(settingsForFov(h), solverWith('G05'))
             await flushPromises()
             expect(wrapperG05.find('.fov-warning-btn').exists()).toBe(false)
 
             // Active DB = W08 → warning (< W08 min 20°)
-            const wrapperW08 = mountPanel(settingsForFov(h), astapStatus('W08'))
+            const wrapperW08 = mountPanel(settingsForFov(h), solverWith('W08'))
             await flushPromises()
             expect(wrapperW08.find('.fov-warning-btn').exists()).toBe(true)
         })
@@ -299,12 +286,12 @@ describe('PushToPanel – FOV warning', () => {
             const h = aboveMax(20) // just over 20°
 
             // Active DB = G05 → warning (> G05 max 20°)
-            const wrapperG05 = mountPanel(settingsForFov(h), astapStatus('G05'))
+            const wrapperG05 = mountPanel(settingsForFov(h), solverWith('G05'))
             await flushPromises()
             expect(wrapperG05.find('.fov-warning-btn').exists()).toBe(true)
 
             // Active DB = W08 → no warning (≥ W08 min 20°)
-            const wrapperW08 = mountPanel(settingsForFov(h), astapStatus('W08'))
+            const wrapperW08 = mountPanel(settingsForFov(h), solverWith('W08'))
             await flushPromises()
             expect(wrapperW08.find('.fov-warning-btn').exists()).toBe(false)
         })
@@ -312,7 +299,7 @@ describe('PushToPanel – FOV warning', () => {
         it('FOV below all databases is a warning regardless of which DB is active', async () => {
             // h=2 → fovY ≈ 0.053° — below D80 min (0.15°)
             expect(computedFovY(2)).toBeLessThan(0.15)
-            const wrapper = mountPanel(settingsForFov(2), astapStatus('D80'))
+            const wrapper = mountPanel(settingsForFov(2), solverWith('D80'))
             await flushPromises()
 
             expect(wrapper.find('.fov-warning-btn').exists()).toBe(true)
@@ -321,7 +308,7 @@ describe('PushToPanel – FOV warning', () => {
         it('FOV above all databases is a warning for W08', async () => {
             // Just above W08 max (80°)
             expect(computedFovY(aboveMax(80))).toBeGreaterThan(80.0)
-            const wrapper = mountPanel(settingsForFov(aboveMax(80)), astapStatus('W08'))
+            const wrapper = mountPanel(settingsForFov(aboveMax(80)), solverWith('W08'))
             await flushPromises()
 
             expect(wrapper.find('.fov-warning-btn').exists()).toBe(true)
@@ -332,7 +319,7 @@ describe('PushToPanel – FOV warning', () => {
 
     describe('UI interaction', () => {
         it('warning notification is hidden by default even when warning exists', async () => {
-            const wrapper = mountPanel(settingsForFov(4), astapStatus('D80'))
+            const wrapper = mountPanel(settingsForFov(4), solverWith('D80'))
             await flushPromises()
 
             // Icon visible, but alert not shown until clicked
@@ -341,7 +328,7 @@ describe('PushToPanel – FOV warning', () => {
         })
 
         it('clicking warning icon shows the notification', async () => {
-            const wrapper = mountPanel(settingsForFov(4), astapStatus('D80'))
+            const wrapper = mountPanel(settingsForFov(4), solverWith('D80'))
             await flushPromises()
 
             await wrapper.find('.fov-warning-btn').trigger('click')
@@ -350,7 +337,7 @@ describe('PushToPanel – FOV warning', () => {
         })
 
         it('clicking warning icon again hides the notification', async () => {
-            const wrapper = mountPanel(settingsForFov(4), astapStatus('D80'))
+            const wrapper = mountPanel(settingsForFov(4), solverWith('D80'))
             await flushPromises()
 
             const btn = wrapper.find('.fov-warning-btn')
@@ -362,7 +349,7 @@ describe('PushToPanel – FOV warning', () => {
         })
 
         it('dismissing the notification hides it', async () => {
-            const wrapper = mountPanel(settingsForFov(4), astapStatus('D80'))
+            const wrapper = mountPanel(settingsForFov(4), solverWith('D80'))
             await flushPromises()
 
             await wrapper.find('.fov-warning-btn').trigger('click')
@@ -374,7 +361,7 @@ describe('PushToPanel – FOV warning', () => {
         })
 
         it('warning icon has a descriptive title attribute', async () => {
-            const wrapper = mountPanel(settingsForFov(4), astapStatus('D80'))
+            const wrapper = mountPanel(settingsForFov(4), solverWith('D80'))
             await flushPromises()
 
             const btn = wrapper.find('.fov-warning-btn')
@@ -389,8 +376,8 @@ describe('PushToPanel – FOV warning', () => {
             // Active DB = D80, FOV ≈ 6.02° (too wide for D80 max=6°), G05 installed covers 3-20°
             const wrapper = mountPanel(
                 settingsForFov(227),
-                astapStatus('D80', 'G05'),
-                databases(['D80', 'G05']),
+                solverWith('D80', 'G05'),
+                astapDatabases('D80', 'G05'),
             )
             await flushPromises()
             await wrapper.find('.fov-warning-btn').trigger('click')
@@ -404,8 +391,8 @@ describe('PushToPanel – FOV warning', () => {
             // Active DB = D80, FOV ≈ 6.02° (too wide), G05 NOT installed
             const wrapper = mountPanel(
                 settingsForFov(227),
-                astapStatus('D80'),
-                databases(['D80']),
+                solverWith('D80'),
+                astapDatabases('D80'),
             )
             await flushPromises()
             await wrapper.find('.fov-warning-btn').trigger('click')
@@ -422,8 +409,8 @@ describe('PushToPanel – FOV warning', () => {
             const h = heightForFov(5)
             const wrapper = mountPanel(
                 settingsForFov(h),
-                astapStatus('W08', 'D80'),
-                databases(['W08', 'D80']),
+                solverWith('W08', 'D80'),
+                astapDatabases('W08', 'D80'),
             )
             await flushPromises()
             await wrapper.find('.fov-warning-btn').trigger('click')
@@ -438,8 +425,8 @@ describe('PushToPanel – FOV warning', () => {
             // FOV ≈ 0.053° — below D80 min (0.15°)
             const wrapper = mountPanel(
                 settingsForFov(2),
-                astapStatus('D80'),
-                databases(['D80']),
+                solverWith('D80'),
+                astapDatabases('D80'),
             )
             await flushPromises()
             await wrapper.find('.fov-warning-btn').trigger('click')
@@ -454,8 +441,8 @@ describe('PushToPanel – FOV warning', () => {
             // Just above W08 max (80°)
             const wrapper = mountPanel(
                 settingsForFov(aboveMax(80)),
-                astapStatus('W08'),
-                databases(['D80', 'G05', 'W08']),
+                solverWith('W08'),
+                astapDatabases('D80', 'G05', 'W08'),
             )
             await flushPromises()
             await wrapper.find('.fov-warning-btn').trigger('click')
@@ -471,8 +458,8 @@ describe('PushToPanel – FOV warning', () => {
             const h = heightForFov(1)
             const wrapper = mountPanel(
                 settingsForFov(h),
-                astapStatus('G05'),
-                databases(['G05', 'D80']),
+                solverWith('G05'),
+                astapDatabases('G05', 'D80'),
             )
             await flushPromises()
             await wrapper.find('.fov-warning-btn').trigger('click')
@@ -489,7 +476,7 @@ describe('PushToPanel – FOV warning', () => {
         it('handles empty available databases gracefully', async () => {
             const wrapper = mountPanel(
                 settingsForFov(4),
-                astapStatus('D80'),
+                solverWith('D80'),
                 [],
             )
             await flushPromises()
@@ -509,7 +496,7 @@ describe('PushToPanel – database selection', () => {
     })
 
     it('does not show database selector when only one database is installed', async () => {
-        const wrapper = mountPanel(settingsForFov(100), astapStatus('D80'), databases(['D80']))
+        const wrapper = mountPanel(settingsForFov(100), solverWith('D80'), astapDatabases('D80'))
         await flushPromises()
 
         expect(wrapper.find('.database-select-row').exists()).toBe(false)
@@ -517,21 +504,21 @@ describe('PushToPanel – database selection', () => {
 
     it('does not show database selector when no databases are installed', async () => {
         const status: AstapStatus = {binary_installed: true, database_installed: false, installed_databases: [], ready: false}
-        const wrapper = mountPanel(settingsForFov(100), status, databases())
+        const wrapper = mountPanel(settingsForFov(100), status, astapDatabases())
         await flushPromises()
 
         expect(wrapper.find('.database-select-row').exists()).toBe(false)
     })
 
     it('shows database selector when multiple databases are installed', async () => {
-        const wrapper = mountPanel(settingsForFov(100), astapStatus('D80', 'G05'), databases(['D80', 'G05']))
+        const wrapper = mountPanel(settingsForFov(100), solverWith('D80', 'G05'), astapDatabases('D80', 'G05'))
         await flushPromises()
 
         expect(wrapper.find('.database-select-row').exists()).toBe(true)
     })
 
     it('reflects the currently active database in the selector', async () => {
-        const wrapper = mountPanel(settingsForFov(100), astapStatus('G05', 'D80'), databases(['D80', 'G05']))
+        const wrapper = mountPanel(settingsForFov(100), solverWith('G05', 'D80'), astapDatabases('D80', 'G05'))
         await flushPromises()
 
         const select = wrapper.find<HTMLSelectElement>('.database-select-row select')
@@ -539,7 +526,7 @@ describe('PushToPanel – database selection', () => {
     })
 
     it('lists all installed databases as options', async () => {
-        const wrapper = mountPanel(settingsForFov(100), astapStatus('D80', 'G05', 'W08'), databases(['D80', 'G05', 'W08']))
+        const wrapper = mountPanel(settingsForFov(100), solverWith('D80', 'G05', 'W08'), astapDatabases('D80', 'G05', 'W08'))
         await flushPromises()
 
         const options = wrapper.findAll<HTMLOptionElement>('.database-select-row option')
@@ -550,14 +537,14 @@ describe('PushToPanel – database selection', () => {
     })
 
     it('calls updatePushToConfig with the correct database path when selection changes', async () => {
-        const wrapper = mountPanel(settingsForFov(100), astapStatus('D80', 'G05'), databases(['D80', 'G05']))
+        const wrapper = mountPanel(settingsForFov(100), solverWith('D80', 'G05'), astapDatabases('D80', 'G05'))
         await flushPromises()
 
         const select = wrapper.find('.database-select-row select')
         await select.setValue('G05')
         await flushPromises()
 
-        expect(updatePushToConfig).toHaveBeenCalledWith({database_path: DB_CONFIGS.G05.database_path})
+        expect(updatePushToConfig).toHaveBeenCalledWith({database_path: installedDatabases('G05')[0].database_path})
     })
 
     it('updates the FOV warning after switching to a database that covers the current FOV', async () => {
@@ -565,8 +552,8 @@ describe('PushToPanel – database selection', () => {
         // After switching to G05 (3°–20°) which covers 6.02° → warning disappears
         const wrapper = mountPanel(
             settingsForFov(227),
-            astapStatus('D80', 'G05'),
-            databases(['D80', 'G05']),
+            solverWith('D80', 'G05'),
+            astapDatabases('D80', 'G05'),
         )
         await flushPromises()
         expect(wrapper.find('.fov-warning-btn').exists()).toBe(true)
@@ -579,7 +566,7 @@ describe('PushToPanel – database selection', () => {
     })
 
     it('does not call updatePushToConfig when selecting the already-active database', async () => {
-        const wrapper = mountPanel(settingsForFov(100), astapStatus('D80', 'G05'), databases(['D80', 'G05']))
+        const wrapper = mountPanel(settingsForFov(100), solverWith('D80', 'G05'), astapDatabases('D80', 'G05'))
         await flushPromises()
 
         const select = wrapper.find('.database-select-row select')
@@ -614,7 +601,7 @@ describe('PushToPanel – catalog search', () => {
     })
 
     async function mountSearchPanel() {
-        const wrapper = mountPanel(settingsForFov(heightForFov(1)), astapStatus('D80'))
+        const wrapper = mountPanel(settingsForFov(heightForFov(1)), solverWith('D80'))
         await settle()
         return wrapper
     }
@@ -704,7 +691,7 @@ describe('PushToPanel – Equipment heading', () => {
             camera_telescope_profiles: {'ASI120MM Mini': GUIDE_SCOPE},
             last_camera_name: 'ASI120MM Mini',
         }))
-        const wrapper = mountPanel(scopes, astapStatus('D80'))
+        const wrapper = mountPanel(scopes, solverWith('D80'))
         await flushPromises()
 
         expect(wrapper.find('.equipment-header').text()).toContain('ASI120MM Mini')
@@ -718,7 +705,7 @@ describe('PushToPanel – Equipment heading', () => {
         }))
         const imaging = camera({id: 'cam-a', name: 'ASI533MC Pro', role: 'main', connected: true,
             info: {name: 'ASI533MC Pro', pixel_size_x_um: 3.76, max_width: 3008, max_height: 3008}})
-        const wrapper = mountPanel(scopes, astapStatus('D80'), databases(), {cameras: [imaging], selected: 'cam-a'})
+        const wrapper = mountPanel(scopes, solverWith('D80'), astapDatabases(), {cameras: [imaging], selected: 'cam-a'})
         await flushPromises()
 
         expect(wrapper.find('.equipment-header').text()).toContain('Main · ASI533MC Pro')
@@ -735,7 +722,7 @@ describe('PushToPanel – manual coordinates', () => {
     it('shows the target the server answers with', async () => {
         vi.mocked(setTargetByCoordinates).mockResolvedValue(
             {ra_degrees: 83.82, dec_degrees: -5.39, ra_string: '05h35m17s', dec_string: "-05°23'28\""})
-        const wrapper = mountPanel(settingsForFov(heightForFov(1)), astapStatus('D80'))
+        const wrapper = mountPanel(settingsForFov(heightForFov(1)), solverWith('D80'))
         await flushPromises()
 
         const took = await wrapper.findComponent(ManualCoordinates).props('submit')({ra: 83.82, dec: -5.39})
@@ -748,7 +735,7 @@ describe('PushToPanel – manual coordinates', () => {
 
     it('keeps the fields when the server refuses', async () => {
         vi.mocked(setTargetByCoordinates).mockRejectedValue(new Error('Catalog not installed'))
-        const wrapper = mountPanel(settingsForFov(heightForFov(1)), astapStatus('D80'))
+        const wrapper = mountPanel(settingsForFov(heightForFov(1)), solverWith('D80'))
         await flushPromises()
 
         const took = await wrapper.findComponent(ManualCoordinates).props('submit')({ra: 1, dec: 2})

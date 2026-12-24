@@ -2,52 +2,21 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { installResizeObserverStub } from '../test/dom'
 import { mount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
-import { nextTick, ref, shallowRef } from 'vue'
+import { nextTick, ref } from 'vue'
 import type { Component } from 'vue'
-import type { FrameData, FrameSize, ImageStream } from '../composables/useImageStream'
-import type { RendererBackend, WebGLRenderer } from '../composables/useWebGLRenderer'
-import type { Canvas2DRenderer } from '../composables/useCanvas2DRenderer'
+import type { ImageStream } from '../composables/useImageStream'
 import type { CameraRole, EyepieceSettings, Settings } from '../composables/api.types'
 import type { EyepieceSnapshot } from '../composables/api'
 import type { AppContext } from '../composables/appContext'
 
-// Mock the image stream composable
-vi.mock('../composables/useImageStream', () => ({
-  useImageStream: vi.fn(() => ({
-    connected: ref(true),
-    error: ref<string | null>(null),
-    decodeError: ref<string | null>(null),
-    frameData: shallowRef<FrameData | null>(null),
-    dimensions: ref<FrameSize>({ width: 0, height: 0 }),
-    isJpeg: ref(false),
-    isDynamicJpeg: false,
-    frameNumber: ref(0),
-    fps: ref(0),
-    connect: vi.fn(),
-    disconnect: vi.fn(),
-    clearFrameData: vi.fn(),
-  } satisfies ImageStream))
+vi.mock('../composables/useImageStream', async () => ({
+  useImageStream: vi.fn((await import('../test/viewMocks')).createMockImageStream),
 }))
-
-// Mock renderer composables
-vi.mock('../composables/useWebGLRenderer', () => ({
-  useWebGLRenderer: vi.fn(() => ({
-    init: vi.fn(() => true),
-    render: vi.fn(() => true), // drew, as a live context does
-    maxSourceEdge: vi.fn(() => Infinity),
-    cleanup: vi.fn(),
-    backend: ref<RendererBackend>('webgl2-8bit'),
-  } satisfies WebGLRenderer))
+vi.mock('../composables/useWebGLRenderer', async () => ({
+  useWebGLRenderer: vi.fn((await import('../test/viewMocks')).createMockWebGLRenderer),
 }))
-
-vi.mock('../composables/useCanvas2DRenderer', () => ({
-  useCanvas2DRenderer: vi.fn(() => ({
-    init: vi.fn(() => false),
-    render: vi.fn(() => true),
-    maxSourceEdge: vi.fn(() => Infinity),
-    cleanup: vi.fn(),
-    backend: ref<RendererBackend>('canvas2d'),
-  } satisfies Canvas2DRenderer))
+vi.mock('../composables/useCanvas2DRenderer', async () => ({
+  useCanvas2DRenderer: vi.fn((await import('../test/viewMocks')).createMockCanvas2DRenderer),
 }))
 
 const mockSnapshotFilename = 'eyepiece_05-09-2026_21-14-03.png'
