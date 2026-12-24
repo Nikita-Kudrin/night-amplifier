@@ -17,7 +17,7 @@ Planetary sets its own levels: black sky, disc just under white, nothing clipped
 **Daylight White Balance** (colour cameras, **Settings**) calibrates itself on the Moon and is remembered per camera. It reads *Read off the Moon* once measured, otherwise *Typical balance until Planetary shows the Moon*.
 
 ## Comet (Pro)
-Aligns on the comet nucleus; rejects trailing stars. Once the comet is on screen, tap **Select comet nucleus region** (live view controls) and draw a box around the nucleus.
+Aligns on the comet nucleus; rejects trailing stars. Once the comet is on screen, tap **Select comet nucleus region** (live view controls) and draw a box around the nucleus. Drawing or moving the box starts a new stack, so do it early; the stack so far is saved if you save stacks.
 
 ## Wanderer mode
 For touring the sky: stacks while the telescope is still and starts a new stack when you move to another target. Clouds and bumps don't restart it: that takes two frames in a row that don't match the stack.

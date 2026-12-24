@@ -135,8 +135,8 @@ pub fn run_stacking_task(
         }
 
         let after_slew = state.mount.verdict(&mut slews_seen, taken.delivered_at, taken.exposure);
-        if matches!(after_slew, SubVerdict::Leave | SubVerdict::Restart) && stacker.is_some() {
-            end_stack_at_slew(&state, stacker.take().as_deref(), &mut stack_crop, stack_generation);
+        if let Some(why) = stacker.as_deref().and_then(|stacker| end_reason(stacker, after_slew, &settings)) {
+            end_stack(&state, why, stacker.take().as_deref(), &mut stack_crop, stack_generation);
             stacking_failed = false;
             wanderer.forget();
         }
@@ -550,14 +550,23 @@ fn final_stack(
     Some(FinalStack { frame, depth, coverage, crop, noise_window })
 }
 
-/// The mount is on its way elsewhere: the stack so far is finished, and is saved as at Stop.
-fn end_stack_at_slew(
+/// Why the running stack cannot take this sub, nor any after it, if so.
+fn end_reason(stacker: &dyn LiveStacker, after_slew: SubVerdict, settings: &CaptureSettings) -> Option<&'static str> {
+    if matches!(after_slew, SubVerdict::Leave | SubVerdict::Restart) {
+        return Some("the telescope moved to another target");
+    }
+    stacker.is_outdated_by(settings).then_some("the nucleus box was drawn anew")
+}
+
+/// The stack so far is finished while the capture goes on, and is saved as at Stop.
+fn end_stack(
     state: &Arc<AppState>,
+    why: &str,
     stacker: Option<&dyn LiveStacker>,
     stack_crop: &mut StackCrop,
     generation: u64,
 ) {
-    info!("The telescope moved to another target, ending the stack");
+    info!(why, "Ending the stack mid-capture");
     save_stacked_result(state, stacker, stack_crop, generation, StackEnd::MidCapture);
     state.reset_counters();
 }
