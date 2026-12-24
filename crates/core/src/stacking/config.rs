@@ -379,8 +379,6 @@ pub struct StackingConfig {
     pub sigma_low: f32,
     /// Number of sigma for clipping high values (default: 2.5)
     pub sigma_high: f32,
-    /// Maximum iterations for sigma clipping (default: 3)
-    pub max_iterations: usize,
     /// Offered samples a pixel must see before rejection starts clipping it.
     ///
     /// Not user-facing: it is the warm-up the scale estimate needs, not a preference.
@@ -398,7 +396,6 @@ impl Default for StackingConfig {
             rejection: RejectionMethod::None,
             sigma_low: 2.5,
             sigma_high: 2.5,
-            max_iterations: 3,
             min_frames_for_rejection: 8,
             weighting: WeightingConfig::balanced(),
         }
@@ -428,12 +425,6 @@ impl StackingConfig {
     pub fn with_sigma_asymmetric(mut self, low: f32, high: f32) -> Self {
         self.sigma_low = low;
         self.sigma_high = high;
-        self
-    }
-
-    /// Sets maximum clipping iterations.
-    pub fn with_max_iterations(mut self, iterations: usize) -> Self {
-        self.max_iterations = iterations;
         self
     }
 
