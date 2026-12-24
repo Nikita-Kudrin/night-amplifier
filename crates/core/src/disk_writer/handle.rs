@@ -298,22 +298,6 @@ impl DiskWriterHandle {
             .map(|s| s.to_string_lossy().to_string())
     }
 
-    /// Queue a frame for writing
-    ///
-    /// Stamps the request with the session that is open now — directory and container
-    /// type both, overwriting whatever the caller put there. The worker files the frame
-    /// accordingly whenever it gets to it, so a session rolled in between — a mid-capture
-    /// mode change — cannot pull a queued frame into the folder of a mode it was not
-    /// captured in, nor write it in a format that session never used.
-    pub fn queue_frame(&self, request: WriteRequest) -> Result<bool, DiskWriterError> {
-        let session = self
-            .session
-            .read()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone();
-        self.queue_frame_in(session, request)
-    }
-
     fn queue_final(&self, request: WriteRequest) -> Result<bool, DiskWriterError> {
         let session = self.session.read().unwrap_or_else(|e| e.into_inner()).clone();
         self.enqueue(session, request, Enqueue::WaitForRoom)

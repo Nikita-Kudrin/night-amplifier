@@ -27,15 +27,4 @@ impl ChannelStats {
             max,
         }
     }
-
-    /// Returns the suggested black point for autostretch
-    /// Typically: median - 2.8 * sigma (clips ~0.5% of background)
-    pub fn suggested_black_point(&self, sigma_factor: f32) -> f32 {
-        (self.median - sigma_factor * self.sigma).max(0.0)
-    }
-
-    /// Returns the data range above the noise floor
-    pub fn signal_range(&self) -> f32 {
-        self.max - self.median
-    }
 }

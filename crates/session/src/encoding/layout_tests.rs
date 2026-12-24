@@ -105,39 +105,14 @@ fn lz4_sa09_payload_is_interleaved() {
     let payload =
         super::encode_rgb8_lz4_chunked(&ready, CHUNKS, 3840, 2160).unwrap();
 
-    assert_eq!(
-        u32::from_le_bytes(payload[0..4].try_into().unwrap()),
-        super::RGB8_CHUNKED_MAGIC
-    );
-    let width = u32::from_le_bytes(payload[4..8].try_into().unwrap()) as usize;
-    let height = u32::from_le_bytes(payload[8..12].try_into().unwrap()) as usize;
-    let chunk_count = u32::from_le_bytes(payload[16..20].try_into().unwrap()) as usize;
-    assert_eq!((width, height), (W, H));
-    assert_eq!(chunk_count, CHUNKS);
-
-    let desc_size = super::SA09_CHUNK_DESCRIPTOR_SIZE;
-    let mut desc = super::SA09_HEADER_SIZE;
-    let mut data = desc + chunk_count * desc_size;
-    let mut rgb8 = Vec::with_capacity(width * height * 3);
-
-    for _ in 0..chunk_count {
-        let compressed_size =
-            u32::from_le_bytes(payload[desc..desc + 4].try_into().unwrap()) as usize;
-        let decompressed_size =
-            u32::from_le_bytes(payload[desc + 4..desc + 8].try_into().unwrap()) as usize;
-        desc += desc_size;
-
-        let stripe =
-            lz4_flex::decompress(&payload[data..data + compressed_size], decompressed_size)
-                .expect("SA09 stripe did not decompress");
-        data += compressed_size;
-        rgb8.extend_from_slice(&stripe);
-    }
+    assert_eq!(u32::from_le_bytes(payload[16..20].try_into().unwrap()) as usize, CHUNKS);
+    let (width, height, rgb8) = super::testing::decode_sa09(&payload);
+    assert_eq!((width as usize, height as usize), (W, H));
 
     assert_interleaved_rgb8(
         &rgb8,
-        width,
-        height,
+        W,
+        H,
         (R_U8, G_U8, B_U8),
         "encode_rgb8_lz4_chunked",
     );

@@ -7,7 +7,7 @@ use image::{
 use night_amplifier::frame::Frame;
 use night_amplifier::render::display::frame_to_rgb8_downsampled;
 use night_amplifier::render::display::testing::to_ready_frame;
-use night_amplifier::session::encoding::{encode_rgb8_jpeg_bounded, encode_rgb8_lz4, encode_rgb8_lz4_chunked};
+use night_amplifier::session::encoding::{encode_rgb8_jpeg_bounded, encode_rgb8_lz4_chunked};
 use std::fs;
 use std::hint::black_box;
 use std::io::Cursor;
@@ -83,13 +83,13 @@ fn bench_lz4(c: &mut Criterion, frames: &TestFrames) {
     group.warm_up_time(Duration::from_millis(500));
     group.measurement_time(Duration::from_secs(1));
 
-    // ~21 ms per call. `encode_rgb8_lz4` takes the frame by reference and returns a
+    // ~21 ms per call. The encoder takes the frame by reference and returns a
     // fresh buffer, so repeating it measures the same work each time.
     const RGB_REPS: usize = 5;
     group.bench_function(format!("encode_imx464_rgb_x{}", RGB_REPS), |b| {
         b.iter(|| {
             for _ in 0..RGB_REPS {
-                black_box(encode_rgb8_lz4(black_box(&to_ready_frame(frame_imx464_rgb)), 3840, 2160).unwrap());
+                black_box(encode_rgb8_lz4_chunked(black_box(&to_ready_frame(frame_imx464_rgb)), 1, 3840, 2160).unwrap());
             }
         })
     });
@@ -99,7 +99,7 @@ fn bench_lz4(c: &mut Criterion, frames: &TestFrames) {
     group.bench_function(format!("encode_imx464_mono_x{}", MONO_REPS), |b| {
         b.iter(|| {
             for _ in 0..MONO_REPS {
-                black_box(encode_rgb8_lz4(black_box(&to_ready_frame(frame_imx464_mono)), 3840, 2160).unwrap());
+                black_box(encode_rgb8_lz4_chunked(black_box(&to_ready_frame(frame_imx464_mono)), 1, 3840, 2160).unwrap());
             }
         })
     });
@@ -109,14 +109,14 @@ fn bench_lz4(c: &mut Criterion, frames: &TestFrames) {
     group.bench_function(format!("encode_4k_x{}", FOUR_K_REPS), |b| {
         b.iter(|| {
             for _ in 0..FOUR_K_REPS {
-                black_box(encode_rgb8_lz4(black_box(&to_ready_frame(frame_4k)), 3840, 2160).unwrap());
+                black_box(encode_rgb8_lz4_chunked(black_box(&to_ready_frame(frame_4k)), 1, 3840, 2160).unwrap());
             }
         })
     });
 
     // Already ~145 ms on its own — clears the floor without repeating.
     group.bench_function("encode_8k", |b| {
-        b.iter(|| encode_rgb8_lz4(black_box(&to_ready_frame(frame_8k)), 3840, 2160).unwrap())
+        b.iter(|| encode_rgb8_lz4_chunked(black_box(&to_ready_frame(frame_8k)), 1, 3840, 2160).unwrap())
     });
 
     group.finish();

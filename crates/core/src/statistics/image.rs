@@ -43,21 +43,8 @@ impl ImageStats {
         scaled
     }
 
-    /// Get the minimum of all channel minimums
-    pub fn global_min(&self) -> f32 {
-        self.channels.iter().map(|c| c.min).fold(f32::MAX, f32::min)
-    }
-
     /// Get the maximum of all channel maximums
     pub fn global_max(&self) -> f32 {
         self.channels.iter().map(|c| c.max).fold(f32::MIN, f32::max)
-    }
-
-    /// Check if the image appears to be mostly noise (low signal)
-    pub fn is_low_signal(&self) -> bool {
-        // If the signal range is less than 10x the noise, it's mostly noise
-        let avg_sigma = self.mean_sigma();
-        let max_signal = self.global_max() - self.mean_median();
-        avg_sigma > 0.0 && max_signal < avg_sigma * 10.0
     }
 }

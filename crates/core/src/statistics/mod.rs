@@ -19,7 +19,6 @@ pub use image::ImageStats;
 pub use ops::{fast_median, mad, mad_with_scratch, median, select_median, select_nth, MAD_TO_SIGMA};
 
 use compute::compute_channel_stats;
-use ops::{compute_mad_in_place_simd, min_max_simd};
 
 use tracing::instrument;
 
@@ -69,47 +68,6 @@ pub fn compute_image_stats_with_config(frame: &Frame, config: StatsConfig) -> Re
         channels: channel_stats,
         sample_count,
     })
-}
-
-/// Compute statistics for a luminance image (single-pass for monochrome)
-pub fn compute_luminance_stats(data: &[f32]) -> Result<ChannelStats> {
-    if data.len() < 1000 {
-        return Err(StackError::InvalidConfiguration(
-            "Data too small for statistics".into(),
-        ));
-    }
-
-    let config = StatsConfig::default();
-    let step = data.len() / config.max_samples.min(data.len());
-    let step = step.max(1);
-
-    // For step=1, use contiguous access
-    let mut samples = if step == 1 {
-        data.to_vec()
-    } else {
-        let samples: Vec<f32> = (0..data.len())
-            .into_par_iter()
-            .step_by(step)
-            .map(|i| data[i])
-            .collect();
-        samples
-    };
-
-    if samples.is_empty() {
-        return Ok(ChannelStats::new(0.0, 0.0, 0.0, 0.0));
-    }
-
-    // Use SIMD for min/max
-    let (min_val, max_val) = min_max_simd(&samples);
-
-    // Compute median
-    let median = fast_median(&mut samples);
-
-    // Compute MAD in-place using SIMD
-    compute_mad_in_place_simd(&mut samples, median);
-    let mad = fast_median(&mut samples);
-
-    Ok(ChannelStats::new(median, mad, min_val, max_val))
 }
 
 #[cfg(test)]
@@ -227,21 +185,6 @@ mod tests {
     }
 
     #[test]
-    fn test_suggested_black_point() {
-        let ch = ChannelStats::new(0.2, 0.01, 0.0, 1.0);
-        let bp = ch.suggested_black_point(2.8);
-        let expected = 0.2 - 2.8 * (0.01 * MAD_TO_SIGMA);
-        assert!((bp - expected).abs() < 0.001);
-    }
-
-    #[test]
-    fn test_black_point_clamp() {
-        let ch = ChannelStats::new(0.05, 0.1, 0.0, 1.0);
-        let bp = ch.suggested_black_point(5.0);
-        assert_eq!(bp, 0.0);
-    }
-
-    #[test]
     fn test_fast_median_odd() {
         let mut values = vec![1.0, 5.0, 3.0, 2.0, 4.0];
         let med = fast_median(&mut values);
@@ -270,32 +213,9 @@ mod tests {
     }
 
     #[test]
-    fn test_luminance_stats() {
-        let data = vec![0.25f32; 10000];
-        let stats = compute_luminance_stats(&data).unwrap();
-        assert!((stats.median - 0.25).abs() < 0.01);
-        assert!(stats.mad < 0.01);
-    }
-
-    #[test]
-    fn test_is_low_signal() {
-        let mut high_signal_data = vec![0.1f32; 64 * 64];
-        high_signal_data[0] = 0.9;
-        let high_signal = Frame::from_f32_vec(high_signal_data, 64, 64, 1).unwrap();
-        let stats = compute_image_stats(&high_signal).unwrap();
-        assert!(!stats.is_low_signal());
-    }
-
-    #[test]
     fn test_config_full_precision() {
         let config = StatsConfig::default().full_precision();
         assert_eq!(config.max_samples, usize::MAX);
-    }
-
-    #[test]
-    fn test_signal_range() {
-        let ch = ChannelStats::new(0.2, 0.01, 0.0, 0.8);
-        assert!((ch.signal_range() - 0.6).abs() < 1e-6);
     }
 
     /// Built with `set_pixel`, not `data[i * 3 + c]`. The old fixture wrote *interleaved*
@@ -316,7 +236,6 @@ mod tests {
         }
 
         let stats = compute_image_stats(&frame).unwrap();
-        assert!((stats.global_min() - r_val).abs() < 0.01);
         assert!((stats.global_max() - b_val).abs() < 0.01);
 
         // The assertion the corrected fixture makes possible: each channel's statistics
@@ -389,18 +308,6 @@ mod tests {
         #[test]
         fn prop_fast_median_no_panic(mut data in prop::collection::vec(proptest::num::f32::ANY, 0..1000)) {
             let _ = fast_median(&mut data);
-        }
-
-        #[test]
-        fn prop_channel_stats_no_panic(
-            median in proptest::num::f32::ANY,
-            mad in proptest::num::f32::ANY,
-            min in proptest::num::f32::ANY,
-            max in proptest::num::f32::ANY
-        ) {
-            let ch = ChannelStats::new(median, mad, min, max);
-            let _ = ch.suggested_black_point(2.8);
-            let _ = ch.signal_range();
         }
     }
 }

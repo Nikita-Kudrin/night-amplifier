@@ -1,28 +1,27 @@
-use super::{AutoStretchConfig, AutoStretchResult};
+use super::AutoStretchConfig;
 use crate::render::stretch::asinh_stretch;
 
 /// Solve for the optimal stretch factor in `output = asinh(stretch × input) /
 /// asinh(stretch)`, such that `input = adjusted_median` maps to
 /// `output = target_background`. No closed-form solution, so uses a hybrid approach:
 /// linearized initial estimate for small values, then bisection refinement for
-/// guaranteed convergence. `adjusted_median`/`target_output` are both in [0.0, 1.0];
-/// returns `None` if the solver fails to converge.
+/// guaranteed convergence. `adjusted_median`/`target_output` are both in [0.0, 1.0].
 #[tracing::instrument(skip(config))]
 pub fn solve_stretch_factor(
     adjusted_median: f32,
     target_output: f32,
     config: &AutoStretchConfig,
-) -> Option<f32> {
+) -> f32 {
     if adjusted_median <= 0.0 || adjusted_median >= 1.0 {
-        return Some(1.0);
+        return 1.0;
     }
 
     if target_output <= 0.0 || target_output >= 1.0 {
-        return Some(1.0);
+        return 1.0;
     }
 
     if adjusted_median >= target_output {
-        return Some(config.min_stretch);
+        return config.min_stretch;
     }
 
     let mut low = config.min_stretch;
@@ -33,7 +32,7 @@ pub fn solve_stretch_factor(
         let output = asinh_stretch(adjusted_median, mid);
 
         if (output - target_output).abs() < config.tolerance {
-            return Some(mid);
+            return mid;
         }
 
         if output < target_output {
@@ -43,11 +42,11 @@ pub fn solve_stretch_factor(
         }
 
         if (high - low) / mid < config.tolerance {
-            return Some(mid);
+            return mid;
         }
     }
 
-    Some((low + high) / 2.0)
+    (low + high) / 2.0
 }
 
 /// Solve for stretch factor with a better initial guess using Newton-Raphson
@@ -60,33 +59,12 @@ pub fn solve_stretch_factor_newton(
     adjusted_median: f32,
     target_output: f32,
     config: &AutoStretchConfig,
-) -> AutoStretchResult {
+) -> f32 {
     if adjusted_median <= 1e-6 {
-        return AutoStretchResult {
-            stretch_factor: 1.0,
-            target_background: target_output,
-            midtones: [1.0; 3],
-            black_point: 0.0,
-            adaptive_sigma: 0.0,
-            original_median: 0.0,
-            adjusted_median,
-            iterations: 0,
-            converged: true,
-        };
+        return 1.0;
     }
-
     if adjusted_median >= target_output {
-        return AutoStretchResult {
-            stretch_factor: config.min_stretch,
-            target_background: target_output,
-            midtones: [config.min_stretch; 3],
-            black_point: 0.0,
-            adaptive_sigma: 0.0,
-            original_median: adjusted_median,
-            adjusted_median,
-            iterations: 0,
-            converged: true,
-        };
+        return config.min_stretch;
     }
 
     let m = adjusted_median;
@@ -95,18 +73,12 @@ pub fn solve_stretch_factor_newton(
     // Initial guess
     let mut stretch = (target / m).clamp(config.min_stretch, config.max_stretch);
 
-    let mut iterations = 0u32;
-    let mut converged = false;
-
-    for i in 0..config.max_iterations {
-        iterations = i + 1;
-
+    for _ in 0..config.max_iterations {
         let current_output = asinh_stretch(m, stretch);
         let error = current_output - target;
 
         if error.abs() < config.tolerance {
-            converged = true;
-            break;
+            return stretch;
         }
 
         // We need asinh and its derivative here.
@@ -138,24 +110,7 @@ pub fn solve_stretch_factor_newton(
         stretch = stretch.clamp(config.min_stretch, config.max_stretch);
     }
 
-    if !converged {
-        if let Some(s) = solve_stretch_factor(m, target, config) {
-            stretch = s;
-            converged = true;
-        }
-    }
-
-    AutoStretchResult {
-        stretch_factor: stretch,
-        target_background: target,
-        midtones: [stretch; 3],
-        black_point: 0.0,
-        adaptive_sigma: 0.0,
-        original_median: m,
-        adjusted_median: m,
-        iterations,
-        converged,
-    }
+    solve_stretch_factor(m, target, config)
 }
 
 #[cfg(test)]
@@ -166,7 +121,7 @@ mod tests {
     fn test_solve_stretch_factor_basic() {
         let config = AutoStretchConfig::default();
 
-        let stretch = solve_stretch_factor(0.05, 0.15, &config).unwrap();
+        let stretch = solve_stretch_factor(0.05, 0.15, &config);
 
         let output = asinh_stretch(0.05, stretch);
         assert!(
@@ -183,7 +138,7 @@ mod tests {
         let target = 0.15;
 
         for median in [0.01, 0.02, 0.05, 0.08, 0.10, 0.12] {
-            let stretch = solve_stretch_factor(median, target, &config).unwrap();
+            let stretch = solve_stretch_factor(median, target, &config);
             let output = asinh_stretch(median, stretch);
 
             assert!(
@@ -201,13 +156,13 @@ mod tests {
     fn test_solve_stretch_factor_edge_cases() {
         let config = AutoStretchConfig::default();
 
-        let stretch = solve_stretch_factor(0.0, 0.15, &config).unwrap();
+        let stretch = solve_stretch_factor(0.0, 0.15, &config);
         assert!((stretch - 1.0).abs() < 1e-6);
 
-        let stretch = solve_stretch_factor(0.20, 0.15, &config).unwrap();
+        let stretch = solve_stretch_factor(0.20, 0.15, &config);
         assert!((stretch - config.min_stretch).abs() < 1e-6);
 
-        let stretch = solve_stretch_factor(1.0, 0.15, &config).unwrap();
+        let stretch = solve_stretch_factor(1.0, 0.15, &config);
         assert!((stretch - 1.0).abs() < 1e-6);
     }
 
@@ -215,12 +170,9 @@ mod tests {
     fn test_solve_stretch_factor_newton_converges() {
         let config = AutoStretchConfig::default();
 
-        let result = solve_stretch_factor_newton(0.05, 0.15, &config);
+        let stretch = solve_stretch_factor_newton(0.05, 0.15, &config);
 
-        assert!(result.converged);
-        assert!(result.iterations < 20);
-
-        let output = asinh_stretch(0.05, result.stretch_factor);
+        let output = asinh_stretch(0.05, stretch);
         assert!((output - 0.15).abs() < 0.01);
     }
 
@@ -230,23 +182,9 @@ mod tests {
         let target = config.target_background;
 
         for median_base in [0.01, 0.02, 0.03, 0.05, 0.08, 0.10] {
-            let adjusted_median = median_base;
-
-            let result = solve_stretch_factor_newton(adjusted_median, target, &config);
-
-            if result.converged {
-                let actual_output = asinh_stretch(adjusted_median, result.stretch_factor);
-                let error = (actual_output - target).abs();
-
-                assert!(
-                    error < 0.01,
-                    "Median {} gave stretch {} with output {} (error {})",
-                    median_base,
-                    result.stretch_factor,
-                    actual_output,
-                    error
-                );
-            }
+            let stretch = solve_stretch_factor_newton(median_base, target, &config);
+            let error = (asinh_stretch(median_base, stretch) - target).abs();
+            assert!(error < 0.01, "median {median_base} gave stretch {stretch}, {error} off the target");
         }
     }
 }

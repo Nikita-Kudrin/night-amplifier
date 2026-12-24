@@ -80,21 +80,9 @@ impl SerHeader {
         }
     }
 
-    /// Sets the observer name.
-    pub fn with_observer(mut self, name: &str) -> Self {
-        copy_name_to_buffer(name, &mut self.observer);
-        self
-    }
-
     /// Sets the instrument name.
     pub fn with_instrument(mut self, name: &str) -> Self {
         copy_name_to_buffer(name, &mut self.instrument);
-        self
-    }
-
-    /// Sets the telescope name.
-    pub fn with_telescope(mut self, name: &str) -> Self {
-        copy_name_to_buffer(name, &mut self.telescope);
         self
     }
 
@@ -224,12 +212,9 @@ mod tests {
         assert_eq!(ticks(first.and_hms_opt(0, 0, 1).unwrap()), 10_000_000);
     }
 
-
     #[test]
     fn test_ser_header_roundtrip() {
-        let header = SerHeader::new(640, 480, SerColorId::Mono, 8)
-            .with_observer("Test Observer")
-            .with_telescope("Test Scope");
+        let header = SerHeader::new(640, 480, SerColorId::Mono, 8);
 
         let bytes = header.to_bytes();
         assert_eq!(bytes.len(), 178);

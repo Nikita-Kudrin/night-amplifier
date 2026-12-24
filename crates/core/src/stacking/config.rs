@@ -228,11 +228,6 @@ impl FrameQuality {
             snr: Some(snr),
         }
     }
-
-    /// Returns true if any quality metric is available.
-    pub fn has_metrics(&self) -> bool {
-        self.fwhm.is_some() || self.snr.is_some()
-    }
 }
 
 /// Configuration for quality-based frame weighting during stacking.
@@ -327,30 +322,6 @@ impl WeightingConfig {
         }
     }
 
-    /// Sets the FWHM weight.
-    pub fn with_fwhm_weight(mut self, weight: f32) -> Self {
-        self.fwhm_weight = weight.clamp(0.0, 1.0);
-        self
-    }
-
-    /// Sets the SNR weight.
-    pub fn with_snr_weight(mut self, weight: f32) -> Self {
-        self.snr_weight = weight.clamp(0.0, 1.0);
-        self
-    }
-
-    /// Sets the minimum weight floor.
-    pub fn with_min_weight(mut self, min: f32) -> Self {
-        self.min_weight = min.clamp(0.0, 1.0);
-        self
-    }
-
-    /// Sets the power exponent for weight scaling.
-    pub fn with_power(mut self, power: f32) -> Self {
-        self.power = power.max(0.1);
-        self
-    }
-
     /// Returns true if weighting is effectively disabled.
     pub fn is_disabled(&self) -> bool {
         (self.fwhm_weight == 0.0 && self.snr_weight == 0.0) || self.min_weight >= 1.0
@@ -433,12 +404,6 @@ impl StackingConfig {
         self.weighting = weighting;
         self
     }
-
-    /// Enables quality-based weighting with balanced FWHM/SNR weights.
-    pub fn with_quality_weighting(mut self) -> Self {
-        self.weighting = WeightingConfig::balanced();
-        self
-    }
 }
 
 #[cfg(test)]
@@ -450,20 +415,14 @@ mod tests {
         let q = FrameQuality::new(2.5, 15.0);
         assert_eq!(q.fwhm, Some(2.5));
         assert_eq!(q.snr, Some(15.0));
-        assert!(q.has_metrics());
 
         let q_fwhm = FrameQuality::from_fwhm(3.0);
         assert_eq!(q_fwhm.fwhm, Some(3.0));
         assert_eq!(q_fwhm.snr, None);
-        assert!(q_fwhm.has_metrics());
 
         let q_snr = FrameQuality::from_snr(20.0);
         assert_eq!(q_snr.fwhm, None);
         assert_eq!(q_snr.snr, Some(20.0));
-        assert!(q_snr.has_metrics());
-
-        let q_empty = FrameQuality::default();
-        assert!(!q_empty.has_metrics());
     }
 
     #[test]

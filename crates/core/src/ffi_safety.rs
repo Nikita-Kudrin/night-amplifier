@@ -6,7 +6,7 @@
 
 use std::panic::{self, AssertUnwindSafe};
 use std::time::Duration;
-use tracing::{error, warn};
+use tracing::error;
 
 /// Error type for FFI boundary failures
 #[derive(Debug, Clone, PartialEq)]
@@ -74,93 +74,6 @@ where
             };
             error!(context = context, error = %msg, "FFI call panicked");
             Err(FfiError::Panic(format!("{}: {}", context, msg)))
-        }
-    }
-}
-
-/// Execute an FFI-calling closure that returns a Result, with panic catching
-///
-/// This combines panic catching with Result handling for cleaner error propagation.
-pub fn catch_ffi_panic_result<T, E, F>(context: &str, f: F) -> Result<T, E>
-where
-    F: FnOnce() -> Result<T, E>,
-    E: From<FfiError>,
-{
-    match catch_ffi_panic(context, f) {
-        Ok(inner_result) => inner_result,
-        Err(ffi_err) => Err(E::from(ffi_err)),
-    }
-}
-
-/// Validate that a buffer has the expected size before passing to FFI
-///
-/// Many C libraries assume buffers are correctly sized. This validates
-/// the assumption and returns a clear error if not.
-pub fn validate_buffer_size(buffer: &[u8], expected_size: usize, context: &str) -> FfiResult<()> {
-    if buffer.len() < expected_size {
-        warn!(
-            context = context,
-            expected = expected_size,
-            actual = buffer.len(),
-            "Buffer underflow detected"
-        );
-        return Err(FfiError::BufferOverflow {
-            expected: expected_size,
-            actual: buffer.len(),
-        });
-    }
-    Ok(())
-}
-
-/// Validate that dimensions will not overflow when computing buffer sizes
-///
-/// Prevents integer overflow in width * height * channels calculations
-/// that could lead to buffer overflows.
-pub fn validate_dimensions(
-    width: usize,
-    height: usize,
-    channels: usize,
-    bytes_per_sample: usize,
-) -> FfiResult<usize> {
-    width
-        .checked_mul(height)
-        .and_then(|wh| wh.checked_mul(channels))
-        .and_then(|whc| whc.checked_mul(bytes_per_sample))
-        .ok_or(FfiError::BufferOverflow {
-            expected: 0,
-            actual: usize::MAX,
-        })
-}
-
-/// Guard for ensuring FFI resources are properly cleaned up
-///
-/// Some C libraries require explicit cleanup even on error paths.
-/// This guard calls the cleanup function on drop.
-pub struct FfiCleanupGuard<F: FnOnce()> {
-    cleanup: Option<F>,
-}
-
-impl<F: FnOnce()> FfiCleanupGuard<F> {
-    /// Create a new cleanup guard
-    pub fn new(cleanup: F) -> Self {
-        Self {
-            cleanup: Some(cleanup),
-        }
-    }
-
-    /// Disarm the guard (don't call cleanup on drop)
-    ///
-    /// Use this when the operation succeeded and cleanup is not needed.
-    pub fn disarm(&mut self) {
-        self.cleanup = None;
-    }
-}
-
-impl<F: FnOnce()> Drop for FfiCleanupGuard<F> {
-    fn drop(&mut self) {
-        if let Some(cleanup) = self.cleanup.take() {
-            // Catch panics in cleanup to prevent double-panic
-            let _ = panic::catch_unwind(AssertUnwindSafe(cleanup));
         }
     }
 }
@@ -244,73 +157,6 @@ mod tests {
             }
             _ => panic!("Expected Panic error"),
         }
-    }
-
-    #[test]
-    fn test_validate_buffer_size_ok() {
-        let buffer = vec![0u8; 100];
-        assert!(validate_buffer_size(&buffer, 100, "test").is_ok());
-        assert!(validate_buffer_size(&buffer, 50, "test").is_ok());
-    }
-
-    #[test]
-    fn test_validate_buffer_size_underflow() {
-        let buffer = vec![0u8; 50];
-        let result = validate_buffer_size(&buffer, 100, "test");
-        assert!(matches!(
-            result,
-            Err(FfiError::BufferOverflow {
-                expected: 100,
-                actual: 50
-            })
-        ));
-    }
-
-    #[test]
-    fn test_validate_dimensions_ok() {
-        let result = validate_dimensions(1920, 1080, 3, 2);
-        assert_eq!(result, Ok(1920 * 1080 * 3 * 2));
-    }
-
-    #[test]
-    fn test_validate_dimensions_overflow() {
-        let result = validate_dimensions(usize::MAX, 2, 1, 1);
-        assert!(result.is_err());
-    }
-
-    #[test]
-    fn test_cleanup_guard_calls_on_drop() {
-        use std::sync::atomic::{AtomicBool, Ordering};
-        use std::sync::Arc;
-
-        let called = Arc::new(AtomicBool::new(false));
-        let called_clone = Arc::clone(&called);
-
-        {
-            let _guard = FfiCleanupGuard::new(move || {
-                called_clone.store(true, Ordering::SeqCst);
-            });
-        }
-
-        assert!(called.load(Ordering::SeqCst));
-    }
-
-    #[test]
-    fn test_cleanup_guard_disarm() {
-        use std::sync::atomic::{AtomicBool, Ordering};
-        use std::sync::Arc;
-
-        let called = Arc::new(AtomicBool::new(false));
-        let called_clone = Arc::clone(&called);
-
-        {
-            let mut guard = FfiCleanupGuard::new(move || {
-                called_clone.store(true, Ordering::SeqCst);
-            });
-            guard.disarm();
-        }
-
-        assert!(!called.load(Ordering::SeqCst));
     }
 
     #[test]

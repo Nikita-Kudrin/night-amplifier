@@ -44,78 +44,19 @@ pub mod telemetry;
 
 pub mod license;
 
-pub use background::{BackgroundConfig, BackgroundModel, BackgroundPlugin};
-pub use cfa::{CfaFrame, CfaPipeline, CfaStage};
+pub use cfa::CfaFrame;
 pub use debayer::{
-    debayer_with_config, debayer_with_pattern, CfaPattern, DebayerAlgorithm, DebayerConfig, Debayerer,
+    debayer_with_config, debayer_with_pattern, CfaPattern, DebayerAlgorithm, DebayerConfig,
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use debayer::{debayer_auto, detect_cfa_pattern};
-pub use detection::{
-    detect_stars, detect_stars_adaptive, detect_stars_adaptive_thorough, detect_stars_sigma,
-    BackgroundStats, DetectionConfig, Star, StarDetector,
-};
-pub use error::{Result, StackError};
+pub use detection::{DetectionConfig, StarDetector};
 pub use frame::{Frame, NoiseField, PixelFormat, NOISE_REDUCTION};
-pub use process::{ChildGuard, ExternalProcess};
-pub use registration::{
-    register_frames, register_frames_adaptive, AdaptiveRegistration, AdaptiveRegistrationResult,
-    AffineTransform, BrightnessVariation, FovType, ImageRegistration, RegistrationConfig,
-    RegistrationHints, Triangle, TriangleMatcher,
-};
-pub use render::{
-    apply_s_curve, asinh, asinh_stretch,
-    calculate_black_point,
-    calculate_black_points, compute_neutralization_multipliers, compute_white_balance_grid,
-    compute_white_balance_grid_with_config,     neutralize_background,
-        subtract_black_point, AutoStretchConfig, AutoStretchResult,
-    BlackPointConfig, ContrastConfig, RenderPipelineConfig,
-    ToneMappingAlgorithm, WhiteBalanceConfig,
-};
-pub use stacking::{
-    warp_frame, warp_frame_into, MasterStack, RejectionMethod, Stacker, StackingConfig,
-};
-pub use statistics::{
-    compute_image_stats, compute_image_stats_with_config, compute_luminance_stats, ChannelStats,
-    ImageStats, StatsConfig,
-};
-
-// Camera support (re-export all public types)
-pub use camera::{
-    Camera, CameraEntry, CameraError, CameraInfo, CameraProvider, CameraRegistry, CameraResult,
-    CameraStatus, CaptureConfig, DualSamplingMode, GainPresets, ImageFormat, PlayerOneCamera,
-    PlayerOneProvider, SensorMode, SensorType, ZwoCamera, ZwoProvider,
-};
-
-// Logging support
-pub use logging::{init_default_logging, init_logging, LogConfig, LogGuard, LoggingError};
-
-// FITS file support
-pub use fits::{write_fits, write_fits_u16, FitsMetadata};
-
-// Disk writer support
-pub use disk_writer::{
-    DiskWriter, DiskWriterConfig, DiskWriterError, DiskWriterHandle, FrameType, SyncGroup,
-    SyncReport, WriteRequest, QUEUE_WARNING_THRESHOLD,
-};
-
-// FFI safety utilities
-pub use ffi_safety::{
-    catch_ffi_panic, catch_ffi_panic_result, validate_buffer_size, validate_dimensions,
-    FfiCleanupGuard, FfiError, FfiResult,
-};
-
-// Planetary stacking support
-pub use planetary::{best_frames, compute_quality, AlignmentRoi, QualityMetric};
-
-// SER video file support
-pub use ser::{write_ser, SerColorId, SerHeader, SerReader, SerWriter};
-
-// Push-To navigation support
-pub use push_to::{PushToError, PushToResult};
-
-// Telemetry support (OpenTelemetry)
-pub use telemetry::{
-    is_telemetry_available, is_telemetry_default_enabled, TelemetryConfig, TelemetryError,
-    TelemetryGuard,
-};
+pub use registration::{AffineTransform, ImageRegistration};
+pub use render::{AutoStretchConfig, WhiteBalanceConfig};
+pub use stacking::{warp_frame, RejectionMethod, Stacker, StackingConfig};
+pub use statistics::{compute_image_stats, compute_image_stats_with_config, StatsConfig};
+pub use camera::{CameraInfo, ImageFormat, SensorType};
+pub use fits::FitsMetadata;
+pub use disk_writer::{DiskWriter, DiskWriterConfig};
+pub use ser::{SerColorId, SerHeader, SerWriter};

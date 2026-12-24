@@ -178,15 +178,6 @@ impl SessionStats {
     pub fn dropped(&self) -> u64 {
         self.dropped.load(Ordering::SeqCst)
     }
-
-    /// Share of delivered frames the pipeline could not take, `0.0..=1.0`; `0.0` before any
-    /// frame was delivered — no frames is no evidence, not a perfect session.
-    pub fn drop_rate(&self) -> f64 {
-        match self.delivered() {
-            0 => 0.0,
-            delivered => self.dropped() as f64 / delivered as f64,
-        }
-    }
 }
 
 #[cfg(test)]
@@ -287,25 +278,6 @@ mod tests {
         stats.record_rejection("stars far larger than the session median");
         stats.record_rejection("trailed");
         assert_eq!(stats.last_rejection_reason().as_deref(), Some("trailed"));
-    }
-
-    /// The count alone is not the number an observer needs: 40 drops is a ruined evening
-    /// at 30 s subs and a rounding error at 100 ms.
-    #[test]
-    fn the_drop_rate_is_a_share_of_what_the_camera_delivered() {
-        let stats = SessionStats::default();
-        assert_eq!(stats.drop_rate(), 0.0, "no frames is no evidence");
-        for _ in 0..100 {
-            stats.frame_delivered();
-        }
-        for _ in 0..35 {
-            stats.frame_dropped();
-        }
-        assert!((stats.drop_rate() - 0.35).abs() < 1e-9);
-
-        let fresh = SessionStats::default();
-        fresh.frame_dropped();
-        assert_eq!(fresh.drop_rate(), 0.0, "a drop with nothing delivered divides by nothing");
     }
 
     #[test]

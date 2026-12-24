@@ -85,44 +85,6 @@ impl AffineTransform {
         (x_orig, y_orig)
     }
 
-    /// Returns the transformation as a 3x3 matrix (row-major).
-    ///
-    /// ```text
-    /// | m[0] m[1] m[2] |   | cos·s  -sin·s  tx |
-    /// | m[3] m[4] m[5] | = | sin·s   cos·s  ty |
-    /// | m[6] m[7] m[8] |   |   0       0     1 |
-    /// ```
-    pub fn to_matrix(&self) -> [f32; 9] {
-        let cos_r = self.rotation.cos();
-        let sin_r = self.rotation.sin();
-        let s = self.scale;
-
-        [
-            s * cos_r,
-            -s * sin_r,
-            self.tx,
-            s * sin_r,
-            s * cos_r,
-            self.ty,
-            0.0,
-            0.0,
-            1.0,
-        ]
-    }
-
-    /// Creates a transform from a 3x3 matrix (row-major).
-    pub fn from_matrix(m: &[f32; 9]) -> Self {
-        let rotation = m[3].atan2(m[0]);
-        let scale = (m[0] * m[0] + m[3] * m[3]).sqrt();
-
-        Self {
-            rotation,
-            scale,
-            tx: m[2],
-            ty: m[5],
-        }
-    }
-
     /// Computes the residual error for a star pair after transformation.
     pub fn residual(&self, src: &Star, dst: &Star) -> f32 {
         let (tx, ty) = self.transform_point(src.x, src.y);
@@ -175,18 +137,6 @@ mod tests {
     }
 
     #[test]
-    fn test_matrix_roundtrip() {
-        let original = AffineTransform::new(PI / 4.0, 1.0, 10.0, -5.0);
-        let matrix = original.to_matrix();
-        let recovered = AffineTransform::from_matrix(&matrix);
-
-        assert!((original.rotation - recovered.rotation).abs() < 1e-5);
-        assert!((original.scale - recovered.scale).abs() < 1e-5);
-        assert!((original.tx - recovered.tx).abs() < 1e-5);
-        assert!((original.ty - recovered.ty).abs() < 1e-5);
-    }
-
-    #[test]
     fn test_transform_residual() {
         let transform = AffineTransform::identity();
         let src = Star::new(100.0, 100.0, 1000.0, 0.9, 50.0);
@@ -199,25 +149,6 @@ mod tests {
     use proptest::prelude::*;
 
     proptest! {
-        #[test]
-        fn prop_matrix_roundtrip(
-            rotation in -PI..PI,
-            scale in 0.1f32..10.0f32,
-            tx in -1000.0f32..1000.0f32,
-            ty in -1000.0f32..1000.0f32
-        ) {
-            let original = AffineTransform::new(rotation, scale, tx, ty);
-            let matrix = original.to_matrix();
-            let recovered = AffineTransform::from_matrix(&matrix);
-
-            let r_diff = (original.rotation - recovered.rotation).abs();
-            let r_diff = r_diff.min(2.0 * PI - r_diff);
-            prop_assert!(r_diff < 1e-3);
-            prop_assert!((original.scale - recovered.scale).abs() < 1e-3);
-            prop_assert!((original.tx - recovered.tx).abs() < 1e-3);
-            prop_assert!((original.ty - recovered.ty).abs() < 1e-3);
-        }
-
         #[test]
         fn prop_inverse_transform(
             rotation in -PI..PI,
@@ -240,7 +171,6 @@ mod tests {
             val in proptest::num::f32::ANY
         ) {
             let t = AffineTransform::new(f32::NAN, val, f32::INFINITY, f32::NEG_INFINITY);
-            let _ = t.to_matrix();
             let _ = t.transform_point(val, val);
             let _ = t.inverse_transform_point(val, val);
         }

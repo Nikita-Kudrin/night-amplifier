@@ -558,9 +558,9 @@ stay native): a 26 MP frame blacked out GPUs with a 4096 texture limit and cost 
 reads it as the generated `SERVER_MAX_STREAM_EDGE` and also cuts a source to the GPU's `MAX_TEXTURE_SIZE`, keeping the
 canvas at the frame's size so geometry stays in stream pixels.
 
-### Lossless LZ4 (SA08/SA09) — `/ws/eyepiece`
+### Lossless LZ4 (SA09) — `/ws/eyepiece`
 
-Lossless (beyond 8-bit) for the `/eyepiece` view; SA09 chunks it for parallel LZ4; WebGL with Canvas2D
+Lossless for the `/eyepiece` view, in row stripes compressed in parallel; WebGL with Canvas2D
 fallback. It runs all night on a kiosk with nobody to reload it, so the page bounds its work per frame. Image
 sockets take `arraybuffer` (a Blob was one more copy). `useImageStream` decodes into two buffers in turn, never the
 one on screen (3008² was 27 MB of garbage a frame); a page that falls behind is paced by the server's newest-frame
@@ -572,7 +572,8 @@ two such reloads in 5 min and the next load draws with Canvas2D, rather than rel
 (published in the separate DIY manual).
 
 ```
-Magic "SA08" (4B) | Width u32 LE | Height u32 LE | Compressed size u32 LE | LZ4 RGB8 payload
+Magic "SA09" (4B) | Width u32 LE | Height u32 LE | Payload size u32 LE | Stripe count u32 LE
+per stripe: Compressed size u32 LE | Size u32 LE, then every stripe's LZ4 RGB8 block
 ```
 
 **Downsampling** area-averages down to the configured box (`render::display::axis_taps`: a 1 px tent per source sample,

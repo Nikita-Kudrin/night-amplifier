@@ -84,7 +84,6 @@ impl MasterStack {
         }
 
         self.frame_count = subs.len();
-        self.frame_qualities = qualities.to_vec();
         Ok(())
     }
 

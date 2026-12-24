@@ -306,7 +306,7 @@ mod tests {
             })
             .collect();
 
-        let config = RegistrationConfig::default().with_max_residual(5.0);
+        let config = RegistrationConfig { max_residual: 5.0, ..RegistrationConfig::default() };
         let registration = ImageRegistration::new(config);
         let transform = registration.register(&ref_stars, &tgt_stars).unwrap();
 
@@ -337,7 +337,7 @@ mod tests {
 
         tgt_stars.push(Star::new(500.0, 500.0, 1000.0, 0.95, 100.0));
 
-        let config = RegistrationConfig::default().with_ransac(true);
+        let config = RegistrationConfig { use_ransac: true, ..RegistrationConfig::default() };
         let registration = ImageRegistration::new(config);
         let transform = registration.register(&ref_stars, &tgt_stars).unwrap();
 

@@ -114,7 +114,8 @@ impl CfaFrame {
         debayerer.debayer(&self.frame)
     }
 
-    /// The frame without demosaicing — for callers that want the mosaic itself.
+    /// The frame without demosaicing, for tests that want the mosaic itself.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn into_frame(self) -> Frame {
         self.frame
     }
@@ -139,18 +140,6 @@ impl CfaPlanes {
     #[inline]
     pub fn count(&self) -> usize {
         self.step * self.step
-    }
-
-    /// Number of samples of one site along a row.
-    #[inline]
-    pub fn plane_width(&self, x0: usize) -> usize {
-        self.width.saturating_sub(x0).div_ceil(self.step)
-    }
-
-    /// Number of samples of one site down a column.
-    #[inline]
-    pub fn plane_height(&self, y0: usize) -> usize {
-        self.height.saturating_sub(y0).div_ceil(self.step)
     }
 
     /// Origin parities of every colour site, in `(x0, y0)` order.
@@ -338,15 +327,6 @@ mod tests {
         assert_eq!(planes.step, 1);
         assert_eq!(planes.count(), 1);
         assert_eq!(planes.origins().collect::<Vec<_>>(), vec![(0, 0)]);
-    }
-
-    #[test]
-    fn odd_dimensions_split_unevenly_between_sites() {
-        let planes = mosaic_frame(7, 5).planes().unwrap();
-        assert_eq!(planes.plane_width(0), 4);
-        assert_eq!(planes.plane_width(1), 3);
-        assert_eq!(planes.plane_height(0), 3);
-        assert_eq!(planes.plane_height(1), 2);
     }
 
     #[test]

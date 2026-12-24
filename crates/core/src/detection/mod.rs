@@ -15,7 +15,7 @@ mod doubling;
 pub mod luminance;
 mod star;
 
-pub use adaptive::{detect_stars_adaptive, detect_stars_adaptive_thorough};
+pub use adaptive::detect_stars_adaptive;
 pub use background::BackgroundStats;
 pub use config::DetectionConfig;
 pub use detector::StarDetector;
@@ -29,11 +29,6 @@ use crate::frame::Frame;
 /// Convenience function to detect stars with default settings
 pub fn detect_stars(frame: &Frame) -> Result<Vec<Star>> {
     StarDetector::with_defaults().detect(frame)
-}
-
-/// Convenience function to detect stars with custom sigma threshold
-pub fn detect_stars_sigma(frame: &Frame, sigma: f32) -> Result<Vec<Star>> {
-    StarDetector::new(DetectionConfig::default().with_sigma(sigma)).detect(frame)
 }
 
 /// Computes the median FWHM from a list of detected stars.

@@ -48,13 +48,4 @@ impl PixelFormat {
             PixelFormat::Bayer8 | PixelFormat::Bayer16 | PixelFormat::Bayer16Be
         )
     }
-
-    /// Returns the number of channels in the raw data for this format
-    #[inline]
-    pub const fn raw_channels(self) -> usize {
-        match self {
-            PixelFormat::Bayer8 | PixelFormat::Bayer16 | PixelFormat::Bayer16Be => 1,
-            _ => 0, // Caller specifies channels for RGB formats
-        }
-    }
 }

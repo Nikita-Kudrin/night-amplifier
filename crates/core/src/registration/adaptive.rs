@@ -89,28 +89,6 @@ impl AdaptiveRegistration {
         }
     }
 
-    /// Creates adaptive registration with full config set (slower but more thorough).
-    pub fn thorough() -> Self {
-        Self {
-            configs: vec![
-                ("default".to_string(), RegistrationConfig::default()),
-                ("wide_field".to_string(), RegistrationConfig::wide_field()),
-                (
-                    "narrow_field".to_string(),
-                    RegistrationConfig::narrow_field(),
-                ),
-                ("robust".to_string(), RegistrationConfig::robust()),
-                ("permissive".to_string(), RegistrationConfig::permissive()),
-            ],
-        }
-    }
-
-    /// Adds a custom configuration to try.
-    pub fn with_config(mut self, name: &str, config: RegistrationConfig) -> Self {
-        self.configs.push((name.to_string(), config));
-        self
-    }
-
     /// Registers with no idea where the sub lies: [`Self::register_near`] without a prior.
     pub fn register(
         &self,
@@ -248,25 +226,6 @@ impl AdaptiveRegistration {
         }
     }
 
-    /// Registers with hints about the expected image characteristics.
-    pub fn register_with_hints(
-        &self,
-        ref_stars: &[Star],
-        tgt_stars: &[Star],
-        hints: &RegistrationHints,
-    ) -> Result<AdaptiveRegistrationResult> {
-        let mut prioritized_configs = Vec::new();
-
-        let hint_config = hints.to_config();
-        prioritized_configs.push(("hint_based".to_string(), hint_config));
-        prioritized_configs.extend(self.configs.clone());
-
-        let adaptive = AdaptiveRegistration {
-            configs: prioritized_configs,
-        };
-        adaptive.register(ref_stars, tgt_stars)
-    }
-
     fn compute_diagnostics(
         &self,
         ref_stars: &[Star],
@@ -307,99 +266,6 @@ fn record(result: AdaptiveRegistrationResult) -> AdaptiveRegistrationResult {
     span.record("attempts", result.attempts);
     span.record("credible", result.is_credible());
     result
-}
-
-/// Hints about image characteristics to guide registration.
-#[derive(Debug, Clone, Default)]
-pub struct RegistrationHints {
-    /// Expected field of view type.
-    pub fov_type: FovType,
-    /// Whether clouds or obstructions might be present.
-    pub has_obstructions: bool,
-    /// Whether significant field rotation is expected.
-    pub has_rotation: bool,
-    /// Whether satellite trails might be present.
-    pub has_satellites: bool,
-    /// Expected brightness variation.
-    pub brightness_variation: BrightnessVariation,
-}
-
-impl RegistrationHints {
-    /// Creates default hints.
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Sets FOV type hint.
-    pub fn with_fov(mut self, fov: FovType) -> Self {
-        self.fov_type = fov;
-        self
-    }
-
-    /// Sets obstruction hint.
-    pub fn with_obstructions(mut self, has: bool) -> Self {
-        self.has_obstructions = has;
-        self
-    }
-
-    /// Sets rotation hint.
-    pub fn with_rotation(mut self, has: bool) -> Self {
-        self.has_rotation = has;
-        self
-    }
-
-    /// Converts hints to a registration configuration.
-    pub(crate) fn to_config(&self) -> RegistrationConfig {
-        let mut config = match self.fov_type {
-            FovType::Wide => RegistrationConfig::wide_field(),
-            FovType::Standard => RegistrationConfig::default(),
-            FovType::Narrow => RegistrationConfig::narrow_field(),
-        };
-
-        if self.has_obstructions || self.has_satellites {
-            config.use_ransac = true;
-            config.ransac_iterations = 200;
-            config.ransac_threshold *= 1.5;
-            config.descriptor_tolerance *= 1.5;
-        }
-
-        match self.brightness_variation {
-            BrightnessVariation::Stable => {}
-            BrightnessVariation::Moderate => {
-                config.max_residual *= 1.5;
-            }
-            BrightnessVariation::High => {
-                config.max_residual *= 2.0;
-                config.min_matches = 3.max(config.min_matches - 1);
-            }
-        }
-
-        config
-    }
-}
-
-/// Field of view type hint.
-#[derive(Debug, Clone, Copy, Default)]
-pub enum FovType {
-    /// Wide field (> 2 degrees).
-    Wide,
-    /// Standard field.
-    #[default]
-    Standard,
-    /// Narrow field (< 0.5 degrees).
-    Narrow,
-}
-
-/// Brightness variation hint.
-#[derive(Debug, Clone, Copy, Default)]
-pub enum BrightnessVariation {
-    /// Stable brightness.
-    #[default]
-    Stable,
-    /// Some variation (thin clouds, etc.).
-    Moderate,
-    /// High variation (clouds rolling, etc.).
-    High,
 }
 
 /// Gets correspondences from a transform (for diagnostics).
@@ -506,18 +372,6 @@ mod tests {
             residual.is_infinite(),
             "no correspondences must not read as a perfect fit: {residual}"
         );
-    }
-
-    #[test]
-    fn test_hints_config_generation() {
-        let hints = RegistrationHints::new()
-            .with_fov(FovType::Wide)
-            .with_obstructions(true);
-
-        let config = hints.to_config();
-
-        assert!(config.use_ransac);
-        assert_eq!(config.ransac_iterations, 200);
     }
 
     /// Deterministic pseudo-random stars inside `(x0, y0)..(x0 + size, y0 + size)`.

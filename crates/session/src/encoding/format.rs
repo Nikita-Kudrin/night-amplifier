@@ -1,14 +1,3 @@
-/// Binary header magic number for RGB8+LZ4 stream format (legacy single-block)
-///
-/// Header layout (16 bytes):
-/// - bytes 0-3:   Magic number "SA08" (0x53413038)
-/// - bytes 4-7:   Width (u32, little-endian)
-/// - bytes 8-11:  Height (u32, little-endian)
-/// - bytes 12-15: Compressed size (u32, little-endian)
-///
-/// Followed by LZ4-compressed RGB8 pixel data (3 bytes per pixel)
-pub const RGB8_MAGIC: u32 = 0x53413038; // "SA08" in little-endian
-
 /// Binary header magic number for chunked RGB8+LZ4 stream format
 ///
 /// Header (20 bytes):

@@ -60,11 +60,6 @@ impl Stacker {
         Self::new(width, height, channels, StackingConfig::default())
     }
 
-    /// Sets the border value used for warping.
-    pub fn set_border_value(&mut self, value: f32) {
-        self.border_value = value;
-    }
-
     /// Adds the reference frame (no warping needed).
     ///
     /// Uses default quality (equal weight). For weighted stacking,
@@ -168,11 +163,6 @@ impl Stacker {
             sub.overwrite(&self.warp_buffer)?;
         }
         self.stack.restack(subs, qualities, self.border_value)
-    }
-
-    /// Returns the frame quality metrics for all accumulated frames.
-    pub fn frame_qualities(&self) -> &[FrameQuality] {
-        self.stack.frame_qualities()
     }
 
     /// Returns the number of frames in the stack.

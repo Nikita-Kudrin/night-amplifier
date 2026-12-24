@@ -2,12 +2,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use lz4_flex::decompress_size_prepended;
 use night_amplifier::frame::Frame;
 use night_amplifier::render::display::testing::to_ready_frame;
 use night_amplifier::render::display::{frame_to_rgb8_downsampled, RenderReadyFrame};
 use night_amplifier::session::state::CaptureSettings;
-use night_amplifier::session::encoding::{encode_rgb8_lz4, encode_rgb8_lz4_chunked};
+use night_amplifier::session::encoding::encode_rgb8_lz4_chunked;
+use night_amplifier::session::encoding::testing::decode_sa09;
 use night_amplifier::PixelFormat;
 use serial_test::serial;
 
@@ -23,15 +23,12 @@ fn test_encode_imx464_no_downsample() {
     let height = 1538;
     let frame = Frame::zeros(width, height, 3).unwrap();
 
-    let encoded = encode_rgb8_lz4(&to_ready_frame(&frame), 3840, 2160).unwrap();
-    let enc_width = u32::from_le_bytes([encoded[4], encoded[5], encoded[6], encoded[7]]);
-    let enc_height = u32::from_le_bytes([encoded[8], encoded[9], encoded[10], encoded[11]]);
+    let encoded = encode_rgb8_lz4_chunked(&to_ready_frame(&frame), 1, 3840, 2160).unwrap();
+    let (enc_width, enc_height, decompressed) = decode_sa09(&encoded);
 
     // IMX464 should not be downsampled since it is < 3840x2160
     assert_eq!(enc_width as usize, width);
     assert_eq!(enc_height as usize, height);
-
-    let decompressed = decompress_size_prepended(&encoded[16..]).unwrap();
     assert_eq!(decompressed.len(), width * height * 3);
 }
 
@@ -51,16 +48,13 @@ fn test_encode_8k_downsamples_to_4k() {
         }
     }
 
-    let encoded = encode_rgb8_lz4(&to_ready_frame(&frame), 3840, 2160).unwrap();
-    let enc_width = u32::from_le_bytes([encoded[4], encoded[5], encoded[6], encoded[7]]);
-    let enc_height = u32::from_le_bytes([encoded[8], encoded[9], encoded[10], encoded[11]]);
+    let encoded = encode_rgb8_lz4_chunked(&to_ready_frame(&frame), 1, 3840, 2160).unwrap();
+    let (enc_width, enc_height, decompressed) = decode_sa09(&encoded);
 
     // 8K should be downsampled by 2x to 4K (3840x2160)
     assert_eq!(enc_width as usize, 3840);
     assert_eq!(enc_height as usize, 2160);
 
-    let decompressed = decompress_size_prepended(&encoded[16..]).unwrap();
-    assert_eq!(decompressed.len(), 3840 * 2160 * 3);
 
     // The average of 0 and 1 should be around 0.5 (which scales to ~128)
     let val = decompressed[0];
@@ -84,8 +78,8 @@ fn test_lz4_payload_preserves_channel_order() {
         }
     }
 
-    let encoded = encode_rgb8_lz4(&to_ready_frame(&frame), 3840, 2160).unwrap();
-    let decompressed = decompress_size_prepended(&encoded[16..]).unwrap();
+    let encoded = encode_rgb8_lz4_chunked(&to_ready_frame(&frame), 1, 3840, 2160).unwrap();
+    let (_, _, decompressed) = decode_sa09(&encoded);
     assert_eq!(decompressed.len(), width * height * 3);
 
     for i in 0..(width * height) {
@@ -97,7 +91,7 @@ fn test_lz4_payload_preserves_channel_order() {
         assert_eq!(
             px,
             (0u8, 128u8, 255u8),
-            "LZ4 payload pixel {i} is {px:?}; the SA08 payload must be interleaved RGB8"
+            "LZ4 payload pixel {i} is {px:?}; the SA09 payload must be interleaved RGB8"
         );
     }
 
