@@ -8,8 +8,8 @@ use shim::Camera as POACamera;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
-use super::device_lost::tolerate_unsupported;
 use super::error::{CameraError, CameraResult};
+use super::sdk_call::{sdk_call, sdk_reading};
 use super::traits::{Camera, CameraProvider};
 use super::exposure::{ExposureLoop, SdkExposure};
 use super::types::{CameraInfo, CameraStatus, CaptureConfig, GainPresets, RawFrame};
@@ -89,8 +89,7 @@ impl CameraProvider for PlayerOneProvider {
     }
 
     fn list_cameras(&self) -> CameraResult<Vec<CameraInfo>> {
-        let descriptions = catch_ffi_panic("PlayerOne::list_cameras", POACamera::all_cameras)
-            .map_err(CameraError::from)?;
+        let descriptions = catch_ffi_panic("PlayerOne::list_cameras", POACamera::all_cameras)?;
         Ok(descriptions
             .iter()
             .map(camera_info_from_description)
@@ -126,8 +125,7 @@ impl PlayerOneCamera {
     }
 
     pub fn open(index: usize) -> CameraResult<Self> {
-        let descriptions = catch_ffi_panic("PlayerOne::open::all_cameras", POACamera::all_cameras)
-            .map_err(CameraError::from)?;
+        let descriptions = catch_ffi_panic("PlayerOne::open::all_cameras", POACamera::all_cameras)?;
         if descriptions.is_empty() {
             return Err(CameraError::NoCamerasFound);
         }
@@ -141,9 +139,9 @@ impl PlayerOneCamera {
         let description = descriptions.into_iter().nth(index).unwrap();
         let mut info = camera_info_from_description(&description);
 
-        let mut camera = catch_ffi_panic("PlayerOne::open::description.open", || description.open())
-            .map_err(CameraError::from)?
-            .map_err(|e| CameraError::OpenFailed(format!("{:?}", e)))?;
+        let mut camera = sdk_call("PlayerOne::open::description.open", CameraError::OpenFailed, || {
+            description.open()
+        })?;
 
         info.sensor_modes = sensor_mode::list_sensor_modes(camera.id());
         info.has_dew_heater = camera.is_config_supported(ffi_types::POAConfig::POA_HEATER_POWER);
@@ -177,62 +175,28 @@ impl Camera for PlayerOneCamera {
     }
 
     fn status(&self) -> CameraResult<CameraStatus> {
-        // Every read here goes through `tolerate_unsupported`: a parameter this
-        // model does not expose falls back, but a lost device propagates so the
-        // fault detector can see it. See `camera::device_lost`.
-        let temperature = tolerate_unsupported(
-            catch_ffi_panic("PlayerOne::temperature", || self.camera.temperature())
-                .map_err(CameraError::from)?,
-            0.0,
-        )? as f64;
+        let temperature = sdk_reading("PlayerOne::temperature", 0.0, || self.camera.temperature())? as f64;
 
-        let current_gain = tolerate_unsupported(
-            catch_ffi_panic("PlayerOne::gain", || self.camera.gain()).map_err(CameraError::from)?,
-            (0, false),
-        )?
-        .0 as i32;
+        let current_gain = sdk_reading("PlayerOne::gain", (0, false), || self.camera.gain())?.0 as i32;
 
-        let current_offset = tolerate_unsupported(
-            catch_ffi_panic("PlayerOne::offset", || self.camera.offset())
-                .map_err(CameraError::from)?,
-            0,
-        )? as i32;
+        let current_offset = sdk_reading("PlayerOne::offset", 0, || self.camera.offset())? as i32;
 
-        let current_exposure_us = tolerate_unsupported(
-            catch_ffi_panic("PlayerOne::exposure", || self.camera.exposure())
-                .map_err(CameraError::from)?,
-            (0, false),
-        )?
-        .0 as u64;
+        let current_exposure_us = sdk_reading("PlayerOne::exposure", (0, false), || self.camera.exposure())?.0 as u64;
 
         let cooler_power = if self.info.has_cooler {
-            Some(tolerate_unsupported(
-                catch_ffi_panic("PlayerOne::cooler_power", || self.camera.cooler_power())
-                    .map_err(CameraError::from)?,
-                0,
-            )? as f64)
+            Some(sdk_reading("PlayerOne::cooler_power", 0, || self.camera.cooler_power())? as f64)
         } else {
             None
         };
 
         let cooler_on = if self.info.has_cooler {
-            tolerate_unsupported(
-                catch_ffi_panic("PlayerOne::cooler", || self.camera.cooler())
-                    .map_err(CameraError::from)?,
-                false,
-            )?
+            sdk_reading("PlayerOne::cooler", false, || self.camera.cooler())?
         } else {
             false
         };
 
         let dew_heater_on = if self.info.has_dew_heater {
-            tolerate_unsupported(
-                catch_ffi_panic("PlayerOne::dew_heater_power", || {
-                    self.camera.dew_heater_power()
-                })
-                .map_err(CameraError::from)?,
-                0,
-            )? > 0
+            sdk_reading("PlayerOne::dew_heater_power", 0, || self.camera.dew_heater_power())? > 0
         } else {
             false
         };
@@ -262,11 +226,8 @@ impl Camera for PlayerOneCamera {
             return Err(CameraError::ParameterNotSupported("dew_heater".to_string()));
         }
         let power_val = if enabled { power as i64 } else { 0 };
-        catch_ffi_panic("PlayerOne::set_dew_heater_power", || {
-            self.camera.set_dew_heater_power(power_val)
-        })
-        .map_err(CameraError::from)?
-        .map_err(|e| CameraError::ParameterNotSupported(format!("dew_heater: {:?}", e)))
+        let refused = |e| CameraError::ParameterNotSupported(format!("dew_heater: {e}"));
+        sdk_call("PlayerOne::set_dew_heater_power", refused, || self.camera.set_dew_heater_power(power_val))
     }
 
     fn capture(&mut self, config: &CaptureConfig) -> CameraResult<RawFrame> {

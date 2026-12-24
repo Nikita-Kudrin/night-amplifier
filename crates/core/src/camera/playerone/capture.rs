@@ -12,6 +12,7 @@ use tracing::{debug, warn};
 
 use super::super::error::{CameraError, CameraResult};
 use super::super::exposure::{Acquisition, Poll, Progress, SdkExposure};
+use super::super::sdk_call::{sdk_call, sdk_setting};
 use super::super::types::{CameraInfo, CaptureConfig, ImageFormat};
 use super::sensor_mode;
 use crate::ffi_safety::catch_ffi_panic;
@@ -21,69 +22,28 @@ pub fn apply_config(
     config: &CaptureConfig,
     info: &CameraInfo,
 ) -> CameraResult<()> {
-    // Set exposure time
     let exposure_us = config.exposure_us;
-    catch_ffi_panic("PlayerOne::set_exposure", || {
-        camera.set_exposure(exposure_us as i64, false)
-    })
-    .map_err(CameraError::from)?
-    .map_err(|e| CameraError::SdkError {
-        code: -1,
-        message: format!("Failed to set exposure: {:?}", e),
-    })?;
+    sdk_setting("PlayerOne::set_exposure", "exposure", || camera.set_exposure(exposure_us as i64, false))?;
 
-    // Set gain
     let gain = config.gain;
-    catch_ffi_panic("PlayerOne::set_gain", || {
-        camera.set_gain(gain as i64, false)
-    })
-    .map_err(CameraError::from)?
-    .map_err(|e| CameraError::SdkError {
-        code: -1,
-        message: format!("Failed to set gain: {:?}", e),
-    })?;
+    sdk_setting("PlayerOne::set_gain", "gain", || camera.set_gain(gain as i64, false))?;
 
-    // Set offset
     let offset = config.offset;
-    catch_ffi_panic("PlayerOne::set_offset", || camera.set_offset(offset as i64))
-        .map_err(CameraError::from)?
-        .map_err(|e| CameraError::SdkError {
-            code: -1,
-            message: format!("Failed to set offset: {:?}", e),
-        })?;
+    sdk_setting("PlayerOne::set_offset", "offset", || camera.set_offset(offset as i64))?;
 
-    // Set binning
     let bin = config.bin;
-    catch_ffi_panic("PlayerOne::set_bin", || camera.set_bin(bin as u32))
-        .map_err(CameraError::from)?
-        .map_err(|e| CameraError::SdkError {
-            code: -1,
-            message: format!("Failed to set binning: {:?}", e),
-        })?;
+    sdk_setting("PlayerOne::set_bin", "binning", || camera.set_bin(bin as u32))?;
 
-    // Set image format
     let format: POAImgFormat = match config.format {
         ImageFormat::Raw8 => POAImgFormat::POA_RAW8,
         ImageFormat::Raw16 => POAImgFormat::POA_RAW16,
         ImageFormat::Rgb24 => POAImgFormat::POA_RGB24,
     };
-    catch_ffi_panic("PlayerOne::set_image_format", || {
-        camera.set_image_format(format)
-    })
-    .map_err(CameraError::from)?
-    .map_err(|e| CameraError::SdkError {
-        code: -1,
-        message: format!("Failed to set image format: {:?}", e),
-    })?;
+    sdk_setting("PlayerOne::set_image_format", "image format", || camera.set_image_format(format))?;
 
     let (start_x, start_y, width, height) = config.frame_window(info);
     let roi = Roi { start_x, start_y, width, height };
-    catch_ffi_panic("PlayerOne::set_roi", || camera.set_roi(&roi))
-        .map_err(CameraError::from)?
-        .map_err(|e| CameraError::SdkError {
-            code: -1,
-            message: format!("Failed to set ROI: {:?}", e),
-        })?;
+    sdk_setting("PlayerOne::set_roi", "ROI", || camera.set_roi(&roi))?;
 
     if !info.sensor_modes.is_empty() {
         apply_sensor_mode(camera, config, info);
@@ -151,23 +111,15 @@ impl SdkExposure for PlayerOneExposure<'_> {
     }
 
     fn set_target_temperature(&mut self, temp_c: f64) -> CameraResult<()> {
-        if !self.info.has_cooler {
-            return Err(CameraError::ParameterNotSupported("cooler".to_string()));
-        }
-        catch_ffi_panic("PlayerOne::set_target_temperature", || {
+        self.info.require_cooler()?;
+        sdk_call("PlayerOne::set_target_temperature", CameraError::CoolingFailed, || {
             self.camera.set_target_temperature(temp_c as i64)
         })
-        .map_err(CameraError::from)?
-        .map_err(|e| CameraError::CoolingFailed(format!("{:?}", e)))
     }
 
     fn set_cooler(&mut self, enabled: bool) -> CameraResult<()> {
-        if !self.info.has_cooler {
-            return Err(CameraError::ParameterNotSupported("cooler".to_string()));
-        }
-        catch_ffi_panic("PlayerOne::set_cooler", || self.camera.set_cooler(enabled))
-            .map_err(CameraError::from)?
-            .map_err(|e| CameraError::CoolingFailed(format!("{:?}", e)))
+        self.info.require_cooler()?;
+        sdk_call("PlayerOne::set_cooler", CameraError::CoolingFailed, || self.camera.set_cooler(enabled))
     }
 
     fn start(&mut self, acquisition: Acquisition) -> CameraResult<()> {
@@ -175,9 +127,7 @@ impl SdkExposure for PlayerOneExposure<'_> {
             Acquisition::Stream => (false, "PlayerOne::start_exposure(false)"),
             Acquisition::Single => (true, "PlayerOne::start_exposure(true)"),
         };
-        catch_ffi_panic(context, || self.camera.start_exposure(single))
-            .map_err(CameraError::from)?
-            .map_err(|e| CameraError::ExposureFailed(format!("{:?}", e)))
+        sdk_call(context, CameraError::ExposureFailed, || self.camera.start_exposure(single))
     }
 
     fn abort(&mut self, _acquisition: Acquisition) {
@@ -241,8 +191,6 @@ impl SdkExposure for PlayerOneExposure<'_> {
     }
 
     fn finish_single(&mut self) -> CameraResult<()> {
-        catch_ffi_panic("PlayerOne::stop_exposure", || self.camera.stop_exposure())
-            .map_err(CameraError::from)?
-            .map_err(|e| CameraError::ExposureFailed(format!("{:?}", e)))
+        sdk_call("PlayerOne::stop_exposure", CameraError::ExposureFailed, || self.camera.stop_exposure())
     }
 }
