@@ -1,4 +1,3 @@
-use std::sync::mpsc;
 use std::sync::Arc;
 use std::time::Duration;
 use tracing::{debug, info};
@@ -11,7 +10,7 @@ use night_amplifier_core::frame::{Frame, NoiseField};
 use crate::state::{AppState, CameraRole, CaptureSettings, ShownStack, StackingType, SubVerdict};
 use night_amplifier_core::telemetry::metrics as telemetry_metrics;
 
-use super::channel::{CapturedFrame, QueueDepth, StackedFrame};
+use super::channel::{CapturedFrame, DepthReceiver, DepthSender, Offered, StackedFrame};
 use super::field_solve::{self, FieldSolve};
 use super::frame_gate::{RejectionReason, Restacked};
 use super::context::{LiveStackError, LiveStacker, StackingCarryover};
@@ -21,24 +20,13 @@ use super::wanderer::Wanderer;
 use super::storage::{FinalStack, StackEnd};
 use super::{pipeline, solving, storage};
 
-/// The channel ends the stacking task owns, with the depth counters that shadow them.
-///
-/// Grouped rather than passed one by one: a channel and its counter are only correct
-/// together — incremented before the send, given back when the send did not happen — so
-/// keeping them apart invites exactly the desync [`QueueDepth`] documents. `CaptureTask`
-/// takes its pair the same way.
+/// The channel ends the stacking task owns.
 pub struct StackingChannels {
     /// Incoming captured frames.
-    pub stacking_rx: mpsc::Receiver<CapturedFrame>,
-    /// Depth of the channel behind `stacking_rx`, decremented per message taken.
-    pub stacking_depth: QueueDepth,
-    /// Outgoing display frames.
-    pub render_tx: mpsc::SyncSender<StackedFrame>,
-    /// Depth of the channel in front of `render_tx`. Read as well as written: it is
-    /// what `want_display` gates on.
-    pub render_depth: QueueDepth,
-    /// Slots in that channel, so its depth can be reported as a fraction.
-    pub render_capacity: usize,
+    pub captured: DepthReceiver<CapturedFrame>,
+    /// Outgoing display frames. Its depth is read too: a display copy is only built when
+    /// the render task has nothing queued.
+    pub render: DepthSender<StackedFrame>,
 }
 
 /// Stacking pipeline running on a dedicated OS thread. Receives captured frames, runs
@@ -55,14 +43,6 @@ pub fn run_stacking_task(
     rt: tokio::runtime::Handle,
     carryover: Option<StackingCarryover>,
 ) {
-    let StackingChannels {
-        stacking_rx,
-        stacking_depth,
-        render_tx,
-        render_depth,
-        render_capacity,
-    } = channels;
-
     debug!(resumed = carryover.is_some(), "Stacking task started");
 
     let mut slews_seen = carryover.as_ref().map_or_else(|| state.mount.slews_seen(), |carried| carried.slews_seen);
@@ -77,10 +57,7 @@ pub fn run_stacking_task(
     let mut cfa_stage = CfaStage::default();
     let mut drain = StopDrain::new(STOP_DRAIN);
 
-    while let Ok(msg) = stacking_rx.recv() {
-        // One per message taken, before any work on it: the reported depth is what the
-        // capture thread is waiting behind, not what it was when this frame arrived.
-        stacking_depth.taken();
+    while let Some(msg) = channels.captured.recv() {
         if !drain.admits(state.cancelled_for()) {
             continue;
         }
@@ -152,7 +129,7 @@ pub fn run_stacking_task(
             // Checked here rather than inside the pipeline functions so all three modes
             // answer it the same way, and read once per iteration so the decision cannot
             // change under the pipeline mid-frame.
-            let want_display = render_depth.pending() == 0;
+            let want_display = channels.render.is_idle();
 
             // A stack about to be built from nothing is a new field as far as the
             // background's catalog protection knows.
@@ -242,15 +219,11 @@ pub fn run_stacking_task(
             crop,
             star_fwhm: stacker.as_deref().and_then(|stacker| stacker.star_fwhm()),
         };
-        if !send_to_render(&render_tx, &render_depth, render_msg) {
+        if channels.render.offer(render_msg) == Offered::Closed {
             debug!("Render channel disconnected, stopping stacking task");
             break;
         }
-        telemetry_metrics::record_pipeline_queue_depth(
-            "stacking_to_render",
-            render_depth.pending() as u64,
-            render_capacity as u64,
-        );
+        channels.render.report_depth();
     }
 
     drain.finish();
@@ -443,33 +416,6 @@ fn offer_solves(
             solving::SolveSource::Main,
             taken,
         );
-    }
-}
-
-/// Offers a display frame without blocking; dropped if the render task is busy. `false`
-/// once the render task is gone.
-fn send_to_render(render_tx: &mpsc::SyncSender<StackedFrame>, render_depth: &QueueDepth, render_msg: StackedFrame) -> bool {
-    // Publish the count *before* the message, undone on arms that didn't send.
-    // `try_send` makes the frame visible instantly, so counting after leaves a
-    // window where the receiver wakes, runs `taken()` against zero, saturates,
-    // and the sender's `sent()` lands on an already-empty channel — permanently
-    // one above truth: `want_display` is `pending() == 0`, so the stacking task
-    // would stop building display frames and the live view would freeze for the
-    // rest of the session. Over-counting here costs at most one skipped display
-    // copy; under-counting costs the session.
-    render_depth.sent();
-    match render_tx.try_send(render_msg) {
-        Ok(()) => true,
-        Err(mpsc::TrySendError::Disconnected(_)) => {
-            render_depth.taken();
-            false
-        }
-        // Full: the frame is dropped, so give back the slot we just claimed. The
-        // depth still reflects the messages the render task really has.
-        Err(mpsc::TrySendError::Full(_)) => {
-            render_depth.taken();
-            true
-        }
     }
 }
 

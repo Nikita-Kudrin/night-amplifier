@@ -2,12 +2,11 @@
 //! taking frames and handing them to the stacking and storage channels.
 
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tracing::{debug, error, warn};
 
-use super::channel::{self, CapturedFrame, QueueDepth};
+use super::channel::{CapturedFrame, DepthSender, Offered};
 use super::config_overrides::*;
 use super::drop_log::DropLog;
 use super::refusals::{back_off, ConfigRefusals, ERROR_BACKOFF, REJECTED_CONFIG_BACKOFF};
@@ -16,21 +15,11 @@ use super::storage;
 use super::watchdog::*;
 use crate::state::{AppState, CameraRole};
 use night_amplifier_core::camera::{Camera, CameraError, CaptureConfig};
-use night_amplifier_core::telemetry::metrics as telemetry_metrics;
 
-/// The sending ends of the two capture channels, with the depth counters that shadow
-/// them.
-///
-/// Grouped rather than passed as four more arguments: a sender and its counter are only
-/// correct together — the counter has to be incremented before the send and given back
-/// when the send did not happen — so keeping them apart invites exactly the desync
-/// `QueueDepth` documents.
+/// The sending ends of the two capture channels.
 pub(crate) struct CaptureChannels {
-    pub stacking_tx: mpsc::SyncSender<CapturedFrame>,
-    pub storage_tx: mpsc::SyncSender<CapturedFrame>,
-    pub stacking_depth: QueueDepth,
-    pub storage_depth: QueueDepth,
-    pub capacities: channel::PipelineCapacities,
+    pub stacking: DepthSender<CapturedFrame>,
+    pub storage: DepthSender<CapturedFrame>,
 }
 
 /// A capture session's frame numbers: the probe frame and the capture thread claim them,
@@ -129,13 +118,6 @@ pub(crate) fn run_capture_task(
     channels: CaptureChannels,
     numbers: FrameNumbers,
 ) -> Option<Box<dyn night_amplifier_core::camera::Camera>> {
-    let CaptureChannels {
-        stacking_tx,
-        storage_tx,
-        stacking_depth,
-        storage_depth,
-        capacities,
-    } = channels;
     debug!("Capture task started");
 
     let mut last_status_at = Instant::now()
@@ -238,18 +220,11 @@ pub(crate) fn run_capture_task(
             camera_info: camera_info.clone(),
             delivered_at,
         };
-        // Counted before the send and given back on failure — see `QueueDepth`.
-        stacking_depth.sent();
-        if stacking_tx.try_send(stacking_msg).is_err() {
-            stacking_depth.taken();
+        if channels.stacking.offer(stacking_msg) != Offered::Queued {
             state.frame_dropped();
             debug!(frame_number, "Frame dropped: stacking pipeline busy");
         }
-        telemetry_metrics::record_pipeline_queue_depth(
-            "capture_to_stacking",
-            stacking_depth.pending() as u64,
-            capacities.stacking as u64,
-        );
+        channels.stacking.report_depth();
 
         // Send to storage channel (non-blocking — independent dropping)
         if settings.saves_raw_frames() && state.disk_writer.is_enabled() {
@@ -260,18 +235,12 @@ pub(crate) fn run_capture_task(
                 camera_info,
                 delivered_at,
             };
-            storage_depth.sent();
-            if storage_tx.try_send(storage_msg).is_err() {
-                storage_depth.taken();
+            if channels.storage.offer(storage_msg) != Offered::Queued {
                 if let Some(dropped) = storage_drops.record() {
                     warn!(frame_number, dropped, "Raw frames dropped: storage pipeline busy");
                 }
             }
-            telemetry_metrics::record_pipeline_queue_depth(
-                "capture_to_storage",
-                storage_depth.pending() as u64,
-                capacities.storage as u64,
-            );
+            channels.storage.report_depth();
         }
     }
 
@@ -283,7 +252,7 @@ pub(crate) fn run_capture_task(
     }
 
     debug!("Capture task ended");
-    // stacking_tx and storage_tx are dropped here, signaling downstream to exit.
+    // `channels` is dropped here, signaling downstream to exit.
     // Return the handle so the orchestrator can hand it back to the camera
     // session (or drop it on a hard disconnect).
     if camera_ok {

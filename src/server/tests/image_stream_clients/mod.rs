@@ -21,7 +21,7 @@ use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 
 use super::helpers::create_test_state;
 use crate::frame::Frame;
-use crate::session::capture::channel::{QueueDepth, StackedFrame};
+use crate::session::capture::channel::{depth_channel, StackedFrame};
 use crate::session::state::AppState;
 
 pub(super) type Client = WebSocketStream<MaybeTlsStream<TcpStream>>;
@@ -172,8 +172,8 @@ impl TestServer {
         settings.background_subtraction = false;
         settings.saturation_boost = false;
 
-        let (tx, rx) = std::sync::mpsc::channel();
-        tx.send(StackedFrame {
+        let (tx, rx) = depth_channel("render", 1);
+        assert!(tx.send(StackedFrame {
             noise: None,
             display_frame: Arc::new(frame),
             showing_stack,
@@ -184,12 +184,11 @@ impl TestServer {
             stack_generation: 0,
             crop,
             star_fwhm: None,
-        })
-        .unwrap();
+        }));
         drop(tx);
         let state = Arc::clone(&self.state);
         tokio::task::spawn_blocking(move || {
-            crate::session::capture::run_render_task(state, rx, QueueDepth::default())
+            crate::session::capture::run_render_task(state, rx)
         })
         .await
         .unwrap();

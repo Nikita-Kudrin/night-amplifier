@@ -6,14 +6,14 @@ use night_amplifier_core::camera::{
     Camera, CameraInfo, CameraLink, CaptureConfig, ImageFormat, FRAME_STALL_ALLOWANCE,
     NETWORK_FLOOR_BYTES_PER_SEC, TRANSFER_FLOOR_BYTES_PER_SEC,
 };
-use crate::capture::channel::{PipelineCapacities, QueueDepth};
+use crate::capture::channel::depth_channel;
 use crate::capture::stall::{EscalationReason, StallSite, StallTracker, StallVerdict, STALL_ESCALATION};
 use crate::capture::capture_thread::{run_capture_task, CaptureChannels, FrameNumbers};
 use crate::capture::watchdog::*;
 use crate::events::ServerEvent;
 use crate::state::{AppState, CameraRole, ConnectedCameraInfo};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Arc};
+use std::sync::Arc;
 use std::time::Duration;
 
 const MB: usize = 1_000_000;
@@ -307,19 +307,9 @@ pub(super) async fn drive_main_loop_on(state: Arc<AppState>, steps: Vec<Exposure
     state.roster.install(connected(camera.info(), CameraRole::Main), false);
     let name = camera.info().name.clone();
 
-    let (stacking_tx, stacking_rx) = mpsc::sync_channel(64);
-    let (storage_tx, storage_rx) = mpsc::sync_channel(64);
-    let channels = CaptureChannels {
-        stacking_tx,
-        storage_tx,
-        stacking_depth: QueueDepth::default(),
-        storage_depth: QueueDepth::default(),
-        capacities: PipelineCapacities {
-            stacking: 64,
-            storage: 64,
-            render: 1,
-        },
-    };
+    let (stacking, stacking_rx) = depth_channel("stacking", 64);
+    let (storage, storage_rx) = depth_channel("storage", 64);
+    let channels = CaptureChannels { stacking, storage };
     let returned = {
         let state = Arc::clone(&state);
         tokio::task::spawn_blocking(move || {
@@ -413,15 +403,9 @@ async fn an_escalated_stall_does_not_wait_on_a_hung_close() {
         .close_blocks_until(Arc::clone(&release));
     state.roster.install(connected(camera.info(), CameraRole::Main), false);
 
-    let (stacking_tx, _stacking_rx) = mpsc::sync_channel(4);
-    let (storage_tx, _storage_rx) = mpsc::sync_channel(4);
-    let channels = CaptureChannels {
-        stacking_tx,
-        storage_tx,
-        stacking_depth: QueueDepth::default(),
-        storage_depth: QueueDepth::default(),
-        capacities: PipelineCapacities { stacking: 4, storage: 4, render: 1 },
-    };
+    let (stacking, _stacking_rx) = depth_channel("stacking", 4);
+    let (storage, _storage_rx) = depth_channel("storage", 4);
+    let channels = CaptureChannels { stacking, storage };
     let task = tokio::task::spawn_blocking({
         let state = Arc::clone(&state);
         move || run_capture_task(state, Box::new(camera), channels, FrameNumbers::starting_at(1))

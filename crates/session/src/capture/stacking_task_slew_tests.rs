@@ -4,12 +4,11 @@
 //! anew: the same, with nothing left out.
 
 use std::path::PathBuf;
-use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use super::{run_stacking_task, StackingChannels};
-use crate::capture::channel::{CapturedFrame, QueueDepth, StackedFrame};
+use crate::capture::channel::{depth_channel, CapturedFrame, DepthReceiver, DepthSender, StackedFrame};
 use crate::capture::context::StubCometPlugin;
 use crate::capture::StackingCarryover;
 use crate::state::{AppState, CameraRole, CaptureSettings, ConnectedCameraInfo};
@@ -47,9 +46,8 @@ fn sub_of(seed: u32) -> RawFrame {
 
 struct Session {
     state: Arc<AppState>,
-    subs: SyncSender<CapturedFrame>,
-    shown: Receiver<StackedFrame>,
-    render_depth: QueueDepth,
+    subs: DepthSender<CapturedFrame>,
+    shown: DepthReceiver<StackedFrame>,
     task: std::thread::JoinHandle<()>,
     writer: std::thread::JoinHandle<()>,
     captures: PathBuf,
@@ -89,9 +87,8 @@ impl Session {
 
         let mut session = Self {
             state,
-            subs: sync_channel(1).0,
-            shown: sync_channel(1).1,
-            render_depth: QueueDepth::default(),
+            subs: depth_channel("subs", 1).0,
+            shown: depth_channel("shown", 1).1,
             task: std::thread::spawn(|| {}),
             writer,
             captures,
@@ -104,16 +101,9 @@ impl Session {
 
     /// Starts the stacking task, on the stack an interrupted one left if there is one.
     fn run(&mut self, rt: &tokio::runtime::Runtime, carryover: Option<StackingCarryover>) {
-        let (subs, stacking_rx) = sync_channel(4);
-        let (render_tx, shown) = sync_channel(4);
-        self.render_depth = QueueDepth::default();
-        let channels = StackingChannels {
-            stacking_rx,
-            stacking_depth: QueueDepth::default(),
-            render_tx,
-            render_depth: self.render_depth.clone(),
-            render_capacity: 4,
-        };
+        let (subs, captured) = depth_channel("subs", 4);
+        let (render, shown) = depth_channel("shown", 4);
+        let channels = StackingChannels { captured, render };
         let (state, handle) = (Arc::clone(&self.state), rt.handle().clone());
         self.task = std::thread::spawn(move || run_stacking_task(state, channels, handle, carryover));
         (self.subs, self.shown) = (subs, shown);
@@ -121,7 +111,7 @@ impl Session {
 
     /// Ends the task as a camera that dropped out does, parking its stack.
     fn interrupt(&mut self) {
-        self.subs = sync_channel(1).0;
+        self.subs = depth_channel("subs", 1).0;
         std::mem::replace(&mut self.task, std::thread::spawn(|| {})).join().unwrap();
     }
 
@@ -135,11 +125,8 @@ impl Session {
             camera_info: self.camera.clone(),
             delivered_at,
         };
-        self.subs.send(message).unwrap();
-        let shown = self.shown.recv_timeout(Duration::from_secs(10)).expect("a frame to show");
-        // As the render task does: a queue it has not emptied is given no display copy.
-        self.render_depth.taken();
-        shown
+        assert!(self.subs.send(message));
+        self.shown.recv_timeout(Duration::from_secs(10)).expect("a frame to show")
     }
 
     /// Ends the capture; the stacked FITS files' names and frames, oldest first.

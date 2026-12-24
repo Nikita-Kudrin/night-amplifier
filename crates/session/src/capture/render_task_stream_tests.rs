@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use super::QueueDepth;
+use crate::capture::channel::depth_channel;
 use night_amplifier_core::render::display::RenderReadyFrame;
 use crate::state::{
     AppState, CaptureSettings, EyepieceStreamResolution, Resolution, StreamKind, ViewerGuard,
@@ -37,13 +37,13 @@ fn stacked_frame(frame: Arc<night_amplifier_core::frame::Frame>, settings: Captu
 
 /// Run frames through `run_render_task`, one at a time, until the channel closes.
 async fn render(state: &Arc<AppState>, frames: Vec<super::StackedFrame>) {
-    let (tx, rx) = std::sync::mpsc::channel();
+    let (tx, rx) = depth_channel("render", frames.len());
     for frame in frames {
-        tx.send(frame).unwrap();
+        assert!(tx.send(frame));
     }
     drop(tx);
     let state = Arc::clone(state);
-    tokio::task::spawn_blocking(move || super::run_render_task(state, rx, QueueDepth::default()))
+    tokio::task::spawn_blocking(move || super::run_render_task(state, rx))
         .await
         .unwrap();
 }
