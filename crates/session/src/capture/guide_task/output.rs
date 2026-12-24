@@ -13,7 +13,6 @@ use crate::state::{
     AppState, CameraRole, CaptureMode, CaptureSettings, ConnectedCameraInfo, RawSessionResume,
 };
 use night_amplifier_core::disk_writer::{OpenSession, WritingSessionType};
-use night_amplifier_core::render::display::RenderReadyFrame;
 
 /// Run the same preview pipeline the main camera gets, then publish and encode.
 ///
@@ -46,14 +45,9 @@ pub(super) fn render_and_publish(
         }
     };
 
-    let ready = Arc::new(RenderReadyFrame {
-        linear_frame: display_frame,
-        pipeline_config: rendered.pipeline_config,
-        stretch_result: rendered.stretch_result,
-        // A guide frame is a single sub: nothing accumulated it, so there is no
-        // per-pixel noise to report.
-        noise: None,
-    });
+    // A guide frame is a single sub: nothing accumulated it, so there is no per-pixel noise
+    // to report, nor a typical star of the session's.
+    let ready = Arc::new(rendered.into_ready(display_frame, None, None));
 
     let stream = &state.guide_stream;
     stream.set_latest_raw_frame(Arc::clone(&ready));

@@ -4,7 +4,7 @@ use tracing::{debug, warn};
 
 use super::channel::{CapturedFrame, QueueDepth};
 use super::drop_log::DropLog;
-use night_amplifier_core::camera::RawFrame;
+use night_amplifier_core::camera::{RawFrame, SensorType};
 use night_amplifier_core::disk_writer::{SyncGroup, WritingSessionType};
 use night_amplifier_core::frame::Frame;
 use night_amplifier_core::plugins::Plugins;
@@ -237,6 +237,10 @@ pub async fn sync_disk_session(
     state.resume.edit_plan(|plan| plan.disk_session_dir = dir);
 }
 
+/// The providers that pass the offset setting on. The others keep the camera's own, which
+/// they never read back: a header stating the setting would be made up.
+const SENDS_OFFSET: [&str; 3] = ["PlayerOne", "QHY", "INDI"];
+
 /// Build the FITS header for one raw frame.
 ///
 /// Takes the camera's own hardware profile rather than the flat settings: with a guide
@@ -254,11 +258,18 @@ pub(crate) fn raw_frame_metadata(
     let mut metadata = FitsMetadata::new()
         .with_exposure_us(profile.exposure_us)
         .with_gain(profile.gain)
-        .with_offset(profile.offset)
         .with_camera(&camera_info.info.name)
         .with_frame_number(frame_number)
         .with_binning(profile.bin)
         .with_date_obs(Utc::now().format("%Y-%m-%dT%H:%M:%S%.3f").to_string());
+
+    if SENDS_OFFSET.contains(&camera_info.provider.as_str()) {
+        metadata = metadata.with_offset(profile.offset);
+    }
+    if camera_info.info.sensor_type == SensorType::Color {
+        // A colour sensor that named no mosaic is debayered as RGGB (`RawFrame::to_cfa_frame`).
+        metadata = metadata.with_cfa_pattern(camera_info.info.bayer_pattern.unwrap_or_default());
+    }
 
     if camera_info.info.has_cooler {
         if let Some(set_temp) = profile.target_temp_c {
@@ -319,63 +330,66 @@ pub fn should_stop_on_errors(state: &AppState) -> bool {
     state.stats.failing() && state.stats.counts().stacked == 0
 }
 
-/// Fully renders a stacked frame for PNG export: the exact RGB8 bytes a live
-/// viewer would see, via `process_preview_frame_with_analysis` +
-/// `frame_to_rgb8_downsampled` (the render task's own calls) rather than
-/// `RenderPipeline::process` directly, which skips denoise/pedestal-dither (those
-/// live only in the streaming encoders, AGENTS.md's *Spatial denoising*) — the
-/// direct path once silently dropped noise reduction. `pub` so Pro can test that
-/// regression directly. `coverage`: without it a thin border saved grainier than
-/// observed live (5.7% of bytes differed over a thinly covered quarter). `noise_window`:
-/// the window the live view carried the stack's noise figure through (`StackNoiseWindow`).
-pub fn render_stacked_png(
-    mut frame: Frame,
-    settings: &CaptureSettings,
-    plugins: &Plugins,
-    stack_depth: u32,
-    coverage: Option<night_amplifier_core::frame::NoiseField>,
-    noise_window: f32,
-) -> night_amplifier_core::error::Result<(Vec<u8>, u32, u32)> {
-    use super::analysis::{AnalysisContext, PreviewAnalysis};
-    use super::pipeline::process_preview_frame_with_analysis;
-    use night_amplifier_core::error::StackError;
-    use night_amplifier_core::render::display::frame_to_rgb8_downsampled;
-    use night_amplifier_core::render::display::RenderReadyFrame;
-
-    // The depth is part of the render, not bookkeeping: the stretch spends it on how
-    // calm the sky is (`render::autostretch::depth_grain_gain`), so an export that left
-    // it at the default would tone-curve the same stack differently from the live view.
-    let rendered = process_preview_frame_with_analysis(
-        &mut frame,
-        settings,
-        plugins,
-        AnalysisContext {
-            showing_stack: true,
-            stack_depth,
-        },
-        &mut PreviewAnalysis::through_noise_window(noise_window),
-    )?;
-    let ready_frame = RenderReadyFrame {
-        linear_frame: Arc::new(frame),
-        pipeline_config: rendered.pipeline_config,
-        stretch_result: rendered.stretch_result,
-        noise: coverage.map(Arc::new),
-    };
-
-    frame_to_rgb8_downsampled(&ready_frame, u32::MAX, u32::MAX)
-        .map_err(StackError::InvalidConfiguration)
-}
-
 /// The stack a session ends with, and what its export needs beside the pixels.
+#[derive(Clone)]
 pub struct FinalStack {
     pub frame: Frame,
     pub depth: usize,
-    /// The deep-sky stack's coverage map, when its subs did not all cover it.
+    /// The deep-sky stack's coverage map, when its subs did not all cover it. Without it a
+    /// thin border saved grainier than observed live (5.7 % of bytes over a thinly covered
+    /// quarter).
     pub coverage: Option<night_amplifier_core::frame::NoiseField>,
     /// Where `frame` was cut from the stack, when `auto_crop` cropped it.
     pub crop: Option<night_amplifier_core::stacking::CropRect>,
     /// The noise window the live view showed this crop through (`StackNoiseWindow`).
     pub noise_window: f32,
+    /// The session's typical star, in `frame`'s pixels (`LiveStacker::star_fwhm`).
+    pub star_fwhm: Option<f32>,
+    /// The catalog objects the background model keeps out of, on `frame`.
+    pub protection: Option<Arc<night_amplifier_core::background::FieldProtection>>,
+}
+
+impl FinalStack {
+    /// `frame` with nothing known beside its depth: what a tool or a test has.
+    pub fn bare(frame: Frame, depth: usize) -> Self {
+        Self { frame, depth, coverage: None, crop: None, noise_window: 1.0, star_fwhm: None, protection: None }
+    }
+}
+
+/// Fully renders a stack for PNG export: the exact RGB8 bytes a live viewer would see, via
+/// the render task's own calls (`process_preview_frame_with_analysis`, `into_ready`,
+/// `frame_to_rgb8_downsampled`). `pub` so Pro can test that with its filters registered.
+pub fn render_stacked_png(
+    stack: FinalStack,
+    settings: &CaptureSettings,
+    plugins: &Plugins,
+) -> night_amplifier_core::error::Result<(Vec<u8>, u32, u32)> {
+    use super::analysis::{AnalysisContext, PreviewAnalysis};
+    use super::pipeline::{process_preview_frame_with_analysis, star_sigma};
+    use night_amplifier_core::error::StackError;
+    use night_amplifier_core::render::display::frame_to_rgb8_downsampled;
+
+    let FinalStack { mut frame, depth, coverage, noise_window, star_fwhm, protection, crop: _ } = stack;
+    let mut analysis = PreviewAnalysis::through_noise_window(noise_window);
+    analysis.set_protection(protection);
+    // The depth is part of the render, not bookkeeping: the stretch spends it on how
+    // calm the sky is (`render::autostretch::depth_grain_gain`), so an export that left
+    // it at the default would tone-curve the same stack differently from the live view.
+    let ctx = AnalysisContext { showing_stack: true, stack_depth: depth as u32 };
+    let rendered = process_preview_frame_with_analysis(&mut frame, settings, plugins, ctx, &mut analysis)?;
+    let ready = rendered.into_ready(Arc::new(frame), coverage.map(Arc::new), star_sigma(star_fwhm, 1));
+    frame_to_rgb8_downsampled(&ready, u32::MAX, u32::MAX).map_err(StackError::InvalidConfiguration)
+}
+
+/// The stack as its FITS holds it: through the linear stages the live view shows it with,
+/// never stretched. Which ones is the render config's to say: a planetary stack takes none.
+pub fn linear_stack(stack: &FinalStack, settings: &CaptureSettings, plugins: &Plugins) -> Frame {
+    use night_amplifier_core::render::linear::{apply_linear_stages, ExactEstimates};
+    let mut config = super::pipeline::get_render_pipeline_config(settings, plugins, true);
+    config.background_config.protection = stack.protection.clone();
+    let mut frame = stack.frame.clone();
+    apply_linear_stages(&mut frame, &config, &mut ExactEstimates::default());
+    frame
 }
 
 /// What ended a stack that is being saved.
@@ -391,8 +405,7 @@ pub enum StackEnd {
 
 /// Save stacked result if stacking was enabled and we have frames.
 ///
-/// The coverage and the noise window are the PNG's, see [`render_stacked_png`]; the crop is
-/// the FITS's subframe origin.
+/// The crop is the FITS's subframe origin.
 pub fn save_stacked_result(state: &AppState, stack: FinalStack, camera_info: &ConnectedCameraInfo, end: StackEnd) {
     use night_amplifier_core::fits::FitsMetadata;
     use chrono::Utc;
@@ -410,20 +423,7 @@ pub fn save_stacked_result(state: &AppState, stack: FinalStack, camera_info: &Co
 
     // Milliseconds: a retarget soon after a GoTo can end two stacks in one second.
     let suffix = (end == StackEnd::MidCapture).then(|| chrono::Local::now().format("%H-%M-%S-%3f").to_string());
-    let FinalStack { frame, depth, coverage, crop, noise_window } = stack;
-    let mut fits_frame = frame.clone();
-
-    // Neutralisation and background subtraction where the render config runs them:
-    // the setting alone would run them on a planetary FITS too, which takes none.
-    let pipeline_config = super::pipeline::get_render_pipeline_config(&settings, &state.plugins, true);
-    if pipeline_config.background_subtraction || pipeline_config.neutralize_background {
-        use night_amplifier_core::render::RenderPipeline;
-
-        let pipeline = RenderPipeline::new(pipeline_config);
-        if let Err(e) = pipeline.process(&mut fits_frame) {
-            warn!(error = %e, "Failed to apply background subtraction to FITS");
-        }
-    }
+    let fits_frame = linear_stack(&stack, &settings, &state.plugins);
 
     let mut metadata = FitsMetadata::new()
         .with_exposure_us(settings.exposure_us)
@@ -431,7 +431,7 @@ pub fn save_stacked_result(state: &AppState, stack: FinalStack, camera_info: &Co
         .with_camera(&camera_info.info.name)
         .with_stacked_frames(stacked_count)
         .with_date_obs(Utc::now().format("%Y-%m-%dT%H:%M:%S%.3f").to_string());
-    if let Some(rect) = crop {
+    if let Some(rect) = stack.crop {
         metadata = metadata.with_subframe_origin(rect.x, rect.y);
     }
 
@@ -454,7 +454,7 @@ pub fn save_stacked_result(state: &AppState, stack: FinalStack, camera_info: &Co
         state.send_error(format!("The stack was not saved: {e}"));
     }
 
-    match render_stacked_png(frame, &settings, &state.plugins, depth as u32, coverage, noise_window) {
+    match render_stacked_png(stack, &settings, &state.plugins) {
         Ok((rgb8, width, height)) => {
             if let Err(e) = state.disk_writer.queue_stacked_png(
                 Arc::new(rgb8),
@@ -584,8 +584,7 @@ mod tests {
         };
 
         let frame = Frame::filled(8, 8, 3, 0.25).unwrap();
-        let stack = FinalStack { frame, depth: 1, coverage: None, crop: None, noise_window: 1.0 };
-        save_stacked_result(&state, stack, &camera, StackEnd::Capture);
+        save_stacked_result(&state, FinalStack::bare(frame, 1), &camera, StackEnd::Capture);
 
         let errors: Vec<String> = std::iter::from_fn(|| events.try_recv().ok())
             .filter_map(|event| match event {
@@ -797,7 +796,7 @@ mod tests {
         }
         let frame = night_amplifier_core::frame::Frame::from_f32_vec(data, 32, 32, 3).unwrap();
 
-        let (rgb8, width, _height) = render_stacked_png(frame, &settings, &Plugins::none(), 1, None, 1.0).unwrap();
+        let (rgb8, width, _height) = render_stacked_png(FinalStack::bare(frame, 1), &settings, &Plugins::none()).unwrap();
 
         // A real auto-stretch targets a background around ~0.05-0.15 (see
         // `AutoStretchConfig::from_profile`); a ~0.02 input must end up well above
@@ -861,9 +860,9 @@ mod tests {
         let plugins = Plugins::none().with_background(std::sync::Arc::new(FakeBackground::sloped(0.0, 0.15, 0.0))).always_licensed();
 
         settings.background_subtraction = false;
-        let (kept, w, h) = render_stacked_png(gradient_frame(), &settings, &plugins, 1, None, 1.0).unwrap();
+        let (kept, w, h) = render_stacked_png(FinalStack::bare(gradient_frame(), 1), &settings, &plugins).unwrap();
         settings.background_subtraction = true;
-        let (removed, _, _) = render_stacked_png(gradient_frame(), &settings, &plugins, 1, None, 1.0).unwrap();
+        let (removed, _, _) = render_stacked_png(FinalStack::bare(gradient_frame(), 1), &settings, &plugins).unwrap();
 
         let kept = edge_difference(&kept, w as usize, h as usize).abs();
         let removed = edge_difference(&removed, w as usize, h as usize).abs();
@@ -885,7 +884,6 @@ mod tests {
     fn render_stacked_png_matches_the_live_render_with_every_stage_on() {
         use night_amplifier_core::render::denoise::DenoiseScratch;
         use night_amplifier_core::render::display::frame_to_rgb8_downsampled_with;
-        use night_amplifier_core::render::display::RenderReadyFrame;
         use crate::capture::analysis::{AnalysisContext, PreviewAnalysis};
         use crate::capture::pipeline::process_preview_frame_with_analysis;
 
@@ -905,8 +903,8 @@ mod tests {
         settings.eyepiece.dither = true;
         settings.denoise.luma_strength = 1.0;
 
-        let (exported, _, _) =
-            render_stacked_png(gradient_frame(), &settings, &Plugins::none(), 40, Some(coverage.clone()), 1.0).unwrap();
+        let stack = FinalStack { coverage: Some(coverage.clone()), ..FinalStack::bare(gradient_frame(), 40) };
+        let (exported, _, _) = render_stacked_png(stack, &settings, &Plugins::none()).unwrap();
 
         let mut live = gradient_frame();
         let rendered = process_preview_frame_with_analysis(
@@ -920,12 +918,7 @@ mod tests {
             &mut PreviewAnalysis::new(),
         )
         .unwrap();
-        let ready = RenderReadyFrame {
-            linear_frame: Arc::new(live),
-            noise: Some(Arc::new(coverage)),
-            pipeline_config: rendered.pipeline_config,
-            stretch_result: rendered.stretch_result,
-        };
+        let ready = rendered.into_ready(Arc::new(live), Some(Arc::new(coverage)), None);
         let (streamed, _, _) = frame_to_rgb8_downsampled_with(
             &ready,
             u32::MAX,
@@ -949,12 +942,75 @@ mod tests {
         };
         settings.denoise.luma_strength = 0.0;
 
-        let (shallow, _, _) = render_stacked_png(gradient_frame(), &settings, &Plugins::none(), 1, None, 1.0).unwrap();
-        let (deep, _, _) = render_stacked_png(gradient_frame(), &settings, &Plugins::none(), 64, None, 1.0).unwrap();
+        let (shallow, _, _) = render_stacked_png(FinalStack::bare(gradient_frame(), 1), &settings, &Plugins::none()).unwrap();
+        let (deep, _, _) = render_stacked_png(FinalStack::bare(gradient_frame(), 64), &settings, &Plugins::none()).unwrap();
 
         assert!(
             shallow != deep,
             "the same stack rendered identically at 1 and 64 frames — the export is not              passing its depth to the stretch"
         );
+    }
+
+    /// Green stands out of the sky by 0.04, red and blue level.
+    fn green_sky() -> Frame {
+        let mut frame = gradient_frame();
+        frame.channel_data_mut(1).iter_mut().for_each(|v| *v += 0.04);
+        frame
+    }
+
+    fn mean(frame: &Frame, channel: usize) -> f32 {
+        let samples = frame.channel_data(channel);
+        samples.iter().sum::<f32>() / samples.len() as f32
+    }
+
+    /// The saved FITS takes the linear stages the settings ask for one by one. With
+    /// neutralisation and subtraction both off, SCNR is still wanted and was once skipped with
+    /// them: the file kept the green the live view had lost.
+    #[test]
+    fn the_saved_fits_loses_the_green_with_the_other_stages_off() {
+        let settings = CaptureSettings {
+            background_neutralization: false,
+            background_subtraction: false,
+            ..Default::default()
+        };
+        let stack = FinalStack::bare(green_sky(), 10);
+        let linear = linear_stack(&stack, &settings, &Plugins::none());
+        let excess = |frame: &Frame| mean(frame, 1) - mean(frame, 0).max(mean(frame, 2));
+        assert!(excess(&stack.frame) > 0.03, "the fixture is not green");
+        assert!(excess(&linear) < 1e-3, "the file is still green by {}", excess(&linear));
+
+        let planetary = CaptureSettings { stacking_type: StackingType::Planetary, ..settings };
+        let linear = linear_stack(&stack, &planetary, &Plugins::none());
+        assert_eq!(linear.data(), stack.frame.data(), "a planetary FITS takes no stage");
+    }
+
+    fn metadata_of(provider: &str, sensor_type: SensorType) -> night_amplifier_core::fits::FitsMetadata {
+        let (state, _writer) = AppState::new_for_testing();
+        let camera = ConnectedCameraInfo {
+            id: "mock_0".into(),
+            provider: provider.into(),
+            index: 0,
+            role: crate::state::CameraRole::Main,
+            info: night_amplifier_core::camera::CameraInfo {
+                sensor_type,
+                bayer_pattern: (sensor_type == SensorType::Color).then_some(night_amplifier_core::CfaPattern::Bggr),
+                ..Default::default()
+            },
+        };
+        let profile = crate::state::CameraCaptureProfile { offset: 30, bin: 2, ..Default::default() };
+        raw_frame_metadata(&state, &profile, &camera, 7)
+    }
+
+    /// A sub to stack again in other software names its mosaic, and never states an offset
+    /// the camera was not sent.
+    #[test]
+    fn a_saved_sub_states_what_the_camera_was_told() {
+        let colour = metadata_of("QHY", SensorType::Color);
+        assert_eq!(colour.cfa_pattern.as_deref(), Some("BGGR"));
+        assert_eq!((colour.offset, colour.binning, colour.frame_number), (Some(30), Some(2), Some(7)));
+
+        let mono = metadata_of("ZWO", SensorType::Mono);
+        assert_eq!(mono.cfa_pattern, None);
+        assert_eq!(mono.offset, None, "ZWO's driver is never sent the offset setting");
     }
 }

@@ -262,15 +262,9 @@ fn the_saved_stack_is_cropped_like_the_live_view() {
     assert_eq!((read.width(), read.height()), (shown.width, shown.height));
 
     let settings = CaptureSettings { auto_crop: true, ..CaptureSettings::default() };
-    let (_, w, h) = night_amplifier::session::capture::storage::render_stacked_png(
-        frame,
-        &settings,
-        &night_amplifier::plugins::Plugins::installed(),
-        session.depth as u32,
-        coverage,
-        1.0,
-    )
-    .unwrap();
+    use night_amplifier::session::capture::storage::{render_stacked_png, FinalStack};
+    let stack = FinalStack { coverage, ..FinalStack::bare(frame, session.depth) };
+    let (_, w, h) = render_stacked_png(stack, &settings, &night_amplifier::plugins::Plugins::installed()).unwrap();
     assert_eq!((w as usize, h as usize), (shown.width, shown.height));
 }
 

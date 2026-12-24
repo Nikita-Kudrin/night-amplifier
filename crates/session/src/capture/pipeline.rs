@@ -4,13 +4,17 @@
 //! re-exported here, so `pipeline::build_cfa_pipeline` and friends still resolve
 //! for the capture and stacking tasks that call them.
 
+use std::sync::Arc;
 use tracing::{debug, instrument, warn};
 
 use super::analysis::{AnalysisContext, PreviewAnalysis, ProbeRows, WindowProbe};
 use super::context::{create_live_stacker, LiveStackError, LiveStacker, StackSettings};
 use night_amplifier_core::plugins::Plugins;
 use super::frame_gate::{FrameAdmission, RejectionReason};
+use night_amplifier_core::background::BackgroundModel;
 use night_amplifier_core::frame::Frame;
+use night_amplifier_core::render::linear::{apply_linear_stages, measure_white_balance, LinearEstimates};
+use night_amplifier_core::render::WhiteBalanceConfig;
 use crate::state::CaptureSettings;
 
 pub use super::stage_config::{
@@ -227,9 +231,77 @@ pub struct PreviewRender {
     pub levels: Option<night_amplifier_core::render::planetary::PlanetaryLevels>,
 }
 
+impl PreviewRender {
+    /// `frame`, which this describes, for the encoders. `star_sigma` is the session's typical
+    /// star in `frame`'s pixels ([`star_sigma`]): `None`, where no stack measured one, runs
+    /// Detail at full gain, which a wide-star stack's saved PNG once did beside a live view
+    /// that held it back.
+    pub fn into_ready(
+        self,
+        frame: Arc<Frame>,
+        noise: Option<Arc<night_amplifier_core::frame::NoiseField>>,
+        star_sigma: Option<f32>,
+    ) -> night_amplifier_core::render::display::RenderReadyFrame {
+        let mut pipeline_config = self.pipeline_config;
+        pipeline_config.denoise.luma.star_sigma = star_sigma;
+        night_amplifier_core::render::display::RenderReadyFrame {
+            linear_frame: frame,
+            pipeline_config,
+            stretch_result: self.stretch_result,
+            noise,
+        }
+    }
+}
+
+/// The session's typical star as a Gaussian sigma in the pixels of the frame the render
+/// pipeline ran on: binned by `bin`, never resized by a crop. The encoder takes it on to
+/// each stream's size.
+pub fn star_sigma(star_fwhm: Option<f32>, bin: usize) -> Option<f32> {
+    star_fwhm.map(|fwhm| fwhm / night_amplifier_core::detection::FWHM_PER_SIGMA / bin as f32)
+}
+
+/// Estimates measured once per stack and served from the cache in between.
+impl LinearEstimates for PreviewAnalysis {
+    fn white_balance(&mut self, frame: &Frame) -> night_amplifier_core::error::Result<[f32; 3]> {
+        self.white_balance(|| measure_white_balance(frame, WhiteBalanceConfig::preview()))
+    }
+
+    fn background(
+        &mut self,
+        fit: &dyn Fn() -> night_amplifier_core::error::Result<Box<dyn BackgroundModel>>,
+    ) -> night_amplifier_core::error::Result<&dyn BackgroundModel> {
+        self.background(fit)
+    }
+}
+
+/// The last window's estimates, for one side of its probe.
+struct CarriedEstimates<'a> {
+    white_balance: Option<[f32; 3]>,
+    background: Option<&'a dyn BackgroundModel>,
+}
+
+impl CarriedEstimates<'_> {
+    fn missing(what: &str) -> night_amplifier_core::error::StackError {
+        night_amplifier_core::error::StackError::InvalidConfiguration(format!("the last window had no {what}"))
+    }
+}
+
+impl LinearEstimates for CarriedEstimates<'_> {
+    fn white_balance(&mut self, _: &Frame) -> night_amplifier_core::error::Result<[f32; 3]> {
+        self.white_balance.ok_or_else(|| Self::missing("white balance"))
+    }
+
+    fn background(
+        &mut self,
+        _: &dyn Fn() -> night_amplifier_core::error::Result<Box<dyn BackgroundModel>>,
+    ) -> night_amplifier_core::error::Result<&dyn BackgroundModel> {
+        self.background.ok_or_else(|| Self::missing("background model"))
+    }
+}
+
 /// A moved crop's two sides, `(left, entered)` (`PreviewAnalysis::take_window_probe`): the
 /// stack's rows on the crop it left and the frame's on the one it entered, each through
-/// stages 0-1.5 below with the last window's estimates, then the MAD of every pixel read.
+/// the linear stages with the last window's estimates, then the MAD of every pixel read.
 /// Their ratio is what the window changed, which the frame's own refit is then served
 /// through. Rows, not the whole frame: one pass over about `PROBE_PIXELS` a side.
 fn probe_window_noise(
@@ -239,16 +311,9 @@ fn probe_window_noise(
 ) -> Option<(f32, f32)> {
     use night_amplifier_core::statistics::{compute_image_stats_with_config, StatsConfig};
     let _span = tracing::info_span!("window_probe").entered();
-    let measure = |mut rows: Frame, model: Option<&dyn night_amplifier_core::background::BackgroundModel>| {
-        if config.neutralize_background && rows.channels() == 3 {
-            night_amplifier_core::render::neutralize_background(&mut rows, &probe.white_balance?).ok()?;
-        }
-        if config.background_subtraction {
-            model?.subtract_from(&mut rows);
-        }
-        if config.scnr && rows.channels() == 3 {
-            night_amplifier_core::render::scnr::apply_scnr(&mut rows, config.scnr_amount).ok()?;
-        }
+    let measure = |mut rows: Frame, background: Option<&dyn BackgroundModel>| {
+        let mut carried = CarriedEstimates { white_balance: probe.white_balance, background };
+        apply_linear_stages(&mut rows, config, &mut carried).then_some(())?;
         let every = StatsConfig { max_samples: rows.width() * rows.height(), ..StatsConfig::default() };
         Some(compute_image_stats_with_config(&rows, every).ok()?.mean_sigma())
     };
@@ -331,61 +396,11 @@ pub fn process_preview_frame_with_analysis(
         analysis.probe_window(sigmas);
     }
 
-    // Stage 0: Background Neutralization (Pre-subtraction)
+    apply_linear_stages(frame, &pipeline_config, analysis);
+
+    // Prepare the auto-stretch: statistics and black point, without stretching.
     //
-    // Split into `wb_grid` (the estimate) and `wb_apply` (the multiply) because they
-    // scale with different things and only one of them is expensive: the grid reads the
-    // frame to produce three numbers, the apply is one pass over every sample. A single
-    // span here reported 97 ms with no way to tell which half owned it.
-    if pipeline_config.neutralize_background && frame.channels() == 3 {
-        let _span0 = tracing::info_span!("background_neutralization").entered();
-        let multipliers = analysis.white_balance(|| {
-            let _span = tracing::info_span!("wb_grid").entered();
-            night_amplifier_core::render::compute_white_balance_grid_with_config(
-                frame,
-                16,
-                25.0,
-                night_amplifier_core::render::WhiteBalanceConfig::preview(),
-            )
-        });
-        match multipliers {
-            Ok(multipliers) => {
-                let _span = tracing::info_span!("wb_apply").entered();
-                if let Err(e) = night_amplifier_core::render::neutralize_background(frame, &multipliers) {
-                    warn!(error = %e, "Background neutralization failed");
-                }
-            }
-            Err(e) => warn!(error = %e, "Failed to compute grid white balance"),
-        }
-    }
-
-    // Stage 1: Background subtraction (modifies linear data), Pro's plugin. The config
-    // already says whether a licensed one is there (`get_render_pipeline_config`). The
-    // estimate and the subtraction are separate because only the estimate is reusable —
-    // the model still has to be subtracted from every frame.
-    if let Some(plugin) = plugins.background().filter(|_| pipeline_config.background_subtraction) {
-        let _span1 = tracing::info_span!("background_subtraction").entered();
-        let config = &pipeline_config.background_config;
-        match analysis.background(|| plugin.estimate(frame, config)) {
-            Ok(model) => {
-                let _span = tracing::info_span!("subtract_model").entered();
-                model.subtract_from(frame);
-            }
-            Err(e) => warn!(error = %e, "Background subtraction failed"),
-        }
-    }
-
-    // Stage 1.5: SCNR
-    if pipeline_config.scnr && frame.channels() == 3 {
-        let _span1_5 = tracing::info_span!("scnr").entered();
-        if let Err(e) = night_amplifier_core::render::scnr::apply_scnr(frame, pipeline_config.scnr_amount) {
-            warn!(error = %e, "SCNR failed");
-        }
-    }
-
-    // Stage 2: Prepare auto-stretch (computes stats, subtracts black point, but does not stretch)
-    //
-    // The statistics are measured here, after the three stages above have run, which is
+    // The statistics are measured here, after the linear stages have run, which is
     // what makes them reusable: a cached set describes a frame that went through the
     // *same* cached white balance and background model, so the whole analysis is
     // internally consistent or none of it is.
@@ -412,8 +427,7 @@ pub fn process_preview_frame_with_analysis(
             Ok(res) => {
                 solve = Some(res);
                 // When saturation boost is off and contrast is enabled, fuse the
-                // contrast S-curve into the scale LUT — the same optimization that
-                // auto_stretch_frame used in the old RenderPipeline::process path.
+                // contrast S-curve into the scale LUT.
                 // This eliminates a separate per-pixel contrast pass in the encode
                 // kernels. When saturation boost is on, contrast must run as a
                 // separate pass because saturation sits between stretch and contrast —

@@ -12,9 +12,9 @@ use crate::state::{AppState, CameraRole, CaptureSettings, ShownStack, StackingTy
 use night_amplifier_core::telemetry::metrics as telemetry_metrics;
 
 use super::channel::{CapturedFrame, QueueDepth, StackedFrame};
-use super::field_solve;
+use super::field_solve::{self, FieldSolve};
 use super::frame_gate::{RejectionReason, Restacked};
-use super::context::{LiveStacker, StackingCarryover};
+use super::context::{LiveStackError, LiveStacker, StackingCarryover};
 use super::stack_crop::{self, StackCrop};
 use super::stop_drain::{StopDrain, STOP_DRAIN};
 use super::wanderer::Wanderer;
@@ -513,7 +513,7 @@ fn display_crop(
     stack_crop.decide(settings.auto_crop && showing_stack, stack_depth as usize, coverage)
 }
 
-/// The session's stack, if it holds one, cropped as the live view last showed it when
+/// The session's stack, cropped as the live view last showed it when
 /// `auto_crop` is on.
 ///
 /// Depth and coverage travel with the frame, from the stack that holds all three: the saved
@@ -524,14 +524,15 @@ fn display_crop(
 /// tracker decides for a stack shown whole or not shown, through a window of 1. Either is cut
 /// before the FITS's background subtraction and the PNG's render alike.
 fn final_stack(
-    stacker: Option<&dyn LiveStacker>,
+    stacker: &dyn LiveStacker,
     stack_crop: &mut StackCrop,
     auto_crop: bool,
     shown: Option<ShownStack>,
-) -> Option<FinalStack> {
-    let stacker = stacker?;
-    let (mut frame, mut coverage) = stacker.snapshot().ok()?;
+    field_solve: &FieldSolve,
+) -> Result<FinalStack, LiveStackError> {
+    let (mut frame, mut coverage) = stacker.snapshot()?;
     let depth = stacker.depth();
+    let source = (frame.width(), frame.height());
     let crop = match shown.and_then(|s| s.crop) {
         Some(rect) if auto_crop => Some(rect),
         _ => stack_crop.decide(auto_crop, depth, coverage.as_ref()),
@@ -547,7 +548,8 @@ fn final_stack(
         }
     });
     let noise_window = shown.filter(|s| s.crop == crop).map_or(1.0, |s| s.window);
-    Some(FinalStack { frame, depth, coverage, crop, noise_window })
+    let protection = field_solve.protection_on(source, crop.as_ref(), (frame.width(), frame.height()));
+    Ok(FinalStack { frame, depth, coverage, crop, noise_window, star_fwhm: stacker.star_fwhm(), protection })
 }
 
 /// Why the running stack cannot take this sub, nor any after it, if so.
@@ -584,21 +586,28 @@ fn save_stacked_result(
     if !settings.saves_stacked_image() {
         return;
     }
-    let auto_crop = settings.auto_crop;
-    if let Some(stack) = final_stack(stacker, stack_crop, auto_crop, state.stack_noise.shown(generation)) {
-        // The imaging camera specifically: it is the one whose frames are in this
-        // stack, and with a guide camera connected an arbitrary map entry could name
-        // the wrong instrument in the FITS header.
-        let camera_info = state.camera_in_role(CameraRole::Main);
-        if let Some(info) = camera_info {
-            storage::save_stacked_result(state, stack, &info, end);
+    let Some(stacker) = stacker.filter(|stacker| stacker.depth() > 0) else {
+        return;
+    };
+    // The imaging camera specifically: it is the one whose frames are in this
+    // stack, and with a guide camera connected an arbitrary map entry could name
+    // the wrong instrument in the FITS header.
+    let Some(camera) = state.camera_in_role(CameraRole::Main) else {
+        return;
+    };
+    let shown = state.stack_noise.shown(generation);
+    match final_stack(stacker, stack_crop, settings.auto_crop, shown, &state.field_solve) {
+        Ok(stack) => storage::save_stacked_result(state, stack, &camera, end),
+        Err(e) => {
+            tracing::warn!(error = %e, "Could not read the final stack");
+            state.send_error(format!("The stack was not saved: {e}"));
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{check_dimension_mismatch, must_reset_stack, reset_detector_start, StackCrop};
+    use super::{check_dimension_mismatch, must_reset_stack, reset_detector_start, FieldSolve, StackCrop};
     use crate::capture::context::{
         CometStacker, LiveStacker, PlanetaryStackingContext, StackSettings, StackingContext,
     };
@@ -660,7 +669,7 @@ mod tests {
     #[test]
     fn the_final_deep_sky_stack_carries_its_coverage_map() {
         let ctx = drifted_stack(32, 3);
-        let stack = super::final_stack(Some(&ctx), &mut StackCrop::new(), false, None).expect("a stack");
+        let stack = super::final_stack(&ctx, &mut StackCrop::new(), false, None, &FieldSolve::default()).expect("a stack");
         assert_eq!(stack.depth, 4);
         let coverage = stack.coverage.expect("a thin strip is something to say");
         let strip = coverage.sample_coverage(2, 16);
@@ -670,8 +679,7 @@ mod tests {
         let settings = StackSettings::of(&CaptureSettings::default(), &night_amplifier_core::plugins::Plugins::none());
         let mut even = StackingContext::new(32, 32, 1, &settings).expect("context");
         even.stacker.add_reference(&night_amplifier_core::frame::Frame::filled(32, 32, 1, 0.3).unwrap()).unwrap();
-        assert!(super::final_stack(Some(&even), &mut StackCrop::new(), false, None).unwrap().coverage.is_none());
-        assert!(super::final_stack(None, &mut StackCrop::new(), true, None).is_none(), "no stack, nothing to save");
+        assert!(super::final_stack(&even, &mut StackCrop::new(), false, None, &FieldSolve::default()).unwrap().coverage.is_none());
     }
 
     /// A `size`² mono stack of a reference and `subs` subs whose leftmost 8 px fell outside
@@ -725,7 +733,7 @@ mod tests {
     fn the_saved_stack_is_never_cropped_with_the_setting_off() {
         let ctx = drifted_stack(128, DEEP);
         let (whole, map) = ctx.snapshot().unwrap();
-        let stack = super::final_stack(Some(&ctx), &mut StackCrop::new(), false, None).unwrap();
+        let stack = super::final_stack(&ctx, &mut StackCrop::new(), false, None, &FieldSolve::default()).unwrap();
         assert_eq!(stack.crop, None);
         assert_eq!((stack.frame.width(), stack.frame.height()), (128, 128));
         assert!(stack.frame.data() == whole.data(), "the saved samples changed");
@@ -736,7 +744,7 @@ mod tests {
     fn the_saved_stack_is_cropped_with_the_setting_on() {
         let ctx = drifted_stack(128, DEEP);
         let (whole, _) = ctx.snapshot().unwrap();
-        let stack = super::final_stack(Some(&ctx), &mut StackCrop::new(), true, None).unwrap();
+        let stack = super::final_stack(&ctx, &mut StackCrop::new(), true, None, &FieldSolve::default()).unwrap();
         let rect = night_amplifier_core::stacking::CropRect { x: 8, y: 0, width: 120, height: 128 };
         assert_eq!(stack.crop, Some(rect));
         assert_eq!((stack.frame.width(), stack.frame.height()), (120, 128));
@@ -756,14 +764,14 @@ mod tests {
         let shown_rect = CropRect { x: 16, y: 8, width: 96, height: 112 };
         let shown = Some(ShownStack { crop: Some(shown_rect), window: 0.83 });
 
-        let stack = super::final_stack(Some(&ctx), &mut StackCrop::new(), true, shown).unwrap();
+        let stack = super::final_stack(&ctx, &mut StackCrop::new(), true, shown, &FieldSolve::default()).unwrap();
         assert_eq!((stack.crop, stack.noise_window), (Some(shown_rect), 0.83));
         assert_eq!(stack.frame.get_pixel(0, 0, 0), whole.get_pixel(16, 8, 0));
 
         let shown_whole = Some(ShownStack { crop: None, window: 1.0 });
-        let decided = super::final_stack(Some(&ctx), &mut StackCrop::new(), true, shown_whole).unwrap();
+        let decided = super::final_stack(&ctx, &mut StackCrop::new(), true, shown_whole, &FieldSolve::default()).unwrap();
         assert_eq!((decided.crop.map(|r| r.x), decided.noise_window), (Some(8), 1.0), "the tracker decides, through 1");
-        let off = super::final_stack(Some(&ctx), &mut StackCrop::new(), false, shown).unwrap();
+        let off = super::final_stack(&ctx, &mut StackCrop::new(), false, shown, &FieldSolve::default()).unwrap();
         assert_eq!((off.crop, off.noise_window), (None, 1.0), "saved whole, the crop's window does not apply");
     }
 

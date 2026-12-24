@@ -19,6 +19,7 @@ use night_amplifier_core::background::{FieldProtection, ProtectedRegion};
 use night_amplifier_core::detection::luminance_frame;
 use night_amplifier_core::frame::Frame;
 use night_amplifier_core::push_to::PushToError;
+use night_amplifier_core::stacking::CropRect;
 use tracing::{debug, info, warn};
 
 use crate::state::{AppState, CameraRole};
@@ -90,6 +91,18 @@ impl FieldSolve {
     /// The protected footprints of the current stack, in its own (uncropped) pixels.
     pub fn protection(&self) -> Option<Arc<FieldProtection>> {
         self.lock().protection.clone()
+    }
+
+    /// [`Self::protection`] on what is shown of a `source`-sized stack: `crop` of it (all of
+    /// it: `None`), at `shown` pixels. `None` also for a stack of another size, whose
+    /// footprints these are not.
+    pub fn protection_on(
+        &self,
+        source: (usize, usize),
+        crop: Option<&CropRect>,
+        shown: (usize, usize),
+    ) -> Option<Arc<FieldProtection>> {
+        self.protection()?.mapped(source, crop, shown.0, shown.1).map(Arc::new)
     }
 
     /// Claim an attempt if the stack at `depth` is due one.
