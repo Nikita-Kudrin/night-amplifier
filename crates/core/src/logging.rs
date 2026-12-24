@@ -139,32 +139,6 @@ impl LogConfig {
         self
     }
 
-    /// Enable OpenTelemetry with default configuration
-    #[cfg(feature = "telemetry")]
-    pub fn with_telemetry_enabled(mut self) -> Self {
-        self.telemetry = Some(TelemetryConfig::default());
-        self
-    }
-
-    /// Disable OpenTelemetry telemetry
-    #[cfg(feature = "telemetry")]
-    pub fn with_telemetry_disabled(mut self) -> Self {
-        self.telemetry = None;
-        self
-    }
-
-    /// Create a development configuration (DEBUG level, verbose output)
-    pub fn development() -> Self {
-        Self {
-            level: Level::DEBUG,
-            include_location: true,
-            include_span_events: true,
-            #[cfg(feature = "telemetry")]
-            telemetry: Some(TelemetryConfig::default()),
-            ..Default::default()
-        }
-    }
-
     /// Create a production configuration (INFO level, minimal output)
     pub fn production() -> Self {
         Self {
@@ -385,13 +359,6 @@ fn panic_message(payload: &(dyn std::any::Any + Send)) -> &str {
         .unwrap_or("non-string panic payload")
 }
 
-/// Initialize logging with default configuration.
-///
-/// This is a convenience function that uses `LogConfig::default()`.
-pub fn init_default_logging() -> Result<LogGuard, LoggingError> {
-    init_logging(LogConfig::default())
-}
-
 /// Error type for logging initialization
 #[derive(Debug, Clone)]
 pub enum LoggingError {
@@ -429,14 +396,6 @@ mod tests {
         assert!(!config.console_output);
         assert!(config.file_output);
         assert!(config.include_location);
-    }
-
-    #[test]
-    fn test_development_config() {
-        let config = LogConfig::development();
-        assert_eq!(config.level, Level::DEBUG);
-        assert!(config.include_location);
-        assert!(config.include_span_events);
     }
 
     #[test]

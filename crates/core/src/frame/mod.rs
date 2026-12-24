@@ -91,12 +91,6 @@ impl Frame {
         &mut self.data
     }
 
-    /// Consumes the Frame and returns the underlying Vec<f32>
-    #[inline]
-    pub fn into_data(self) -> Vec<f32> {
-        self.data
-    }
-
     /// Returns the pixel value at the given coordinates and channel
     #[inline]
     pub fn get_pixel(&self, x: usize, y: usize, channel: usize) -> f32 {

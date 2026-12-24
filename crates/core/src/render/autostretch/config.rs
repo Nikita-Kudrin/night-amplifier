@@ -94,16 +94,6 @@ impl AutoStretchConfig {
         self
     }
 
-    pub fn with_min_stretch(mut self, min: f32) -> Self {
-        self.min_stretch = min.max(0.01);
-        self
-    }
-
-    pub fn with_max_stretch(mut self, max: f32) -> Self {
-        self.max_stretch = max.max(self.min_stretch);
-        self
-    }
-
     /// The stack depth this solve is for; see [`Self::stack_depth`].
     pub fn with_stack_depth(mut self, frames: u32) -> Self {
         self.stack_depth = frames.max(1);
@@ -152,22 +142,6 @@ impl AutoStretchConfig {
         Self::default()
             .with_target_background(0.12)
             .with_black_point_sigma(3.0)
-    }
-
-    pub fn openlivestacker_style() -> Self {
-        Self {
-            target_background: 0.08,
-            black_point_sigma: 3.0,
-            min_stretch: 0.1,
-            max_stretch: 10000.0,
-            tolerance: 0.001,
-            max_iterations: 50,
-            per_channel_black_point: false,
-            stack_depth: default_stack_depth(),
-            grain_split: default_grain_split(),
-            tone_mapping: ToneMappingAlgorithm::Asinh,
-            color_intensity: 1.0,
-        }
     }
 
     /// The deep-sky stretch for `aggressiveness`. Planetary has no profile here: its levels
@@ -231,10 +205,6 @@ mod tests {
         let lp = AutoStretchConfig::light_polluted();
         assert!((lp.target_background - 0.12).abs() < 1e-6);
         assert!((lp.black_point_sigma - 3.0).abs() < 1e-6);
-
-        let ols = AutoStretchConfig::openlivestacker_style();
-        assert!((ols.target_background - 0.08).abs() < 1e-6);
-        assert!((ols.black_point_sigma - 3.0).abs() < 1e-6);
     }
 
     #[test]
@@ -242,14 +212,10 @@ mod tests {
         let config = AutoStretchConfig::new()
             .with_target_background(0.20)
             .with_black_point_sigma(1.5)
-            .with_min_stretch(0.5)
-            .with_max_stretch(50.0)
             .with_per_channel_black_point(true);
 
         assert!((config.target_background - 0.20).abs() < 1e-6);
         assert!((config.black_point_sigma - 1.5).abs() < 1e-6);
-        assert!((config.min_stretch - 0.5).abs() < 1e-6);
-        assert!((config.max_stretch - 50.0).abs() < 1e-6);
         assert!(config.per_channel_black_point);
     }
 

@@ -57,24 +57,6 @@ impl RegistrationConfig {
         self
     }
 
-    /// Sets the descriptor matching tolerance.
-    pub fn with_tolerance(mut self, tol: f32) -> Self {
-        self.descriptor_tolerance = tol;
-        self
-    }
-
-    /// Sets the maximum residual error.
-    pub fn with_max_residual(mut self, max: f32) -> Self {
-        self.max_residual = max;
-        self
-    }
-
-    /// Enables or disables RANSAC.
-    pub fn with_ransac(mut self, enabled: bool) -> Self {
-        self.use_ransac = enabled;
-        self
-    }
-
     /// Preset for wide-field images (large FOV, spread-out stars).
     pub fn wide_field() -> Self {
         Self {
@@ -176,19 +158,5 @@ mod tests {
             assert!(config.min_triangle_side < config.max_triangle_side);
             assert!(config.descriptor_tolerance > 0.0);
         }
-    }
-
-    #[test]
-    fn test_builder_pattern() {
-        let config = RegistrationConfig::new()
-            .with_max_stars(100)
-            .with_tolerance(0.1)
-            .with_max_residual(5.0)
-            .with_ransac(false);
-
-        assert_eq!(config.max_stars, 100);
-        assert!((config.descriptor_tolerance - 0.1).abs() < 1e-6);
-        assert!((config.max_residual - 5.0).abs() < 1e-6);
-        assert!(!config.use_ransac);
     }
 }

@@ -2,9 +2,7 @@ import {nextTick} from 'vue'
 import lz4 from 'lz4js'
 import {beforeEach, vi} from 'vitest'
 import {
-    FRAME_HEADER_SIZE as RGB8_HEADER_SIZE,
     RGB8_CHUNKED_MAGIC,
-    RGB8_MAGIC,
     SA09_CHUNK_DESCRIPTOR_SIZE,
     SA09_HEADER_SIZE,
 } from '../utils/frameDecoder'
@@ -178,37 +176,8 @@ function lz4Block(data: Uint8Array) {
     return new Uint8Array([Math.min(data.length, 15) << 4, ...lengthBytes, ...data])
 }
 
-export function createRgb8Lz4Buffer(width: number, height: number, rgb8Data: Uint8Array) {
-    const compressedBlock = lz4Block(rgb8Data)
-    const actualCompressedSize = compressedBlock.length
-
-    const decompressedSize = rgb8Data.length
-    const payloadSize = 4 + actualCompressedSize
-    const payload = new Uint8Array(payloadSize)
-
-    payload[0] = decompressedSize & 0xff
-    payload[1] = (decompressedSize >> 8) & 0xff
-    payload[2] = (decompressedSize >> 16) & 0xff
-    payload[3] = (decompressedSize >> 24) & 0xff
-    payload.set(compressedBlock, 4)
-
-    const header = new ArrayBuffer(RGB8_HEADER_SIZE)
-    const headerView = new DataView(header)
-    headerView.setUint32(0, RGB8_MAGIC, true)
-    headerView.setUint32(4, width, true)
-    headerView.setUint32(8, height, true)
-    headerView.setUint32(12, payloadSize, true)
-
-    const result = new Uint8Array(RGB8_HEADER_SIZE + payloadSize)
-    result.set(new Uint8Array(header), 0)
-    result.set(payload, RGB8_HEADER_SIZE)
-
-    return result.buffer
-}
-
 export function createTestFrame(width = 2, height = 2, fillValue = 100) {
-    const rgb8Data = createRgb8PixelData(width, height, fillValue)
-    return createRgb8Lz4Buffer(width, height, rgb8Data)
+    return createChunkedTestFrame(width, height, 1, fillValue)
 }
 
 export function createInvalidMagicBuffer() {
@@ -222,7 +191,11 @@ export function createInvalidMagicBuffer() {
 }
 
 export function createChunkedTestFrame(width = 4, height = 4, chunkCount = 2, fillValue = 100) {
-    const rgb8Data = createRgb8PixelData(width, height, fillValue)
+    return createRgb8Lz4Buffer(width, height, createRgb8PixelData(width, height, fillValue), chunkCount)
+}
+
+/** An SA09 frame of `rgb8Data` in `chunkCount` stripes, as the server encodes it. */
+export function createRgb8Lz4Buffer(width: number, height: number, rgb8Data: Uint8Array, chunkCount = 1) {
     const rowBytes = width * RGB8_BYTES_PER_PIXEL
     const totalRows = height
     const rowsPerChunk = Math.floor(totalRows / chunkCount)

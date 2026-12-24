@@ -1,10 +1,12 @@
-//! The wire formats: SA08/SA09 lossless RGB8 and SA10 JPEG, framed around the pixels
+//! The wire formats: SA09 lossless RGB8 and SA10 JPEG, framed around the pixels
 //! `render::display` produces.
 
 pub mod format;
 pub mod jpeg;
 pub mod lz4;
 
+#[cfg(any(test, feature = "test-support"))]
+pub mod testing;
 #[cfg(test)]
 pub mod tests;
 #[cfg(test)]

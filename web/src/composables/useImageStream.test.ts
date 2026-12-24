@@ -18,7 +18,7 @@ setupGlobalWebSocketMock()
 import {nextTick, ref} from 'vue'
 import type {MaybeRefOrGetter} from 'vue'
 import {IMAGE_LIVENESS_MS, NO_FRAME, useImageStream as originalUseImageStream} from './useImageStream'
-import {RGB8_MAGIC} from '../utils/frameDecoder'
+import {RGB8_CHUNKED_MAGIC, SA09_CHUNK_DESCRIPTOR_SIZE, SA09_HEADER_SIZE} from '../utils/frameDecoder'
 import type {ImageStream, ImageStreamOptions} from './useImageStream'
 import {WS_RECONNECT} from '../constants'
 import { mount } from '@vue/test-utils'
@@ -250,17 +250,15 @@ describe('useImageStream', () => {
         // A new array a frame was 27 MB of garbage per 3008x3008 frame on the kiosk; the
         // renderer may draw the frame on screen again while the next one decodes.
         describe('pixel buffers', () => {
-            /** A 2x2 SA08 frame whose block holds 6 of its 12 bytes: it fails after writing pixels. */
+            /** A 2x2 frame whose one stripe holds 6 of its 12 bytes: it fails after writing pixels. */
             function shortFrame() {
                 const block = [0x60, 7, 7, 7, 7, 7, 7]
-                const bytes = new Uint8Array(16 + 4 + block.length)
+                const payload = SA09_CHUNK_DESCRIPTOR_SIZE + block.length
+                const bytes = new Uint8Array(SA09_HEADER_SIZE + payload)
                 const view = new DataView(bytes.buffer)
-                view.setUint32(0, RGB8_MAGIC, true)
-                view.setUint32(4, 2, true)
-                view.setUint32(8, 2, true)
-                view.setUint32(12, 4 + block.length, true)
-                view.setUint32(16, 12, true)
-                bytes.set(block, 20)
+                const words = [RGB8_CHUNKED_MAGIC, 2, 2, payload, 1, block.length, 12]
+                words.forEach((word, i) => view.setUint32(i * 4, word, true))
+                bytes.set(block, SA09_HEADER_SIZE + SA09_CHUNK_DESCRIPTOR_SIZE)
                 return bytes.buffer
             }
 

@@ -166,13 +166,6 @@ impl RenderPipelineConfig {
         self
     }
 
-    /// Set the contrast config
-    pub fn with_contrast_config(mut self, config: ContrastConfig) -> Self {
-        self.contrast_config = config;
-        self.contrast = true;
-        self
-    }
-
     /// Enable or disable SCNR
     pub fn with_scnr(mut self, enabled: bool) -> Self {
         self.scnr = enabled;
@@ -183,12 +176,6 @@ impl RenderPipelineConfig {
     pub fn with_scnr_amount(mut self, amount: f32) -> Self {
         self.scnr_amount = amount;
         self.scnr = true;
-        self
-    }
-
-    /// Set the black floor and dithering used at the 8-bit conversion.
-    pub fn with_display(mut self, display: DisplayOutput) -> Self {
-        self.display = display;
         self
     }
 

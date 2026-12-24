@@ -124,38 +124,6 @@ impl SerReader {
         let buffer = self.read_frame_bytes()?;
         decode_frame(&buffer, &self.header)
     }
-
-    /// Creates an iterator over all frames.
-    pub fn frames(&mut self) -> SerFrameIterator<'_> {
-        let _ = self.reader.seek(SeekFrom::Start(HEADER_SIZE));
-        SerFrameIterator {
-            reader: self,
-            current: 0,
-        }
-    }
-}
-
-/// Iterator over frames in a SER file.
-pub struct SerFrameIterator<'a> {
-    reader: &'a mut SerReader,
-    current: u32,
-}
-
-impl<'a> Iterator for SerFrameIterator<'a> {
-    type Item = Result<Frame>;
-
-    fn next(&mut self) -> Option<Self::Item> {
-        if self.current >= self.reader.header.frame_count {
-            return None;
-        }
-        self.current += 1;
-        Some(self.reader.read_next_frame())
-    }
-
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        let remaining = (self.reader.header.frame_count - self.current) as usize;
-        (remaining, Some(remaining))
-    }
 }
 
 /// How many whole frames a file holds, and whether its timestamp trailer is there.

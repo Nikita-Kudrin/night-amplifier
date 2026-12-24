@@ -4,7 +4,6 @@ import type {DecodedFrame} from './frameDecoder'
 import {
     createChunkedTestFrame,
     createInvalidMagicBuffer,
-    createTestFrame,
 } from '../test/webSocket'
 
 function jpegFrame(width: number, height: number, payload: number[]): ArrayBuffer {
@@ -30,13 +29,6 @@ describe('decodeFrame', () => {
     })
 
     // Large enough to compress: LZ4 leaves a few bytes uncompressed and the helpers do not.
-    it('decodes a single-block RGB8 frame (SA08)', () => {
-        const frame = decodeFrame(createTestFrame(32, 32, 77))
-        expect(frame).toMatchObject({width: 32, height: 32})
-        expect(pixels(frame).length).toBe(32 * 32 * 3)
-        expect(pixels(frame).every((byte) => byte === 77)).toBe(true)
-    })
-
     it.each([1, 2, 3])('reassembles a chunked RGB8 frame from %i chunk(s) (SA09)', (chunks) => {
         const frame = decodeFrame(createChunkedTestFrame(32, 24, chunks, 42))
         expect(frame).toMatchObject({width: 32, height: 24})
@@ -75,8 +67,9 @@ describe('decodeFrame', () => {
     })
 
     it('decodes the smallest frames, which LZ4 cannot shrink', () => {
-        expect(pixels(decodeFrame(createTestFrame(2, 2, 5)))).toEqual(new Uint8Array(12).fill(5))
-        expect(pixels(decodeFrame(createChunkedTestFrame(2, 2, 2, 5)))).toEqual(new Uint8Array(12).fill(5))
+        for (const chunks of [1, 2]) {
+            expect(pixels(decodeFrame(createChunkedTestFrame(2, 2, chunks, 5)))).toEqual(new Uint8Array(12).fill(5))
+        }
     })
 
     describe('drops a frame its own header contradicts, rather than throwing', () => {
@@ -85,17 +78,6 @@ describe('decodeFrame', () => {
         const truncated = (buffer: ArrayBuffer, bytes: number) => buffer.slice(0, buffer.byteLength - bytes)
 
         it.each([
-            ['SA08 cut short', () => truncated(createTestFrame(32, 32), 3)],
-            ['SA08 under 4 payload bytes', () => {
-                const buffer = createTestFrame(32, 32)
-                new DataView(buffer).setUint32(12, 2, true)
-                return buffer
-            }],
-            ['SA08 naming another size', () => {
-                const buffer = createTestFrame(32, 32)
-                new DataView(buffer).setUint32(4, 64, true)
-                return buffer
-            }],
             ['SA09 cut short', () => truncated(createChunkedTestFrame(32, 32, 3), 3)],
             ['SA09 cut inside its descriptors', () => createChunkedTestFrame(32, 32, 3).slice(0, SA09_HEADER_SIZE + 12)],
             ['SA09 claiming a million chunks', () => {

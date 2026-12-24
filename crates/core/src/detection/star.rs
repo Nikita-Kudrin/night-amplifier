@@ -39,11 +39,6 @@ impl Star {
         }
     }
 
-    /// Returns the integer pixel coordinates (rounded)
-    pub fn pixel_coords(&self) -> (usize, usize) {
-        (self.x.round() as usize, self.y.round() as usize)
-    }
-
     /// Calculates the distance to another star
     pub fn distance_to(&self, other: &Star) -> f32 {
         let dx = self.x - other.x;
@@ -61,7 +56,6 @@ mod tests {
         let star = Star::new(30.5, 40.2, 100.0, 0.8, 15.0);
         assert!((star.x - 30.5).abs() < 1e-6);
         assert!((star.y - 40.2).abs() < 1e-6);
-        assert_eq!(star.pixel_coords(), (31, 40));
     }
 
     #[test]

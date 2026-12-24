@@ -4,149 +4,30 @@ use night_amplifier_core::render::display::testing::to_ready_frame;
 use crate::encoding::format::*;
 use crate::encoding::jpeg::*;
 use crate::encoding::lz4::*;
+use crate::encoding::testing::decode_sa09;
 
 #[test]
-fn test_rgb8_lz4_encode_header_format() {
-    let frame = Frame::filled(2, 2, 3, 0.5).unwrap();
-    let encoded = encode_rgb8_lz4(&to_ready_frame(&frame), 3840, 2160).unwrap();
-
-    assert!(encoded.len() >= 16);
-    let magic = u32::from_le_bytes([encoded[0], encoded[1], encoded[2], encoded[3]]);
-    assert_eq!(magic, RGB8_MAGIC);
-    let width = u32::from_le_bytes([encoded[4], encoded[5], encoded[6], encoded[7]]);
-    assert_eq!(width, 2);
-    let height = u32::from_le_bytes([encoded[8], encoded[9], encoded[10], encoded[11]]);
-    assert_eq!(height, 2);
-    let compressed_size = u32::from_le_bytes([encoded[12], encoded[13], encoded[14], encoded[15]]);
-    assert_eq!(compressed_size as usize, encoded.len() - 16);
-}
-
-#[test]
-fn test_rgb8_lz4_encode_decode_roundtrip() {
-    use lz4_flex::decompress_size_prepended;
-    let mut frame = Frame::zeros(4, 4, 3).unwrap();
-    frame.set_pixel(0, 0, 0, 1.0);
-    frame.set_pixel(1, 1, 1, 0.5);
-    frame.set_pixel(2, 2, 2, 0.25);
-
-    let encoded = encode_rgb8_lz4(&to_ready_frame(&frame), 3840, 2160).unwrap();
-    let compressed_data = &encoded[16..];
-    let decompressed = decompress_size_prepended(compressed_data).unwrap();
-
-    // 4x4 pixels * 3 bytes per pixel
-    assert_eq!(decompressed.len(), 4 * 4 * 3);
-
-    // Pixel (0,0): R=255, G=0, B=0
-    assert_eq!(decompressed[0], 255); // R
-    assert_eq!(decompressed[1], 0); // G
-    assert_eq!(decompressed[2], 0); // B
-
-    // Pixel (1,1) offset = (1*4 + 1) * 3 = 15
-    let offset_1_1 = (4 + 1) * 3;
-    assert_eq!(decompressed[offset_1_1], 0); // R
-                                             // G should be ~128 (0.5 * 255 + 0.5 = 128)
-    assert!((decompressed[offset_1_1 + 1] as i32 - 128).abs() <= 1);
-    assert_eq!(decompressed[offset_1_1 + 2], 0); // B
-
-    // Pixel (2,2) offset = (2*4 + 2) * 3 = 30
-    let offset_2_2 = (2 * 4 + 2) * 3;
-    assert_eq!(decompressed[offset_2_2], 0); // R
-    assert_eq!(decompressed[offset_2_2 + 1], 0); // G
-                                                 // B should be ~64 (0.25 * 255 + 0.5 = 64)
-    assert!((decompressed[offset_2_2 + 2] as i32 - 64).abs() <= 1);
-}
-
-#[test]
-fn test_rgb8_lz4_compression_ratio() {
+fn a_flat_sky_compresses_to_less_than_half() {
     let frame = Frame::filled(100, 100, 3, 0.01).unwrap();
-    let encoded = encode_rgb8_lz4(&to_ready_frame(&frame), 3840, 2160).unwrap();
-
-    let raw_size = 100 * 100 * 3;
-    let compressed_size = encoded.len() - 16;
-    assert!(compressed_size < raw_size / 2);
+    let encoded = encode_rgb8_lz4_chunked(&to_ready_frame(&frame), 1, 3840, 2160).unwrap();
+    assert!(encoded.len() < 100 * 100 * 3 / 2);
 }
 
 #[test]
-fn test_rgb8_lz4_various_frame_sizes() {
-    let test_cases = [(1, 1), (10, 10), (100, 50), (1920, 1080)];
-    for (width, height) in test_cases {
+fn a_frame_of_any_size_reads_back_whole() {
+    for (width, height) in [(1, 1), (10, 10), (100, 50), (1920, 1080)] {
         let frame = Frame::zeros(width, height, 3).unwrap();
-        let encoded = encode_rgb8_lz4(&to_ready_frame(&frame), 3840, 2160).unwrap();
-        let enc_width = u32::from_le_bytes([encoded[4], encoded[5], encoded[6], encoded[7]]);
-        let enc_height = u32::from_le_bytes([encoded[8], encoded[9], encoded[10], encoded[11]]);
-        assert_eq!(enc_width, width as u32);
-        assert_eq!(enc_height, height as u32);
+        let encoded = encode_rgb8_lz4_chunked(&to_ready_frame(&frame), 4, 3840, 2160).unwrap();
+        let (w, h, _) = decode_sa09(&encoded);
+        assert_eq!((w, h), (width as u32, height as u32));
     }
 }
 
 #[test]
-fn test_rgb8_lz4_grayscale_to_rgb_conversion() {
-    use lz4_flex::decompress_size_prepended;
+fn a_mono_frame_is_sent_as_grey_rgb() {
     let frame = Frame::filled(8, 8, 1, 0.5).unwrap();
-    let encoded = encode_rgb8_lz4(&to_ready_frame(&frame), 3840, 2160).unwrap();
-
-    let width = u32::from_le_bytes([encoded[4], encoded[5], encoded[6], encoded[7]]);
-    let height = u32::from_le_bytes([encoded[8], encoded[9], encoded[10], encoded[11]]);
-    assert_eq!(width, 8);
-    assert_eq!(height, 8);
-
-    let compressed_data = &encoded[16..];
-    let decompressed = decompress_size_prepended(compressed_data).unwrap();
-    assert_eq!(decompressed.len(), 8 * 8 * 3);
-
-    // Center pixel (4,4) offset = (4*8 + 4) * 3 = 108
-    let center_offset = (4 * 8 + 4) * 3;
-    let r = decompressed[center_offset];
-    let g = decompressed[center_offset + 1];
-    let b = decompressed[center_offset + 2];
-
-    // 0.5 * 255 + 0.5 = 128
-    let expected_value: i32 = 128;
-    assert!((r as i32 - expected_value).abs() <= 1);
-    assert_eq!(r, g);
-    assert_eq!(g, b);
-}
-
-// --- SA09 Chunked Format Tests ---
-
-/// Decode a SA09 chunked message back to raw RGB8 for test verification
-fn decode_sa09(encoded: &[u8]) -> (u32, u32, Vec<u8>) {
-    assert!(encoded.len() >= SA09_HEADER_SIZE);
-    let magic = u32::from_le_bytes([encoded[0], encoded[1], encoded[2], encoded[3]]);
-    assert_eq!(magic, RGB8_CHUNKED_MAGIC);
-
-    let width = u32::from_le_bytes([encoded[4], encoded[5], encoded[6], encoded[7]]);
-    let height = u32::from_le_bytes([encoded[8], encoded[9], encoded[10], encoded[11]]);
-    let chunk_count =
-        u32::from_le_bytes([encoded[16], encoded[17], encoded[18], encoded[19]]) as usize;
-
-    let descriptors_size = chunk_count * SA09_CHUNK_DESCRIPTOR_SIZE;
-    let mut decompressed = Vec::new();
-    let mut data_offset = SA09_HEADER_SIZE + descriptors_size;
-
-    for i in 0..chunk_count {
-        let desc_offset = SA09_HEADER_SIZE + i * SA09_CHUNK_DESCRIPTOR_SIZE;
-        let compressed_size = u32::from_le_bytes([
-            encoded[desc_offset],
-            encoded[desc_offset + 1],
-            encoded[desc_offset + 2],
-            encoded[desc_offset + 3],
-        ]) as usize;
-        let decompressed_size = u32::from_le_bytes([
-            encoded[desc_offset + 4],
-            encoded[desc_offset + 5],
-            encoded[desc_offset + 6],
-            encoded[desc_offset + 7],
-        ]) as usize;
-
-        let chunk_data = &encoded[data_offset..data_offset + compressed_size];
-        let mut chunk_out = vec![0u8; decompressed_size];
-        lz4_flex::decompress_into(chunk_data, &mut chunk_out).unwrap();
-        decompressed.extend_from_slice(&chunk_out);
-        data_offset += compressed_size;
-    }
-
-    (width, height, decompressed)
+    let encoded = encode_rgb8_lz4_chunked(&to_ready_frame(&frame), 1, 3840, 2160).unwrap();
+    assert_eq!(decode_sa09(&encoded), (8, 8, vec![128; 8 * 8 * 3]));
 }
 
 #[test]
@@ -224,21 +105,6 @@ fn test_sa09_various_chunk_counts() {
         let expected = (0.42_f32 * 255.0 + 0.5) as u8;
         assert!((decompressed[0] as i32 - expected as i32).abs() <= 1);
     }
-}
-
-#[test]
-fn test_sa09_matches_sa08_pixel_data() {
-    use lz4_flex::decompress_size_prepended;
-
-    let frame = Frame::filled(20, 20, 3, 0.7).unwrap();
-
-    let sa08 = encode_rgb8_lz4(&to_ready_frame(&frame), 3840, 2160).unwrap();
-    let sa08_pixels = decompress_size_prepended(&sa08[16..]).unwrap();
-
-    let sa09 = encode_rgb8_lz4_chunked(&to_ready_frame(&frame), 4, 3840, 2160).unwrap();
-    let (_, _, sa09_pixels) = decode_sa09(&sa09);
-
-    assert_eq!(sa08_pixels, sa09_pixels);
 }
 
 #[test]

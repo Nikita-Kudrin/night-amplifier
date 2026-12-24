@@ -6,7 +6,6 @@
 
 use crate::error::{Result, StackError};
 use crate::frame::{Frame, NoiseField};
-use crate::telemetry::metrics as telemetry_metrics;
 use rayon::prelude::*;
 use tracing::{info_span, warn};
 
@@ -86,7 +85,6 @@ pub struct MasterStack {
     frame_count: usize,
     pixels: Vec<IncrementalPixel>,
     quality_baseline: QualityBaseline,
-    frame_qualities: Vec<FrameQuality>,
     /// Where the clipping methods come from; asked every frame, so a lapsed licence
     /// degrades the next one.
     plugins: Plugins,
@@ -140,7 +138,6 @@ impl MasterStack {
             frame_count: 0,
             pixels: vec![IncrementalPixel::new(); pixel_count],
             quality_baseline: QualityBaseline::default(),
-            frame_qualities: Vec::new(),
             plugins,
         })
     }
@@ -204,7 +201,6 @@ impl MasterStack {
         self.blend(rejection, 0, frame.data(), border_value, border_tolerance, weight)?;
 
         self.frame_count += 1;
-        self.frame_qualities.push(quality);
         Ok(())
     }
 
@@ -296,10 +292,6 @@ impl MasterStack {
 
     pub fn channels(&self) -> usize {
         self.channels
-    }
-
-    pub fn frame_qualities(&self) -> &[FrameQuality] {
-        &self.frame_qualities
     }
 
     pub fn compute(&self) -> Result<Frame> {
@@ -436,7 +428,6 @@ impl MasterStack {
         self.frame_count = 0;
         self.pixels.par_iter_mut().for_each(|p| p.reset());
         self.quality_baseline.clear();
-        self.frame_qualities.clear();
     }
 
     /// Update the stacking configuration dynamically.
@@ -460,18 +451,6 @@ impl MasterStack {
 
     pub fn memory_usage(&self) -> usize {
         self.pixels.len() * std::mem::size_of::<IncrementalPixel>()
-    }
-
-    pub fn record_metrics(&self, stack_id: &str) {
-        let pixel_count = (self.width * self.height * self.channels) as u64;
-
-        telemetry_metrics::record_master_stack_memory(self.memory_usage() as u64, stack_id);
-        telemetry_metrics::record_master_stack_frame_count(self.frame_count as u64, stack_id);
-        telemetry_metrics::record_master_stack_qualities_count(
-            self.frame_qualities.len() as u64,
-            stack_id,
-        );
-        telemetry_metrics::record_master_stack_pixel_count(pixel_count, stack_id);
     }
 }
 
