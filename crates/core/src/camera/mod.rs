@@ -21,6 +21,14 @@ mod error;
 pub(crate) mod exposure;
 pub mod identity;
 mod registry;
+#[cfg(any(
+    feature = "playerone",
+    feature = "zwo",
+    feature = "qhy",
+    feature = "touptek",
+    feature = "svbony"
+))]
+mod sdk_call;
 mod simulated;
 mod traits;
 mod types;
