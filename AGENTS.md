@@ -383,7 +383,9 @@ the server sends no display text the UI does not show.
   once the lease has closed. QHY's frame calls take no length and may write `GetQHYCCDMemLength` bytes, past the
   ROI's frame; a smaller buffer reads through a scratch copy. ToupTek refuses a buffer under its RAW frame.
 - **Vendor closes take a device *index*, not a handle** — a stuck call's late `Drop` can close a reconnected
-  camera; every close goes through `lease.begin_close()`, and an abandoned handle is never closed eagerly.
+  camera; every close goes through `lease.begin_close()`, and an abandoned handle is never closed eagerly. A close
+  can hang for minutes: `release` bounds a Disconnect's (5 s), `release_faulted_handle` never waits, and both count it
+  in `sdk_calls`, which a Connect and a reopen wait on.
   `{provider}_{index}` ids follow USB enumeration order, so a guide reconnect can install the *imaging* camera —
   recovery keeps a device's **recorded id** even if the index moved.
 - **Vendor capture loops share `camera::exposure::ExposureLoop`**, INDI's too: a vendor implements `SdkExposure`
