@@ -387,9 +387,7 @@ async fn capture_first_frame(
     probe_number: u64,
 ) -> Option<(Box<dyn Camera>, RawFrame)> {
     let mut capture_config = settings.to_capture_config();
-    apply_best_raw_format(&mut capture_config, &camera_info.info, camera_name);
-    apply_cooler_support_override(&mut capture_config, &camera_info.info, camera_name);
-    apply_sensor_mode_support_override(&mut capture_config, &camera_info.info);
+    fit_to_camera(&mut capture_config, &camera_info.info);
     // Bounded like every other capture. Unbounded, this call is where a dead
     // handle hides: the field log shows seventy seconds between "Starting
     // capture session" and the SDK finally admitting the device was gone, with

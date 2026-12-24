@@ -43,6 +43,33 @@ impl FrameNumbers {
     }
 }
 
+/// What a failed exposure says about the camera. The two capture loops act on it each in its
+/// own way, but must read it alike.
+pub(super) enum CaptureFailure {
+    /// Called off by us; nothing is wrong.
+    Cancelled,
+    /// The handle's device is gone.
+    DeviceLost,
+    /// No frame came within this long.
+    Stalled(Duration),
+    /// The camera will not take what it was asked; asking again changes nothing.
+    ConfigRefused,
+    Other,
+}
+
+impl CaptureFailure {
+    pub(super) fn of(error: &CameraError) -> Self {
+        match error {
+            CameraError::Cancelled => Self::Cancelled,
+            // Before the refusals: an unplugged camera refuses every setting it is sent.
+            _ if error.is_sdk_disconnected() => Self::DeviceLost,
+            CameraError::ExposureTimeout(budget) => Self::Stalled(*budget),
+            CameraError::InvalidParameter { .. } => Self::ConfigRefused,
+            _ => Self::Other,
+        }
+    }
+}
+
 /// What a failed capture means for the capture loop.
 enum AfterFailure {
     /// Try the next frame.
@@ -61,34 +88,34 @@ fn after_failure(
     state: &Arc<AppState>,
     stacking: bool,
 ) -> AfterFailure {
-    if let CameraError::Cancelled = e {
-        debug!("Capture cancelled (likely due to settings update), starting next frame");
-        camera.cancel_token().store(false, std::sync::atomic::Ordering::SeqCst);
-        return AfterFailure::Next;
-    }
-
-    // Hard disconnect errors invalidate the handle — don't return it. No
-    // message to the user here: recovery decides whether they need one.
-    if e.is_sdk_disconnected() {
-        error!(error = %e, "Camera disconnected during capture");
-        return AfterFailure::Fault;
-    }
-
-    if let CameraError::ExposureTimeout(budget) = e {
-        let verdict = handle_stall(stalls, StallSite::Main, state, &camera.info().name, budget);
-        if let StallVerdict::Escalate(_) = verdict {
+    match CaptureFailure::of(&e) {
+        CaptureFailure::Cancelled => {
+            debug!("Capture cancelled (likely due to settings update), starting next frame");
+            camera.cancel_token().store(false, std::sync::atomic::Ordering::SeqCst);
+            return AfterFailure::Next;
+        }
+        // The handle is invalid — don't return it. No message to the user here: recovery
+        // decides whether they need one.
+        CaptureFailure::DeviceLost => {
+            error!(error = %e, "Camera disconnected during capture");
             return AfterFailure::Fault;
         }
-        state.frame_rejected(stacking, format!("Frame stalled after {budget:?}"));
-        return AfterFailure::Next;
-    }
-
-    if let CameraError::InvalidParameter { .. } = e {
-        if refusals.report(state, CameraRole::Main, &camera.info().name, &e) {
-            state.frame_rejected(stacking, format!("Capture failed: {e}"));
+        CaptureFailure::Stalled(budget) => {
+            let verdict = handle_stall(stalls, StallSite::Main, state, &camera.info().name, budget);
+            if let StallVerdict::Escalate(_) = verdict {
+                return AfterFailure::Fault;
+            }
+            state.frame_rejected(stacking, format!("Frame stalled after {budget:?}"));
+            return AfterFailure::Next;
         }
-        back_off(REJECTED_CONFIG_BACKOFF, || state.is_cancelled());
-        return AfterFailure::Next;
+        CaptureFailure::ConfigRefused => {
+            if refusals.report(state, CameraRole::Main, &camera.info().name, &e) {
+                state.frame_rejected(stacking, format!("Capture failed: {e}"));
+            }
+            back_off(REJECTED_CONFIG_BACKOFF, || state.is_cancelled());
+            return AfterFailure::Next;
+        }
+        CaptureFailure::Other => {}
     }
 
     warn!(error = %e, "Frame capture failed");
@@ -148,9 +175,7 @@ pub(crate) fn run_capture_task(
             }
         };
 
-        apply_best_raw_format(&mut capture_config, &camera_info.info, &camera.info().name);
-        apply_cooler_support_override(&mut capture_config, &camera_info.info, &camera.info().name);
-        apply_sensor_mode_support_override(&mut capture_config, &camera_info.info);
+        fit_to_camera(&mut capture_config, &camera_info.info);
 
         // Capture a frame (blocking FFI call, bounded so a stuck SDK call
         // can't freeze the pipeline indefinitely — see capture_frame_bounded).
@@ -280,4 +305,20 @@ pub(super) fn capture_probe_frame(
         handle_stall(&mut stalls, StallSite::FirstFrame, state, name, *budget);
     }
     outcome
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_setting_refused_by_a_camera_that_is_gone_is_a_lost_camera() {
+        let refused = |message: String| CameraError::InvalidParameter { name: "gain".into(), message };
+        assert!(matches!(CaptureFailure::of(&refused("out of range".into())), CaptureFailure::ConfigRefused));
+        let gone = String::from("device lost: no such device");
+        assert!(matches!(CaptureFailure::of(&refused(gone)), CaptureFailure::DeviceLost));
+        let stalled = CameraError::ExposureTimeout(Duration::from_secs(3));
+        assert!(matches!(CaptureFailure::of(&stalled), CaptureFailure::Stalled(_)));
+        assert!(matches!(CaptureFailure::of(&CameraError::Cancelled), CaptureFailure::Cancelled));
+    }
 }
