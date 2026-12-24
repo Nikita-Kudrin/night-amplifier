@@ -13,13 +13,10 @@ import {useTransientMessage} from '../composables/useTransientMessage'
 import {
   useCapabilities,
   useEventStreamContext,
-  useGuideCamera,
-  useMainCamera,
   useSettings,
 } from '../composables/appContext'
 import {fetchEyepieceSnapshot} from '../composables/api'
-import {useDisplayedFov, useDisplayedFrame, useOtherSolvedCamera} from '../composables/useDisplayedFov'
-import {useSolveIndicator} from '../composables/useSolveIndicator'
+import {useGuideOverlay} from '../composables/useGuideOverlay'
 import {errorMessage} from '../utils/errors'
 import {saveBlob} from '../utils/saveBlob'
 import {offsetBounds} from '../utils/viewGeometry'
@@ -33,9 +30,6 @@ const settings = useSettings()
 const {debugLogging} = useCapabilities()
 const {later} = useTimeouts()
 
-const mainCamera = useMainCamera()
-const guideCamera = useGuideCamera()
-
 const routePath = window.location.pathname
 // No source in the URL: the server streams whichever camera the operator views on `/`,
 // switching this socket in place.
@@ -43,19 +37,8 @@ const endpoint = eyepieceStreamEndpoint(routePath)
 const {connected, frameData, dimensions, isJpeg} = useImageStream({endpoint})
 
 
-const pushDirection = computed(() => eventStream?.pushDirection.value ?? null)
-const currentTarget = computed(() => eventStream?.currentTarget.value ?? null)
-const {solving, stage: solveStage} = useSolveIndicator(() => eventStream?.plateSolving.value ?? null)
-const gotoRun = computed(() => eventStream?.mount.value.run ?? null)
-// While a target's first solve or a slew runs there is no direction yet, only what goes on.
-const showGuideArrow = computed(() =>
-    currentTarget.value !== null && (pushDirection.value !== null || solving.value || gotoRun.value !== null))
-
 const showsGuideCamera = computed(() => eventStream?.viewedCamera.value === 'guide')
-const displayedCamera = computed(() => (showsGuideCamera.value ? guideCamera.value : mainCamera.value))
-const displayedFovDeg = useDisplayedFov(displayedCamera, settings, pushDirection)
-const arrowCamera = useOtherSolvedCamera(displayedCamera, pushDirection, () => [mainCamera.value, guideCamera.value])
-const arrowFrame = useDisplayedFrame(dimensions, displayedCamera)
+const {showArrow, arrowProps, troubleText} = useGuideOverlay({dimensions, showsGuide: showsGuideCamera})
 
 /**
  * `/guest` is monocular whatever the Binoview setting says — it is the view a guest
@@ -70,11 +53,6 @@ const showFocusImage = computed(() => settings.value?.show_focus_image ?? false)
 const forceFocusImageNow = computed(() => settings.value?.force_focus_image_now ?? false)
 
 const hasFrame = computed(() => frameData.value !== null && dimensions.value.width > 0)
-/** Why no frame comes, while recovery works on the camera this page shows; shown over the focus image too. */
-const troubleText = computed(() => {
-  const trouble = eventStream?.cameraTrouble.value
-  return trouble && trouble.role === (showsGuideCamera.value ? 'guide' : 'main') ? trouble.text : null
-})
 const effectiveHasFrame = computed(() => hasFrame.value && !forceFocusImageNow.value)
 
 /** The eyes on screen, by class name: each one is a canvas drawn from the same frame. */
@@ -299,16 +277,10 @@ onUnmounted(() => {
               :class="['live-canvas', {circular: isCircularView}]"
           ></canvas>
           <GuideArrow
-              v-if="showGuideArrow"
-              :direction="pushDirection"
-              :frame="arrowFrame"
+              v-if="showArrow"
+              v-bind="arrowProps"
               :bounds="eyeBounds[eye] ?? NO_BOUNDS"
-              :fov-deg="displayedFovDeg"
-              :other-camera="arrowCamera"
               :is-circular="isCircularView"
-              :solving="solving"
-              :solve-stage="solveStage"
-              :goto="gotoRun"
           />
         </div>
       </div>
