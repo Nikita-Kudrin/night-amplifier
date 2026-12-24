@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use super::QueueDepth;
+use crate::capture::channel::depth_channel;
 use crate::events::{ServerEvent, StreamCrop};
 use crate::state::{AppState, CaptureSettings, Resolution};
 use night_amplifier_core::frame::Frame;
@@ -64,10 +64,10 @@ async fn render(state: &Arc<AppState>, frames: Vec<super::StackedFrame>) {
     tokio::task::spawn_blocking(move || {
         // One run per frame, so draining never merges them.
         for frame in frames {
-            let (tx, rx) = std::sync::mpsc::channel();
-            tx.send(frame).unwrap();
+            let (tx, rx) = depth_channel("render", 1);
+            assert!(tx.send(frame));
             drop(tx);
-            super::run_render_task(Arc::clone(&state), rx, QueueDepth::default());
+            super::run_render_task(Arc::clone(&state), rx);
         }
     })
     .await

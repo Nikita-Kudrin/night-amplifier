@@ -1,4 +1,3 @@
-use std::sync::mpsc;
 use std::sync::Arc;
 use tracing::{debug, warn};
 
@@ -9,7 +8,7 @@ use crate::state::{AppState, Resolution};
 use night_amplifier_core::telemetry::metrics as telemetry_metrics;
 
 use super::analysis::{AnalysisContext, PreviewAnalysis};
-use super::channel::{QueueDepth, StackedFrame};
+use super::channel::{DepthReceiver, StackedFrame};
 use super::daylight_tracker::DaylightTracker;
 use super::pipeline;
 use super::stack_crop;
@@ -23,8 +22,7 @@ use super::stream_encoding::{encode_watched, ConversionCache, FailureReports, St
 /// stacking (to yield cores to it).
 pub fn run_render_task(
     state: Arc<AppState>,
-    render_rx: mpsc::Receiver<StackedFrame>,
-    render_depth: QueueDepth,
+    render_rx: DepthReceiver<StackedFrame>,
 ) {
     debug!("Render task started");
 
@@ -51,18 +49,10 @@ pub fn run_render_task(
     // Reads the camera's daylight balance off the Moon every `DaylightTracker::PERIOD`.
     let mut daylight = DaylightTracker::default();
 
-    while let Ok(msg) = render_rx.recv() {
+    while let Some(msg) = render_rx.recv() {
         // Drain to the latest frame — skip intermediate stacked states
         let (latest, skipped) = drain_to_latest(msg, &render_rx);
         telemetry_metrics::record_frames_skipped_to_latest(skipped);
-
-        // Once per message taken off the channel, not once per iteration: a drained
-        // frame is still one the stacking task no longer has to account for, and
-        // undercounting here would leave the depth permanently above zero and stop it
-        // ever building another display frame.
-        for _ in 0..=skipped {
-            render_depth.taken();
-        }
 
         let StackedFrame {
             mut display_frame,
@@ -407,11 +397,11 @@ fn preview_bin_factor(width: usize, height: usize, target: (u32, u32)) -> usize 
 /// in telemetry. This ensures the UI always shows the freshest available frame.
 fn drain_to_latest(
     initial: StackedFrame,
-    rx: &mpsc::Receiver<StackedFrame>,
+    rx: &DepthReceiver<StackedFrame>,
 ) -> (StackedFrame, u64) {
     let mut latest = initial;
     let mut skipped = 0;
-    while let Ok(newer) = rx.try_recv() {
+    while let Some(newer) = rx.try_recv() {
         latest = newer;
         skipped += 1;
     }
@@ -643,7 +633,7 @@ mod tests {
 
     #[test]
     fn test_drain_to_latest_single_frame() {
-        let (tx, rx) = std::sync::mpsc::sync_channel::<super::StackedFrame>(8);
+        let (tx, rx) = crate::capture::channel::depth_channel::<super::StackedFrame>("render", 8);
 
         let settings = crate::state::CaptureSettings::default();
         let frame = night_amplifier_core::frame::Frame::zeros(4, 4, 3).unwrap();
@@ -669,7 +659,7 @@ mod tests {
 
     #[test]
     fn test_drain_to_latest_multiple_frames() {
-        let (tx, rx) = std::sync::mpsc::sync_channel::<super::StackedFrame>(8);
+        let (tx, rx) = crate::capture::channel::depth_channel::<super::StackedFrame>("render", 8);
 
         let settings = crate::state::CaptureSettings::default();
         let initial = super::StackedFrame {
@@ -699,7 +689,7 @@ mod tests {
                 crop: None,
                 star_fwhm: None,
             };
-            tx.send(msg).unwrap();
+            assert!(tx.send(msg));
         }
         // Last frame is the "latest"
         let last = super::StackedFrame {
@@ -714,7 +704,7 @@ mod tests {
             crop: None,
             star_fwhm: None,
         };
-        tx.send(last).unwrap();
+        assert!(tx.send(last));
 
         let (result, skipped) = super::drain_to_latest(initial, &rx);
         // Should get the last frame (was_stacked = true, filled with 1.0)
