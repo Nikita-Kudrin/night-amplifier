@@ -185,9 +185,8 @@ fn stacking_config(settings: &CaptureSettings, plugins: &Plugins) -> StackingCon
 ///
 /// `MinMax` needs the min/max of a sample set nobody keeps — `MasterStack` holds 16
 /// bytes a pixel and no history, and two more floats would put a 3008x3008x3 stack at
-/// 650 MB. Only the batch `compute_rejection` implements it; the live path routes only
-/// the two clipping methods to the plugin and averages everything else, so passing
-/// `MinMax` through would leave the session with *no* rejection. Substituting the
+/// 650 MB. The live path routes only the two clipping methods to the plugin and averages
+/// everything else, so passing `MinMax` through would leave the session with *no* rejection. Substituting the
 /// nearest method that does run is the honest reading of what was asked for.
 fn live_equivalent(method: RejectionMethod) -> RejectionMethod {
     match method {
@@ -223,25 +222,6 @@ mod tests {
     struct FakeRejection;
 
     impl RejectionPlugin for FakeRejection {
-        fn compute_rejection(
-            &self,
-            _: &[f32],
-            _: RejectionMethod,
-            _: &StackingConfig,
-        ) -> night_amplifier_core::error::Result<(f32, u32)> {
-            unreachable!("configuration only")
-        }
-
-        fn compute_weighted_rejection(
-            &self,
-            _: &[f32],
-            _: &[f32],
-            _: RejectionMethod,
-            _: &StackingConfig,
-        ) -> night_amplifier_core::error::Result<(f32, f32)> {
-            unreachable!("configuration only")
-        }
-
         fn blend_incremental(
             &self,
             _: &mut [IncrementalPixel],

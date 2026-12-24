@@ -141,20 +141,6 @@ mod tests {
     }
 
     impl crate::stacking::RejectionPlugin for Failing {
-        fn compute_rejection(&self, _: &[f32], _: crate::stacking::RejectionMethod, _: &StackingConfig) -> Result<(f32, u32)> {
-            unreachable!("the live path never asks")
-        }
-
-        fn compute_weighted_rejection(
-            &self,
-            _: &[f32],
-            _: &[f32],
-            _: crate::stacking::RejectionMethod,
-            _: &StackingConfig,
-        ) -> Result<(f32, f32)> {
-            unreachable!("the live path never asks")
-        }
-
         fn blend_incremental(
             &self,
             _: &mut [crate::stacking::IncrementalPixel],

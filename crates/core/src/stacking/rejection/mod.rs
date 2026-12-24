@@ -1,7 +1,6 @@
 //! Outlier rejection algorithms for image stacking (Community Stub)
 //!
-//! Advanced rejection methods (Sigma Clipping, MinMax) are executed and optimized
-//! in the Night Amplifier Pro version.
+//! Sigma clipping and its winsorized form run in the Night Amplifier Pro version.
 
 use crate::error::Result;
 use crate::stacking::config::StackingConfig;
@@ -18,7 +17,8 @@ pub enum RejectionMethod {
     SigmaClip,
     /// Winsorized sigma clipping: clip outliers to threshold instead of rejecting (Pro only)
     WinsorizedSigmaClip,
-    /// Min-max rejection: discard min and max, average the rest (Pro only)
+    /// Min-max rejection. Not offered and never run (the live stack keeps no sample history
+    /// to take a minimum from), but settings files hold it: a session clips by sigma instead.
     MinMax,
 }
 
@@ -42,21 +42,9 @@ pub trait RejectionPlugin: Send + Sync {
         true
     }
 
-    fn compute_rejection(
-        &self,
-        pixel_data: &[f32],
-        method: RejectionMethod,
-        config: &StackingConfig,
-    ) -> Result<(f32, u32)>;
-
-    fn compute_weighted_rejection(
-        &self,
-        pixel_data: &[f32],
-        weights: &[f32],
-        method: RejectionMethod,
-        config: &StackingConfig,
-    ) -> Result<(f32, f32)>;
-
+    /// Blends one sub into the stack, sample by sample, each judged against the running mean
+    /// and scale of its own pixel. A sample within `border_tolerance` of `border_value` is
+    /// outside the sub's frame.
     fn blend_incremental(
         &self,
         pixels: &mut [IncrementalPixel],

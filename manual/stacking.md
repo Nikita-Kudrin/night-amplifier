@@ -45,7 +45,7 @@ Choose it as **Capture mode**. Its stack isn't saved; use **Stacking** for a pic
 <summary>Details</summary>
 
 - **Sigma Clipping** discards a pixel that is too far from the others in its place. **Winsorized** pulls it back to the limit instead, which is steadier with few frames. **None (Average)** keeps everything.
-- **Rejection Sigma** (0.5–10, default 2.5) is that limit. Lower it if trails remain; raise it to keep more signal.
+- **Rejection Sigma** (0.5–10, default 2.5) is that limit. Lower it if trails remain; raise it to keep more signal. The first six frames are compared with each other at a fixed 5 sigma instead.
 - Changes to rejection and weighting apply from the next frame.
 
 </details>

@@ -8,7 +8,7 @@ export const STACKING_HELP = {
     rejection_method:
         'Outlier rejection algorithm to remove satellites, planes, or hot pixels from the stack:\n• None: Simple average. Fast and clean for noise-free data.\n• Sigma Clipping: Statistically rejects values too far from the mean. Great for satellite trails.\n• Winsorized: Clips extreme values to the rejection threshold rather than discarding. More stable for smaller stacks.\nChanges apply immediately to subsequent frames.',
     rejection_sigma:
-        'Controls the sensitivity of the rejection algorithm. Lower values (e.g., 2.0) are more aggressive; higher values (e.g., 4.0) preserve more signal. Changes apply immediately to subsequent frames.',
+        'Controls the sensitivity of the rejection algorithm. Lower values (e.g., 2.0) are more aggressive; higher values (e.g., 4.0) preserve more signal. The first six frames are compared with each other at a fixed 5 sigma: too few to measure the noise any finer. Changes apply immediately to subsequent frames.',
     auto_crop:
         "Crops the stack to the area nearly every frame covers, cutting away the thin, noisy border that drift, field rotation or a bumped mount leave. Applies to the live view, /guest, /eyepiece and the saved FITS and PNG (the FITS records where the crop starts as XORGSUBF/YORGSUBF). It starts once 20 frames are stacked, so one bumped frame is outvoted, and shrinks as the field drifts, in occasional steps rather than every frame. Deep Sky only.",
     raw_frame_saving:
