@@ -117,7 +117,7 @@ unsafe extern "C" fn ASIGetExpStatus(_id: c_int, status: *mut ASI_EXPOSURE_STATU
 fn read(size: c_long) -> ASI_ERROR_CODE {
     let (width, height, _, format) = ROI.get();
     let bytes = if format == ASI_IMG_TYPE_ASI_IMG_RAW16 { 2 } else { 1 };
-    if size < c_long::from(width) * c_long::from(height) * bytes {
+    if crate::ffi_safety::from_sdk_long(size) < i64::from(width) * i64::from(height) * bytes {
         return ASI_ERROR_CODE_ASI_ERROR_BUFFER_TOO_SMALL;
     }
     OK
