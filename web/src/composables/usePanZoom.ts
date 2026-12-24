@@ -160,27 +160,6 @@ export function usePanZoom(options: PanZoomOptions = {}) {
         isDragging.value = false
     }
 
-    /** The buttons zoom about the middle of the view, as the wheel does about the pointer. */
-    function zoomAtViewCentre(factor: number) {
-        const centre = options.viewCentre?.() ?? null
-        const middle = centre ?? {x: 0, y: 0}
-        zoomAbout(clampScale(scale.value * factor), middle, middle, currentView(), centre)
-    }
-
-    function zoomIn() {
-        zoomAtViewCentre(ZOOM_LIMITS.zoomInFactor)
-    }
-
-    function zoomOut() {
-        zoomAtViewCentre(ZOOM_LIMITS.zoomOutFactor)
-    }
-
-    function resetView() {
-        pinch.end()
-        scale.value = 1
-        position.value = {x: 0, y: 0}
-    }
-
     function fitToView(
         containerRect: Pick<DOMRect, 'width' | 'height'> | null | undefined,
         canvasWidth: number | null | undefined,
@@ -208,9 +187,6 @@ export function usePanZoom(options: PanZoomOptions = {}) {
         handleTouchMove,
         handleTouchEnd,
         handleTouchCancel,
-        zoomIn,
-        zoomOut,
-        resetView,
         fitToView,
         toggleFullscreen,
         handleFullscreenChange,

@@ -24,8 +24,6 @@ export const FIT_MARGIN = 0.95
 export const ZOOM_LIMITS = {
     minOfFit: 0.5,
     max: 5,
-    zoomInFactor: 1.2,
-    zoomOutFactor: 0.8,
     wheelZoomIn: 1.1,
     wheelZoomOut: 0.9,
 }
