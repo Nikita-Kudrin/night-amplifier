@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::ffi_types::*;
 use super::sdk::{check_error, SvbonySdk};
+use crate::camera::exposure::WaitError;
 use crate::camera::DeviceLease;
 use crate::CfaPattern;
 
@@ -139,8 +140,8 @@ impl SvbonyHandle {
         check_error(hr, "SVBStopVideoCapture")
     }
 
-    pub fn get_video_data(&self, buffer: &mut [u8], wait_ms: c_int) -> Result<(), String> {
-        let sdk = SvbonySdk::try_load().ok_or("SVBONY SDK not loaded")?;
+    pub fn get_video_data(&self, buffer: &mut [u8], wait_ms: c_int) -> Result<(), WaitError> {
+        let sdk = SvbonySdk::try_load().ok_or_else(|| WaitError::Refused("SVBONY SDK not loaded".to_string()))?;
         // SAFETY: `buffer` is valid for the `buffer.len()` bytes the SDK is told it may write.
         let hr = unsafe {
             sdk.api.SVBGetVideoData(
@@ -150,7 +151,16 @@ impl SvbonyHandle {
                 wait_ms,
             )
         };
-        check_error(hr, "SVBGetVideoData")
+        frame_wait(hr)
+    }
+}
+
+/// What `SVBGetVideoData`'s answer says of the frame.
+fn frame_wait(code: c_int) -> Result<(), WaitError> {
+    let answer = check_error(code, "SVBGetVideoData");
+    match code {
+        SVB_ERROR_TIMEOUT => answer.map_err(WaitError::NotReady),
+        _ => answer.map_err(WaitError::Refused),
     }
 }
 
@@ -217,5 +227,21 @@ pub fn parse_fourcc_bayer(bayer_pattern: c_int) -> Option<CfaPattern> {
         SVB_BAYER_GR => Some(CfaPattern::Grbg),
         SVB_BAYER_GB => Some(CfaPattern::Gbrg),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Each wait is at most 500 ms, so every longer exposure starts with timeouts: read as a
+    /// failure, the first of them ended it.
+    #[test]
+    fn only_the_sdks_own_timeout_means_the_frame_is_still_coming() {
+        assert_eq!(frame_wait(SVB_SUCCESS), Ok(()));
+        assert!(matches!(frame_wait(SVB_ERROR_TIMEOUT), Err(WaitError::NotReady(_))));
+        for code in [SVB_ERROR_CAMERA_REMOVED, SVB_ERROR_BUFFER_TOO_SMALL, SVB_ERROR_GENERAL_ERROR] {
+            assert!(matches!(frame_wait(code), Err(WaitError::Refused(_))), "{code}");
+        }
     }
 }
