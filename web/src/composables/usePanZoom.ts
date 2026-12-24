@@ -3,7 +3,7 @@ import {FIT_MARGIN, MIN_PINCH_SPREAD_PX, ZOOM_LIMITS} from '../constants'
 import {useFullscreen} from './useFullscreen'
 import type {FullscreenOptions} from './useFullscreen'
 import {createPinch} from '../utils/pinch'
-import {clamp, fitScale} from '../utils/viewGeometry'
+import {clamp, fitScale, zoomedOffset} from '../utils/viewGeometry'
 import type {Point, Touches} from '../utils/viewGeometry'
 
 /** What a gesture reads of an event's touches: `TouchList`, or a test's stand-in. */
@@ -78,11 +78,8 @@ export function usePanZoom(options: PanZoomOptions = {}) {
     function zoomAbout(next: number, from: Point, to: Point, base: View, centre = options.viewCentre?.() ?? null) {
         scale.value = next
         if (!centre) return
-        const k = next / base.scale
-        position.value = {
-            x: to.x - centre.x - (from.x - centre.x - base.position.x) * k,
-            y: to.y - centre.y - (from.y - centre.y - base.position.y) * k,
-        }
+        const fromCentre = ({x, y}: Point) => ({x: x - centre.x, y: y - centre.y})
+        position.value = zoomedOffset(base.position, next / base.scale, fromCentre(from), fromCentre(to))
     }
 
     function handleWheel(e: Pick<WheelEvent, 'deltaY' | 'clientX' | 'clientY' | 'preventDefault'>) {
