@@ -27,9 +27,9 @@ const IMMUTABLE_CACHE: &str = "public, max-age=31536000, immutable";
 const REVALIDATE_CACHE: &str = "no-cache";
 
 /// One file out of a frontend bundle: its bytes and the hash the validator is built from.
-struct Asset {
-    data: Cow<'static, [u8]>,
-    sha256: [u8; 32],
+pub(super) struct Asset {
+    pub(super) data: Cow<'static, [u8]>,
+    pub(super) sha256: [u8; 32],
 }
 
 /// The bundle a request is answered from.
@@ -38,7 +38,7 @@ struct Asset {
 /// fallback, cache policy, revalidation — say nothing about what Vite emitted. Binding
 /// them to `web/dist/` made all of them fail wherever `npm run build` had not run, CI
 /// included; the tests supply an in-source bundle through this same port instead.
-trait AssetBundle {
+pub(super) trait AssetBundle {
     fn get(path: &str) -> Option<Asset>;
 }
 
@@ -75,6 +75,11 @@ fn serve_from<B: AssetBundle>(uri: &Uri, headers: &HeaderMap) -> Response {
         },
     };
 
+    respond(file, serve_path, headers)
+}
+
+/// `file` with its cache policy, or a 304 to a client that already holds these bytes.
+pub(super) fn respond(file: Asset, serve_path: &str, headers: &HeaderMap) -> Response {
     let cache_control = if serve_path.starts_with(HASHED_ASSET_PREFIX) {
         IMMUTABLE_CACHE
     } else {

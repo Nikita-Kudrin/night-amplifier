@@ -16,7 +16,6 @@ mod dto;
 mod embedded_assets;
 mod embedded_manual;
 pub mod error;
-mod util;
 mod ws;
 
 #[cfg(test)]

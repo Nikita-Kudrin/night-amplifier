@@ -121,7 +121,7 @@ pub use svbony_stub::{SvbonyCamera, SvbonyProvider};
 
 // Simulated camera
 pub use simulated::{
-    add_simulated_directory, clear_simulated_directories, clear_simulated_directory,
+    add_simulated_directory, clear_simulated_directories, clear_simulated_directory, find_image_files,
     get_simulated_directories, get_simulated_directory, remove_simulated_directory,
     set_simulated_directory, SimulatedCamera, SimulatedProvider,
 };
