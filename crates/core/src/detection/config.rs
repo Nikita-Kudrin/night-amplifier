@@ -73,6 +73,12 @@ impl DetectionConfig {
         }
     }
 
+    /// What Push-To compares frames with and hands the solver. One configuration, so the
+    /// movement check and the solve after it see the same stars.
+    pub fn plate_solve() -> Self {
+        Self::sensitive().with_max_stars(200)
+    }
+
     /// Aggressive configuration for very faint images
     pub fn aggressive() -> Self {
         Self {
