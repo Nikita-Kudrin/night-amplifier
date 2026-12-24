@@ -126,5 +126,4 @@ pub use push_to::{PushToError, PushToResult};
 // Telemetry support (OpenTelemetry)
 pub use telemetry::{
     is_telemetry_available, is_telemetry_default_enabled, TelemetryConfig, TelemetryError,
-    TelemetryGuard,
 };

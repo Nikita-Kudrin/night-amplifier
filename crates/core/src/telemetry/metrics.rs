@@ -284,7 +284,7 @@ impl Drop for StageTimer {
 /// Cached duration histogram for a stage.
 ///
 /// Nothing is cached until the meter provider exists, so recording before
-/// `init_telemetry` cannot poison the slot with a dead instrument.
+/// telemetry starts cannot poison the slot with a dead instrument.
 #[cfg(feature = "telemetry")]
 fn pipeline_histogram(
     stage: FrameStage,
