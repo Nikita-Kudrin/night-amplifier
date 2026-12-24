@@ -242,9 +242,23 @@ pub fn save_processed_frame_to_dir(
     save_frame_to_path(frame, &output_path)
 }
 
+/// Saves an RGB8 render as TIFF to a specific directory
+pub fn save_render_to_dir(
+    rendered: &night_amplifier::render::testing::Rendered,
+    output_dir: &Path,
+    name: &str,
+) -> Result<PathBuf, String> {
+    let output_path = output_dir.join(format!("{name}.tiff"));
+    let (width, height) = (rendered.width as u32, rendered.height as u32);
+    let file = fs::File::create(&output_path).map_err(|e| format!("Failed to create {output_path:?}: {e}"))?;
+    tiff::encoder::TiffEncoder::new(file)
+        .and_then(|mut encoder| encoder.write_image::<tiff::encoder::colortype::RGB8>(width, height, &rendered.rgb))
+        .map_err(|e| format!("Failed to write {output_path:?}: {e}"))?;
+    Ok(output_path)
+}
+
 /// Saves a frame to a specific path
 fn save_frame_to_path(frame: &Frame, output_path: &Path) -> Result<PathBuf, String> {
-    use night_amplifier::render_to_rgb8;
     use tiff::encoder::{
         colortype::{Gray8, RGB8},
         TiffEncoder,
@@ -269,8 +283,7 @@ fn save_frame_to_path(frame: &Frame, output_path: &Path) -> Result<PathBuf, Stri
             .write_image::<Gray8>(frame.width() as u32, frame.height() as u32, &gray8)
             .map_err(|e| format!("Failed to write grayscale TIFF image: {}", e))?;
     } else {
-        // RGB: use renderer
-        let rgb8 = render_to_rgb8(frame).map_err(|e| format!("Failed to render frame: {}", e))?;
+        let rgb8 = frame.to_rgb8_fast();
 
         // Every integration test that writes a fixture passes through here, which
         // makes this the cheapest place to catch a planar buffer being read as
@@ -285,7 +298,7 @@ fn save_frame_to_path(frame: &Frame, output_path: &Path) -> Result<PathBuf, Stri
             crate::integration::common::assert_has_chroma(
                 spread,
                 &format!(
-                    "render_to_rgb8 for {:?} (source frame spread {frame_spread:.2})",
+                    "RGB8 of {:?} (source frame spread {frame_spread:.2})",
                     output_path
                 ),
             );
