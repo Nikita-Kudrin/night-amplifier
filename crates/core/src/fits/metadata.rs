@@ -29,7 +29,6 @@ pub struct FitsMetadata {
     pub set_temp_c: Option<f64>,
     /// Where this image's (0, 0) sits in the full frame, when it is a crop of it: written as
     /// `XORGSUBF`/`YORGSUBF`, the subframe-origin keywords MaxIm DL and ASCOM drivers use.
-    /// Only the 32-bit (stacked) writer carries it.
     pub subframe_origin: Option<(usize, usize)>,
 }
 
@@ -81,6 +80,12 @@ impl FitsMetadata {
     /// Set number of stacked frames
     pub fn with_stacked_frames(mut self, count: u64) -> Self {
         self.stacked_frames = Some(count);
+        self
+    }
+
+    /// Name the colour filter mosaic of undebayered samples
+    pub fn with_cfa_pattern(mut self, pattern: crate::debayer::CfaPattern) -> Self {
+        self.cfa_pattern = Some(format!("{pattern:?}").to_uppercase());
         self
     }
 

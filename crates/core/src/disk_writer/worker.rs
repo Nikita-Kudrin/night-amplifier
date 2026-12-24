@@ -11,7 +11,7 @@ use super::failures::{FailureSink, WriteFailures};
 use super::sync::{spawn_syncer, PendingSync, SyncGroup, SyncJob};
 use super::utils::write_rgb8_png;
 use crate::fits::{write_fits, write_fits_from_raw};
-use crate::ser::{SerColorId, SerHeader, SerWriter};
+use crate::ser::{ticks, SerColorId, SerHeader, SerWriter};
 use crate::telemetry::metrics as telemetry_metrics;
 
 /// Create a captures directory on first write, or recreate one that has gone missing.
@@ -291,8 +291,11 @@ impl DiskWriter {
                 _ => 16,
             };
 
-            let header = SerHeader::new(frame_width, frame_height, color_id, bit_depth)
+            let mut header = SerHeader::new(frame_width, frame_height, color_id, bit_depth)
                 .with_instrument(&request.metadata.camera.clone().unwrap_or_default());
+            let started = Utc::now();
+            header.date_time = ticks(started.with_timezone(&chrono::Local).naive_local());
+            header.date_time_utc = ticks(started.naive_utc());
 
             info!(path = ?path, ?color_id, bit_depth, "Creating new SER file for planetary session");
             let writer = SerWriter::create(&path, header).map_err(|e| {
@@ -335,7 +338,7 @@ impl DiskWriter {
             ));
         }
 
-        let timestamp = Utc::now().timestamp_nanos_opt().unwrap_or(0) as u64;
+        let timestamp = ticks(Utc::now().naive_utc());
 
         debug!(
             frame_number = request.frame_number,

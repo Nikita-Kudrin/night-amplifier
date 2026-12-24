@@ -1,96 +1,127 @@
+//! The cards that describe a picture, and the two ways they reach a file: through cfitsio
+//! for the 32-bit stack, as bytes for the 16-bit subs.
+
 use super::metadata::FitsMetadata;
-use crate::error::Result;
 use fitsio::FitsFile;
+
+/// What a card holds.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum CardValue {
+    Real(f64),
+    Int(i64),
+    Text(String),
+}
+
+/// One header card.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Card {
+    pub keyword: &'static str,
+    pub value: CardValue,
+    pub comment: &'static str,
+}
+
+impl FitsMetadata {
+    /// Every card this metadata asks for, for every writer: the raw subs' writers once had
+    /// lists of their own, four cards long, and dropped the rest of what the session knew.
+    pub(crate) fn cards(&self) -> Vec<Card> {
+        let real = |keyword, value: Option<f64>, comment| {
+            value.map(|value| Card { keyword, value: CardValue::Real(value), comment })
+        };
+        let int = |keyword, value: Option<i64>, comment| {
+            value.map(|value| Card { keyword, value: CardValue::Int(value), comment })
+        };
+        let text = |keyword, value: Option<&str>, comment| {
+            value.map(|value| Card { keyword, value: CardValue::Text(value.to_string()), comment })
+        };
+        let bin = self.binning.map(i64::from);
+        // A sensor's rows are stored from its top: without saying so a reader may take the
+        // file for bottom-up, where the mosaic starts on its other row.
+        let row_order = self.cfa_pattern.as_ref().map(|_| "TOP-DOWN");
+        [
+            real("EXPTIME", self.exposure_s, "exposure time in seconds"),
+            real("EXPOSURE", self.exposure_s, "exposure time in seconds"),
+            int("GAIN", self.gain.map(i64::from), "gain value"),
+            int("OFFSET", self.offset.map(i64::from), "black level offset"),
+            text("INSTRUME", self.camera.as_deref(), "camera name"),
+            text("OBJECT", self.object.as_deref(), "target name"),
+            text("DATE-OBS", self.date_obs.as_deref(), "UTC"),
+            int("FRAMENUM", self.frame_number.map(|n| n as i64), "number in the session"),
+            int("NCOMBINE", self.stacked_frames.map(|n| n as i64), "subs in the stack"),
+            text("SOFTWARE", self.software.as_deref(), "software name"),
+            text("BAYERPAT", self.cfa_pattern.as_deref(), "colour filter mosaic"),
+            text("ROWORDER", row_order, "order of the rows"),
+            int("XBINNING", bin, ""),
+            int("YBINNING", bin, ""),
+            real("CCD-TEMP", self.temperature, "sensor temperature in C"),
+            real("SET-TEMP", self.set_temp_c, "sensor temperature asked for in C"),
+            int("XORGSUBF", self.subframe_origin.map(|(x, _)| x as i64), "crop origin"),
+            int("YORGSUBF", self.subframe_origin.map(|(_, y)| y as i64), "crop origin"),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
+    }
+}
 
 /// Write standard FITS headers from metadata
 pub(crate) fn write_fits_headers(
     fptr: &mut FitsFile,
     hdu: &fitsio::hdu::FitsHdu,
     metadata: Option<&FitsMetadata>,
-) -> Result<()> {
+) {
     // Always write BSCALE and BZERO for proper interpretation
     hdu.write_key(fptr, "BSCALE", 1.0f64).ok();
     hdu.write_key(fptr, "BZERO", 0.0f64).ok();
 
-    if let Some(meta) = metadata {
-        // Exposure time
-        if let Some(exp) = meta.exposure_s {
-            hdu.write_key(fptr, "EXPTIME", exp).ok();
-            hdu.write_key(fptr, "EXPOSURE", exp).ok();
-        }
+    for card in metadata.map(FitsMetadata::cards).unwrap_or_default() {
+        match card.value {
+            CardValue::Real(value) => hdu.write_key(fptr, card.keyword, value).ok(),
+            CardValue::Int(value) => hdu.write_key(fptr, card.keyword, value).ok(),
+            CardValue::Text(value) => hdu.write_key(fptr, card.keyword, value.as_str()).ok(),
+        };
+    }
+}
 
-        // Gain
-        if let Some(gain) = meta.gain {
-            hdu.write_key(fptr, "GAIN", gain).ok();
-        }
+/// The primary header of an integer image, padded to a whole block: 16-bit samples are
+/// stored signed, `BZERO` below their value.
+pub(crate) fn primary_header(
+    bits: u8,
+    (width, height, channels): (usize, usize, usize),
+    metadata: Option<&FitsMetadata>,
+) -> Vec<u8> {
+    let mut header = Vec::new();
+    write_fits_keyword(&mut header, "SIMPLE", "T", "file conforms to FITS standard");
+    write_fits_keyword(&mut header, "BITPIX", &bits.to_string(), "number of bits per data pixel");
+    let naxis = if channels == 1 { "2" } else { "3" };
+    write_fits_keyword(&mut header, "NAXIS", naxis, "number of array dimensions");
+    write_fits_keyword(&mut header, "NAXIS1", &width.to_string(), "width");
+    write_fits_keyword(&mut header, "NAXIS2", &height.to_string(), "height");
+    if channels > 1 {
+        write_fits_keyword(&mut header, "NAXIS3", &channels.to_string(), "color channels");
+    }
+    if bits == 16 {
+        write_fits_keyword(&mut header, "BZERO", "32768", "offset for unsigned 16-bit");
+        write_fits_keyword(&mut header, "BSCALE", "1", "scale factor");
+    }
 
-        // Offset
-        if let Some(offset) = meta.offset {
-            hdu.write_key(fptr, "OFFSET", offset).ok();
-        }
-
-        // Camera/instrument
-        if let Some(ref camera) = meta.camera {
-            hdu.write_key(fptr, "INSTRUME", camera.as_str()).ok();
-        }
-
-        // Object name
-        if let Some(ref object) = meta.object {
-            hdu.write_key(fptr, "OBJECT", object.as_str()).ok();
-        }
-
-        // Observation date
-        if let Some(ref date) = meta.date_obs {
-            hdu.write_key(fptr, "DATE-OBS", date.as_str()).ok();
-        }
-
-        // Frame number
-        if let Some(frame_num) = meta.frame_number {
-            hdu.write_key(fptr, "FRAMENUM", frame_num as i64).ok();
-        }
-
-        // Stacked frames count
-        if let Some(stacked) = meta.stacked_frames {
-            hdu.write_key(fptr, "NCOMBINE", stacked as i64).ok();
-        }
-
-        // Software
-        if let Some(ref sw) = meta.software {
-            hdu.write_key(fptr, "SOFTWARE", sw.as_str()).ok();
-        }
-
-        // CFA pattern
-        if let Some(ref cfa) = meta.cfa_pattern {
-            hdu.write_key(fptr, "BAYERPAT", cfa.as_str()).ok();
-        }
-
-        // Binning
-        if let Some(bin) = meta.binning {
-            hdu.write_key(fptr, "XBINNING", bin as i32).ok();
-            hdu.write_key(fptr, "YBINNING", bin as i32).ok();
-        }
-
-        // Temperature
-        if let Some(temp) = meta.temperature {
-            hdu.write_key(fptr, "CCD-TEMP", temp).ok();
-        }
-
-        // Target (set point) temperature
-        if let Some(set_temp) = meta.set_temp_c {
-            hdu.write_key(fptr, "SET-TEMP", set_temp).ok();
-        }
-
-        if let Some((x, y)) = meta.subframe_origin {
-            hdu.write_key(fptr, "XORGSUBF", x as i64).ok();
-            hdu.write_key(fptr, "YORGSUBF", y as i64).ok();
+    for card in metadata.map(FitsMetadata::cards).unwrap_or_default() {
+        match card.value {
+            CardValue::Real(value) => write_fits_keyword(&mut header, card.keyword, &format!("{value:.6}"), card.comment),
+            CardValue::Int(value) => write_fits_keyword(&mut header, card.keyword, &value.to_string(), card.comment),
+            CardValue::Text(value) => write_fits_keyword_string(&mut header, card.keyword, &value, card.comment),
         }
     }
 
-    Ok(())
+    header.extend_from_slice(b"END");
+    header.resize(header.len().next_multiple_of(FITS_BLOCK), b' ');
+    header
 }
 
+/// FITS files are a whole number of these.
+pub(crate) const FITS_BLOCK: usize = 2880;
+
 /// Write a FITS keyword with numeric or boolean value
-pub(crate) fn write_fits_keyword(header: &mut Vec<u8>, keyword: &str, value: &str, comment: &str) {
+fn write_fits_keyword(header: &mut Vec<u8>, keyword: &str, value: &str, comment: &str) {
     let mut card = [b' '; 80];
 
     // Keyword (8 chars, left-justified)
@@ -121,7 +152,7 @@ pub(crate) fn write_fits_keyword(header: &mut Vec<u8>, keyword: &str, value: &st
 }
 
 /// Write a FITS keyword with string value (in single quotes)
-pub(crate) fn write_fits_keyword_string(
+fn write_fits_keyword_string(
     header: &mut Vec<u8>,
     keyword: &str,
     value: &str,
@@ -138,8 +169,9 @@ pub(crate) fn write_fits_keyword_string(
     card[8] = b'=';
     card[9] = b' ';
 
-    // String value in quotes (starting at position 10)
+    // String value in quotes (starting at position 10), a quote inside it doubled
     card[10] = b'\'';
+    let value = value.replace('\'', "''");
     let value_bytes = value.as_bytes();
     let value_len = value_bytes.len().min(68);
     card[11..11 + value_len].copy_from_slice(&value_bytes[..value_len]);

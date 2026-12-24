@@ -32,10 +32,19 @@ pub struct SerHeader {
     pub instrument: [u8; 40],
     /// Telescope name (40 bytes, null-padded)
     pub telescope: [u8; 40],
-    /// Date/time of recording start (Windows FILETIME, 100ns intervals since 1601-01-01)
+    /// Recording start in local time ([`ticks`]). Zero says the file has no time stamps, so
+    /// readers skip the trailer that holds one per frame.
     pub date_time: u64,
-    /// Date/time in UTC (Windows FILETIME)
+    /// Recording start in UTC ([`ticks`])
     pub date_time_utc: u64,
+}
+
+/// A moment as the format counts it: 100 ns ticks since 0001-01-01.
+pub fn ticks(moment: chrono::NaiveDateTime) -> u64 {
+    const UNIX_EPOCH: i64 = 62_135_596_800;
+    let moment = moment.and_utc();
+    let ticks = (moment.timestamp() + UNIX_EPOCH) * 10_000_000 + i64::from(moment.timestamp_subsec_nanos()) / 100;
+    u64::try_from(ticks).unwrap_or(0)
 }
 
 impl Default for SerHeader {
@@ -204,6 +213,17 @@ fn read_u64_le(bytes: &[u8], offset: usize) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Against .NET's `DateTime.Ticks`, which is what the format counts in: 2024-01-15
+    /// 22:30:00.25 is 638409546002500000.
+    #[test]
+    fn time_is_counted_in_100_ns_ticks_from_year_one() {
+        let day = chrono::NaiveDate::from_ymd_opt(2024, 1, 15).unwrap();
+        assert_eq!(ticks(day.and_hms_milli_opt(22, 30, 0, 250).unwrap()), 638_409_546_002_500_000);
+        let first = chrono::NaiveDate::from_ymd_opt(1, 1, 1).unwrap();
+        assert_eq!(ticks(first.and_hms_opt(0, 0, 1).unwrap()), 10_000_000);
+    }
+
 
     #[test]
     fn test_ser_header_roundtrip() {
