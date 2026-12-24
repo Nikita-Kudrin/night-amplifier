@@ -134,7 +134,18 @@ impl Default for CaptureConfig {
     }
 }
 
+/// What a config asks of the cooler.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct CoolerSetting {
+    pub enabled: bool,
+    pub target_c: Option<f64>,
+}
+
 impl CaptureConfig {
+    pub(crate) fn cooler(&self) -> CoolerSetting {
+        CoolerSetting { enabled: self.cooler_enabled, target_c: self.target_temp_c }
+    }
+
     /// Whether the shim runs a continuous video stream: for exposures up to one second,
     /// unless [`CaptureConfig::acquisition`] says otherwise.
     pub fn is_continuous(&self) -> bool {
@@ -369,13 +380,18 @@ impl CaptureConfig {
     }
 
     /// Whether this config differs from the last one applied to hardware and must be
-    /// re-sent. Backends call this at the top of `capture()` to skip redundant
-    /// blocking FFI/network round trips when nothing changed (the common case in a
-    /// live-stacking session). Compares the whole struct by value, not per-field —
-    /// per-field would tie `CaptureConfig` to which fields each backend actually
-    /// uses; the cost is one extra reapply after a field changes that a backend
-    /// happens to ignore, not a recurring one.
+    /// re-sent, which stops a running stream: `ExposureLoop` skips it for an unchanged one.
+    /// All fields count, used by a backend or not, but the cooler's: those are applied on
+    /// their own, or every degree of a ramp would restart the stream.
     pub fn should_reapply(&self, cached: Option<&CaptureConfig>) -> bool {
-        cached != Some(self)
+        let Some(cached) = cached else {
+            return true;
+        };
+        let but_for_the_cooler = CaptureConfig {
+            target_temp_c: cached.target_temp_c,
+            cooler_enabled: cached.cooler_enabled,
+            ..self.clone()
+        };
+        but_for_the_cooler != *cached
     }
 }

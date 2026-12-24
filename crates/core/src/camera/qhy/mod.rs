@@ -150,6 +150,12 @@ pub struct QhyCamera {
 }
 
 impl QhyCamera {
+    /// The exposure loop and the SDK calls it drives, borrowed from this camera at once.
+    fn adapter(&mut self) -> (&mut ExposureLoop, QhyExposure<'_>) {
+        let Self { camera, info, exposure } = self;
+        (exposure, QhyExposure { camera, info })
+    }
+
     pub fn open(index: usize) -> CameraResult<Self> {
         let ids = catch_ffi_panic("QHY::scan_cameras", scan_cameras)
             .map_err(CameraError::from)?
@@ -278,31 +284,11 @@ impl Camera for QhyCamera {
     }
 
     fn set_target_temperature(&mut self, temp_c: f64) -> CameraResult<()> {
-        if !self.info.has_cooler {
-            return Err(CameraError::ParameterNotSupported("cooler".to_string()));
-        }
-        catch_ffi_panic("QHY::set_temp", || {
-            self.camera.set_target_temperature(temp_c)
-        })
-        .map_err(CameraError::from)?
-        .map_err(CameraError::CoolingFailed)
+        self.adapter().1.set_target_temperature(temp_c)
     }
 
     fn set_cooler(&mut self, enabled: bool) -> CameraResult<()> {
-        if !self.info.has_cooler {
-            return Err(CameraError::ParameterNotSupported("cooler".to_string()));
-        }
-        if !enabled {
-            // Disable TEC by setting manual PWM to 0
-            catch_ffi_panic("QHY::set_manual_pwm", || {
-                self.camera.set_param(ControlId::ManualPWM, 0.0)
-            })
-            .map_err(CameraError::from)?
-            .map_err(CameraError::CoolingFailed)?;
-        }
-        // When enabling, the actual target is set by set_target_temperature
-        // which calls SetQHYCCDParam(Cooler, temp) and switches to auto mode.
-        Ok(())
+        self.adapter().1.set_cooler(enabled)
     }
 
     fn set_dew_heater(&mut self, _enabled: bool, _power: i32) -> CameraResult<()> {
@@ -310,8 +296,8 @@ impl Camera for QhyCamera {
     }
 
     fn capture(&mut self, config: &CaptureConfig) -> CameraResult<RawFrame> {
-        let Self { camera, info, exposure } = self;
-        exposure.capture(&mut QhyExposure { camera, info }, config)
+        let (exposure, mut sdk) = self.adapter();
+        exposure.capture(&mut sdk, config)
     }
 
     fn invalidate_config_cache(&mut self) {
@@ -319,8 +305,8 @@ impl Camera for QhyCamera {
     }
 
     fn end_stream(&mut self) {
-        let Self { camera, info, exposure } = self;
-        exposure.end_stream(&mut QhyExposure { camera, info });
+        let (exposure, mut sdk) = self.adapter();
+        exposure.end_stream(&mut sdk);
     }
 
     fn cancel(&self) {
@@ -431,6 +417,34 @@ impl SdkExposure for QhyExposure<'_> {
 
     fn apply(&mut self, config: &CaptureConfig) -> CameraResult<()> {
         apply_capture_config(self.camera, config, frame_window(config, self.info))
+    }
+
+    fn set_target_temperature(&mut self, temp_c: f64) -> CameraResult<()> {
+        if !self.info.has_cooler {
+            return Err(CameraError::ParameterNotSupported("cooler".to_string()));
+        }
+        catch_ffi_panic("QHY::set_temp", || {
+            self.camera.set_target_temperature(temp_c)
+        })
+        .map_err(CameraError::from)?
+        .map_err(CameraError::CoolingFailed)
+    }
+
+    fn set_cooler(&mut self, enabled: bool) -> CameraResult<()> {
+        if !self.info.has_cooler {
+            return Err(CameraError::ParameterNotSupported("cooler".to_string()));
+        }
+        if !enabled {
+            // Disable TEC by setting manual PWM to 0
+            catch_ffi_panic("QHY::set_manual_pwm", || {
+                self.camera.set_param(ControlId::ManualPWM, 0.0)
+            })
+            .map_err(CameraError::from)?
+            .map_err(CameraError::CoolingFailed)?;
+        }
+        // When enabling, the actual target is set by set_target_temperature
+        // which calls SetQHYCCDParam(Cooler, temp) and switches to auto mode.
+        Ok(())
     }
 
     fn start(&mut self, acquisition: Acquisition) -> CameraResult<()> {

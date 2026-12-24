@@ -253,6 +253,31 @@ async fn a_cooler_switch_the_driver_lacks_is_not_sent() {
     assert_eq!(driver.settled().await, ["newNumberVector CCD_TEMPERATURE"]);
 }
 
+/// A capture owns the handle, so its config is the only way a cooler change reaches the
+/// camera: the guide loop's ramp steps went nowhere, and the camera never cooled.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_ramp_step_during_a_capture_reaches_the_driver_and_nothing_else_does() {
+    let driver = Arc::new(FakeCcd::default().cooled());
+    let mut camera = camera_on(&driver).await;
+    let at = |target_c: f64| config(AcquisitionMode::Snap, 1_000).with_target_temp(target_c);
+    camera.capture(&at(5.0)).unwrap();
+    driver.settled().await;
+    assert_eq!(driver.last_numbers("CCD_TEMPERATURE"), [("CCD_TEMPERATURE_VALUE".to_string(), 5.0)]);
+
+    driver.clear();
+    camera.capture(&at(4.0)).unwrap();
+    camera.capture(&at(4.0)).unwrap();
+    let exposure = "newNumberVector CCD_EXPOSURE";
+    assert_eq!(
+        driver.settled().await,
+        ["newNumberVector CCD_TEMPERATURE", "newSwitchVector CCD_COOLER COOLER_ON", exposure, exposure]
+    );
+
+    driver.clear();
+    camera.capture(&at(4.0).with_cooler(false)).unwrap();
+    assert_eq!(driver.settled().await, ["newSwitchVector CCD_COOLER COOLER_OFF", exposure]);
+}
+
 /// A config's ROI is in binned pixels, `CCD_FRAME` in unbinned ones.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_binned_roi_is_sent_in_unbinned_pixels() {

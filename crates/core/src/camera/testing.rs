@@ -65,6 +65,7 @@ pub struct CameraControls {
     pub frames: AtomicUsize,
     pub closes: AtomicUsize,
     pub stream_ends: AtomicUsize,
+    pub config_resets: AtomicUsize,
     pub drops: AtomicUsize,
     pub status_reads: AtomicUsize,
     /// The cooler setpoint each exposure was asked to hold.
@@ -393,6 +394,10 @@ impl Camera for FakeCamera {
             Some(Exposure::Fail(message)) => Err(CameraError::ExposureFailed(message.to_string())),
             None => self.after_script(),
         }
+    }
+
+    fn invalidate_config_cache(&mut self) {
+        self.controls.config_resets.fetch_add(1, Ordering::SeqCst);
     }
 
     fn end_stream(&mut self) {

@@ -10,6 +10,7 @@ pub use capture_config::{
     CaptureConfig, FRAME_STALL_ALLOWANCE, NETWORK_FLOOR_BYTES_PER_SEC, TRANSFER_FLOOR_BYTES_PER_SEC,
     USB_BANDWIDTH_ENV,
 };
+pub(crate) use capture_config::CoolerSetting;
 pub use raw_frame::{BufferPool, PooledBuffer, RawFrame};
 
 use crate::CfaPattern;

@@ -105,6 +105,12 @@ pub struct SvbonyCamera {
 }
 
 impl SvbonyCamera {
+    /// The exposure loop and the SDK calls it drives, borrowed from this camera at once.
+    fn adapter(&mut self) -> (&mut ExposureLoop, SvbonyExposure<'_>) {
+        let Self { handle, info, cooler_on, last_resolved_roi, exposure } = self;
+        (exposure, SvbonyExposure { handle, info, cooler_on, resolved_roi: last_resolved_roi })
+    }
+
     pub fn open(index: usize) -> CameraResult<Self> {
         let devices = catch_ffi_panic("SVBony::enumerate", enumerate_devices)
             .map_err(CameraError::from)?
@@ -234,40 +240,11 @@ impl Camera for SvbonyCamera {
     }
 
     fn set_target_temperature(&mut self, temp_c: f64) -> CameraResult<()> {
-        if !self.info.has_cooler {
-            return Err(CameraError::ParameterNotSupported("cooler".to_string()));
-        }
-        let temp_raw = (temp_c * 10.0) as c_long;
-        catch_ffi_panic("SVBony::set_temp", || {
-            self.handle
-                .set_control_value(SVB_TARGET_TEMPERATURE, temp_raw, false)
-        })
-        .map_err(CameraError::from)?
-        .map_err(CameraError::CoolingFailed)?;
-
-        self.cooler_on = true;
-        let _ = catch_ffi_panic("SVBony::enable_cooler", || {
-            self.handle.set_control_value(SVB_COOLER_ENABLE, 1, false)
-        });
-        Ok(())
+        self.adapter().1.set_target_temperature(temp_c)
     }
 
     fn set_cooler(&mut self, enabled: bool) -> CameraResult<()> {
-        if !self.info.has_cooler {
-            return Err(CameraError::ParameterNotSupported("cooler".to_string()));
-        }
-        let val = if enabled { 1 } else { 0 };
-        catch_ffi_panic("SVBony::set_cooler", || {
-            self.handle.set_control_value(SVB_COOLER_ENABLE, val, false)
-        })
-        .map_err(CameraError::from)?
-        .map_err(|e| CameraError::SdkError {
-            code: -1,
-            message: e,
-        })?;
-
-        self.cooler_on = enabled;
-        Ok(())
+        self.adapter().1.set_cooler(enabled)
     }
 
     fn set_dew_heater(&mut self, _enabled: bool, _power: i32) -> CameraResult<()> {
@@ -275,18 +252,7 @@ impl Camera for SvbonyCamera {
     }
 
     fn capture(&mut self, config: &CaptureConfig) -> CameraResult<RawFrame> {
-        let Self {
-            handle,
-            info,
-            last_resolved_roi,
-            exposure,
-            ..
-        } = self;
-        let mut sdk = SvbonyExposure {
-            handle,
-            info,
-            resolved_roi: last_resolved_roi,
-        };
+        let (exposure, mut sdk) = self.adapter();
         exposure.capture(&mut sdk, config)
     }
 
@@ -296,8 +262,8 @@ impl Camera for SvbonyCamera {
     }
 
     fn end_stream(&mut self) {
-        let Self { handle, info, last_resolved_roi, exposure, .. } = self;
-        exposure.end_stream(&mut SvbonyExposure { handle, info, resolved_roi: last_resolved_roi });
+        let (exposure, mut sdk) = self.adapter();
+        exposure.end_stream(&mut sdk);
     }
 
     fn cancel(&self) {
@@ -335,6 +301,7 @@ fn image_type(config: &CaptureConfig, info: &CameraInfo) -> (c_int, usize) {
 struct SvbonyExposure<'a> {
     handle: &'a SvbonyHandle,
     info: &'a CameraInfo,
+    cooler_on: &'a mut bool,
     resolved_roi: &'a mut Option<(c_int, c_int, c_int, c_int)>,
 }
 
@@ -390,6 +357,43 @@ impl SdkExposure for SvbonyExposure<'_> {
             resolved = (rx, ry, rw, rh);
         }
         *self.resolved_roi = Some(resolved);
+        Ok(())
+    }
+
+    fn set_target_temperature(&mut self, temp_c: f64) -> CameraResult<()> {
+        if !self.info.has_cooler {
+            return Err(CameraError::ParameterNotSupported("cooler".to_string()));
+        }
+        let temp_raw = (temp_c * 10.0) as c_long;
+        catch_ffi_panic("SVBony::set_temp", || {
+            self.handle
+                .set_control_value(SVB_TARGET_TEMPERATURE, temp_raw, false)
+        })
+        .map_err(CameraError::from)?
+        .map_err(CameraError::CoolingFailed)?;
+
+        *self.cooler_on = true;
+        let _ = catch_ffi_panic("SVBony::enable_cooler", || {
+            self.handle.set_control_value(SVB_COOLER_ENABLE, 1, false)
+        });
+        Ok(())
+    }
+
+    fn set_cooler(&mut self, enabled: bool) -> CameraResult<()> {
+        if !self.info.has_cooler {
+            return Err(CameraError::ParameterNotSupported("cooler".to_string()));
+        }
+        let val = if enabled { 1 } else { 0 };
+        catch_ffi_panic("SVBony::set_cooler", || {
+            self.handle.set_control_value(SVB_COOLER_ENABLE, val, false)
+        })
+        .map_err(CameraError::from)?
+        .map_err(|e| CameraError::SdkError {
+            code: -1,
+            message: e,
+        })?;
+
+        *self.cooler_on = enabled;
         Ok(())
     }
 

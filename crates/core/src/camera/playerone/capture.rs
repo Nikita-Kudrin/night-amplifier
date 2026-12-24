@@ -111,10 +111,6 @@ pub fn apply_config(
         apply_sensor_mode(camera, config, info);
     }
 
-    if info.has_cooler {
-        apply_cooler_config(camera, config);
-    }
-
     Ok(())
 }
 
@@ -161,35 +157,6 @@ fn apply_sensor_mode(camera: &mut POACamera, config: &CaptureConfig, info: &Came
     }
 }
 
-fn apply_cooler_config(camera: &mut POACamera, config: &CaptureConfig) {
-    if config.cooler_enabled {
-        if let Some(temp) = config.target_temp_c {
-            let result = catch_ffi_panic("PlayerOne::set_target_temperature", || {
-                camera.set_target_temperature(temp as i64)
-            });
-            match result {
-                Ok(Ok(())) => {}
-                Ok(Err(e)) => {
-                    warn!(error = ?e, target_temp_c = temp, "Failed to set target temperature")
-                }
-                Err(e) => warn!(error = %e, "Panic setting target temperature"),
-            }
-        }
-    }
-    let result = catch_ffi_panic("PlayerOne::set_cooler", || {
-        camera.set_cooler(config.cooler_enabled)
-    });
-    match result {
-        Ok(Ok(())) => {}
-        Ok(Err(e)) => {
-            warn!(error = ?e, enabled = config.cooler_enabled, "Failed to set cooler state")
-        }
-        Err(e) => warn!(error = %e, "Panic setting cooler state"),
-    }
-}
-
-/// `start` is when `capture()` was entered, config reapply included — see
-/// [`CaptureConfig::stall_budget`].
 /// Player One's calls for the shared [`ExposureLoop`](crate::camera::exposure::ExposureLoop).
 pub(super) struct PlayerOneExposure<'a> {
     pub camera: &'a mut POACamera,
@@ -203,6 +170,26 @@ impl SdkExposure for PlayerOneExposure<'_> {
 
     fn apply(&mut self, config: &CaptureConfig) -> CameraResult<()> {
         apply_config(self.camera, config, self.info)
+    }
+
+    fn set_target_temperature(&mut self, temp_c: f64) -> CameraResult<()> {
+        if !self.info.has_cooler {
+            return Err(CameraError::ParameterNotSupported("cooler".to_string()));
+        }
+        catch_ffi_panic("PlayerOne::set_target_temperature", || {
+            self.camera.set_target_temperature(temp_c as i64)
+        })
+        .map_err(CameraError::from)?
+        .map_err(|e| CameraError::CoolingFailed(format!("{:?}", e)))
+    }
+
+    fn set_cooler(&mut self, enabled: bool) -> CameraResult<()> {
+        if !self.info.has_cooler {
+            return Err(CameraError::ParameterNotSupported("cooler".to_string()));
+        }
+        catch_ffi_panic("PlayerOne::set_cooler", || self.camera.set_cooler(enabled))
+            .map_err(CameraError::from)?
+            .map_err(|e| CameraError::CoolingFailed(format!("{:?}", e)))
     }
 
     fn start(&mut self, acquisition: Acquisition) -> CameraResult<()> {

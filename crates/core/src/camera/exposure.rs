@@ -1,6 +1,6 @@
 //! The exposure loop every vendor SDK, and INDI, shares.
 //!
-//! Apply a config only when it changed, keep a free-running stream or trigger one exposure
+//! Apply a config only when it changed (its cooler on its own, the stream running on), keep a free-running stream or trigger one exposure
 //! at a time, and give up on cancel or a stall. A vendor implements [`SdkExposure`] — the
 //! calls its SDK makes, quirks included — and [`ExposureLoop`] owns the state machine, so
 //! it is tested once, without hardware, for all of them. The stall clock starts on entering
@@ -11,10 +11,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use tracing::info_span;
+use tracing::{debug, info_span, warn};
 
 use super::error::{CameraError, CameraResult};
-use super::types::{BufferPool, CameraInfo, CaptureConfig, RawFrame};
+use super::types::{BufferPool, CameraInfo, CaptureConfig, CoolerSetting, RawFrame};
 
 /// How a frame is acquired.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,8 +72,15 @@ pub(crate) trait SdkExposure {
         }
     }
 
-    /// Pushes a config that differs from the last one applied.
+    /// Pushes a config that differs from the last one applied, all but its cooler, which
+    /// goes through the two calls below.
     fn apply(&mut self, config: &CaptureConfig) -> CameraResult<()>;
+
+    /// Asked only of a camera with a cooler, possibly while its stream runs. Required, not
+    /// defaulted: four of six backends left it out of `apply`, and never cooled in a capture.
+    fn set_target_temperature(&mut self, temp_c: f64) -> CameraResult<()>;
+
+    fn set_cooler(&mut self, enabled: bool) -> CameraResult<()>;
 
     fn start(&mut self, acquisition: Acquisition) -> CameraResult<()>;
 
@@ -107,13 +114,25 @@ pub(crate) trait SdkExposure {
     }
 }
 
+/// How long a cooler setting the camera refused rests before it is sent again: a video
+/// stream would otherwise repeat it with every frame.
+const COOLER_RETRY: Duration = Duration::from_secs(2);
+
 /// The exposure state a vendor camera keeps beside its SDK handle.
 #[derive(Default)]
 pub(crate) struct ExposureLoop {
     cancel_flag: Arc<AtomicBool>,
     last_applied: Option<CaptureConfig>,
+    cooler: CoolerState,
     streaming: bool,
     buffers: BufferPool,
+}
+
+/// What the camera holds of the configs' cooler settings.
+#[derive(Default)]
+struct CoolerState {
+    applied: Option<CoolerSetting>,
+    refused: Option<(CoolerSetting, Instant)>,
 }
 
 impl ExposureLoop {
@@ -136,6 +155,7 @@ impl ExposureLoop {
     /// Forgets the last config applied, so the next capture pushes it to the camera again.
     pub fn invalidate(&mut self) {
         self.last_applied = None;
+        self.cooler = CoolerState::default();
     }
 
     pub fn capture<S: SdkExposure>(
@@ -155,6 +175,7 @@ impl ExposureLoop {
             sdk.apply(config)?;
             self.last_applied = Some(config.clone());
         }
+        self.apply_cooler(sdk, config.cooler());
 
         let _span = info_span!("read_frame").entered();
         let acquisition = sdk.acquisition(config);
@@ -219,6 +240,35 @@ impl ExposureLoop {
             sdk.finish_single()?;
         }
         Ok(frame)
+    }
+
+    /// Sends a changed cooler setting, the stream left running: a guide camera's ramp steps
+    /// every 12 s. A refusal costs no frame; it is reported once and tried again.
+    fn apply_cooler<S: SdkExposure>(&mut self, sdk: &mut S, wanted: CoolerSetting) {
+        if !sdk.info().has_cooler || self.cooler.applied == Some(wanted) {
+            return;
+        }
+        let refused_before = self.cooler.refused.filter(|(setting, _)| *setting == wanted);
+        if refused_before.is_some_and(|(_, at)| at.elapsed() < COOLER_RETRY) {
+            return;
+        }
+        let target = match wanted.target_c.filter(|_| wanted.enabled) {
+            Some(temp_c) => sdk.set_target_temperature(temp_c),
+            None => Ok(()),
+        };
+        // Sent whatever became of the target: a cooler left on is the worse outcome.
+        let switched = sdk.set_cooler(wanted.enabled);
+        let Err(error) = target.and(switched) else {
+            self.cooler = CoolerState { applied: Some(wanted), refused: None };
+            return;
+        };
+        self.cooler = CoolerState { applied: None, refused: Some((wanted, Instant::now())) };
+        let camera = &sdk.info().name;
+        if refused_before.is_some() {
+            debug!(%camera, ?wanted, %error, "Cooler setting still not accepted");
+        } else {
+            warn!(%camera, ?wanted, %error, "The camera did not accept its cooler setting");
+        }
     }
 
     /// Ends a stream the last `capture` left running; a no-op otherwise. Also how a
