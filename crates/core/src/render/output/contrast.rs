@@ -1,8 +1,4 @@
-use crate::error::{Result, StackError};
-use crate::frame::Frame;
-use crate::render::simd::{
-    apply_luminance_preserving_simd, apply_luminance_preserving_simd_planar,
-};
+use crate::render::simd::apply_luminance_preserving_simd;
 
 /// Configuration for S-curve contrast adjustment
 #[derive(Debug, Clone, Copy)]
@@ -39,19 +35,9 @@ impl ContrastConfig {
         }
     }
 
-    /// Create a subtle contrast boost
-    pub fn subtle() -> Self {
-        Self::new(0.3, 0.5)
-    }
-
     /// Create a moderate contrast boost
     pub fn moderate() -> Self {
         Self::new(0.5, 0.5)
-    }
-
-    /// Create a strong contrast boost
-    pub fn strong() -> Self {
-        Self::new(0.7, 0.5)
     }
 
     /// Check if contrast is effectively disabled
@@ -76,26 +62,6 @@ pub fn apply_s_curve(value: f32, config: &ContrastConfig) -> f32 {
     let bell = 4.0 * x * (1.0 - x);
     let adjustment = strength * deviation * bell;
     (x + adjustment).clamp(0.0, 1.0)
-}
-
-/// Apply S-curve contrast to a frame in-place (luminance-preserving)
-pub fn apply_contrast_frame(frame: &mut Frame, config: &ContrastConfig) -> Result<()> {
-    if frame.channels() != 3 {
-        return Err(StackError::ChannelMismatch {
-            expected: 3,
-            actual: frame.channels(),
-        });
-    }
-
-    if config.is_disabled() {
-        return Ok(());
-    }
-
-    let width = frame.width();
-    let (r, g, b) = frame.planes_mut();
-    apply_luminance_preserving_simd_planar(r, g, b, width, 1.0, |l| apply_s_curve(l, config));
-
-    Ok(())
 }
 
 /// Apply S-curve contrast to a flat RGB slice (e.g. a row) in-place

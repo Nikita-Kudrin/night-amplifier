@@ -8,14 +8,11 @@ pub mod mtf;
 pub mod saturation;
 
 // Re-export public items to maintain API compatibility
-pub use asinh::{asinh, asinh_stretch, asinh_stretch_color_preserving, asinh_stretch_frame};
-pub use mtf::{mtf, mtf_stretch_color_preserving, mtf_stretch_frame, solve_mtf_midtone};
-pub use saturation::{apply_shadow_saturation_boost, SaturationBoostConfig, SaturationPlugin};
+pub use asinh::{asinh, asinh_stretch};
+pub use mtf::{mtf, solve_mtf_midtone};
+pub use saturation::{SaturationBoostConfig, SaturationPlugin};
 
-use crate::error::Result;
 use crate::render::output::ShadowFloor;
-use crate::frame::Frame;
-use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
 use std::sync::Arc;
@@ -29,24 +26,6 @@ pub enum ToneMappingAlgorithm {
     Asinh,
     /// Midtones Transfer Function (Histogram Transformation)
     Mtf,
-}
-
-/// Apply tone mapping to a frame using the specified algorithm. `strength` is
-/// algorithm-specific: stretch factor for Asinh (typical 1.0-20.0), midtone
-/// parameter for MTF (typical 0.1-0.4). `color_intensity` (how far channels may
-/// diverge from luminance scaling) is **Asinh only** — MTF applies its curve per
-/// channel by design and ignores it entirely; see [`mtf_stretch_frame`], which no
-/// longer even accepts the parameter.
-pub fn apply_tone_mapping(
-    frame: &mut Frame,
-    algorithm: ToneMappingAlgorithm,
-    strength: f32,
-    color_intensity: f32,
-) -> Result<()> {
-    match algorithm {
-        ToneMappingAlgorithm::Asinh => asinh_stretch_frame(frame, strength, color_intensity),
-        ToneMappingAlgorithm::Mtf => mtf_stretch_frame(frame, [strength, strength, strength]),
-    }
 }
 
 /// Mantissa bits of a luminance that pick its table entry: 512 entries an octave, 0.2 % of
@@ -266,74 +245,6 @@ pub fn cached_scale_lut(
     })
 }
 
-/// Fused stretch and contrast: builds (or reuses) a LUT combining the tone mapping and
-/// contrast curves, then applies black point subtraction, tone mapping and contrast in a
-/// single pass — replacing three separate full-frame passes
-/// (`subtract_black_point_uniform`, `mtf_stretch_frame`/`asinh_stretch_frame`,
-/// `apply_contrast_frame`).
-///
-/// All three were rayon-parallel, so this one must be too, or the fusion is a net loss: a
-/// serial fused pass measures ~3x slower and makes `auto_stretch_frame` 67% slower overall.
-pub fn apply_fused_stretch_frame(
-    frame: &mut Frame,
-    black_point: f32,
-    algorithm: ToneMappingAlgorithm,
-    strength: f32,
-    color_intensity: f32,
-    contrast: Option<&crate::render::output::ContrastConfig>,
-    floor: ShadowFloor,
-) -> Result<()> {
-    if frame.channels() != 3 {
-        return Err(crate::error::StackError::InvalidConfiguration(
-            "Fused stretch requires 3 channels".into(),
-        ));
-    }
-
-    let scale_lut = cached_scale_lut(algorithm, strength, contrast, floor);
-    apply_scale_lut_frame(frame, black_point, &scale_lut, color_intensity)
-}
-
-/// Applies an already-built scale LUT to a planar frame, in place. Split out of
-/// [`apply_fused_stretch_frame`]'s tail so callers already holding a
-/// `StretchResult::scale_lut` don't re-derive this loop — one that did drove the
-/// *interleaved* kernel over `frame.data_mut().par_chunks_mut(width * 3)`, so every
-/// "pixel" it saw was three horizontally-adjacent red-plane samples.
-///
-/// Rows, not whole planes: `with_min_len(32)` lets rayon coalesce them, and
-/// per-plane dispatch would need three passes to keep a pixel's channels together.
-pub fn apply_scale_lut_frame(
-    frame: &mut Frame,
-    black_point: f32,
-    scale_lut: &ScaleLut,
-    color_intensity: f32,
-) -> Result<()> {
-    if frame.channels() != 3 {
-        return Err(crate::error::StackError::InvalidConfiguration(
-            "Fused stretch requires 3 channels".into(),
-        ));
-    }
-
-    let width = frame.width();
-    let (r, g, b) = frame.planes_mut();
-
-    r.par_chunks_mut(width)
-        .zip_eq(g.par_chunks_mut(width))
-        .zip_eq(b.par_chunks_mut(width))
-        .with_min_len(32)
-        .for_each(|((r_row, g_row), b_row)| {
-            crate::render::simd::apply_luminance_scale_lut_simd_planar(
-                r_row,
-                g_row,
-                b_row,
-                black_point,
-                scale_lut,
-                color_intensity,
-            );
-        });
-
-    Ok(())
-}
-
 /// Estimate the strength parameter to achieve target background brightness
 ///
 /// # Arguments
@@ -359,15 +270,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_apply_tone_mapping_asinh() {
-        let mut frame = Frame::filled(10, 10, 3, 0.2).unwrap();
-        apply_tone_mapping(&mut frame, ToneMappingAlgorithm::Asinh, 5.0, 1.0).unwrap();
-
-        // Values should be boosted
-        assert!(frame.get_pixel(5, 5, 0) > 0.2);
-    }
-
-    #[test]
     fn test_estimate_tone_mapping_strength() {
         let input = 0.1;
         let target = 0.2;
@@ -385,69 +287,42 @@ mod tests {
         assert_eq!(algo, ToneMappingAlgorithm::Asinh);
     }
 
-    fn noisy_astro_frame(width: usize, height: usize) -> Frame {
-        // Dark sky background with sparse stars — the shape the tone curves are solved for.
-        // Stars are whole pixels, as a debayered frame delivers them, not single channels.
+    /// An interleaved row through the table for `algorithm`, as the encoders apply it.
+    fn stretched(mut row: Vec<f32>, algorithm: ToneMappingAlgorithm, strength: f32) -> Vec<f32> {
+        let lut = cached_scale_lut(algorithm, strength, None, ShadowFloor::NONE);
+        crate::render::simd::apply_scale_lut_simd(&mut row, 0.0, &lut, 1.0);
+        row
+    }
+
+    /// The table read by the kernel lands within a level of the curve computed per pixel, over
+    /// a dark sky with sparse stars: what the tone curves are solved for.
+    #[test]
+    fn the_table_renders_what_the_curve_would_per_pixel() {
         let mut seed = 0x1234_5678u32;
         let mut rand = move || {
             seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
             (seed >> 8) as f32 / 16_777_216.0
         };
-        let mut data = Vec::with_capacity(width * height * 3);
-        for i in 0..width * height {
-            if i % 331 == 0 {
+        let row: Vec<f32> = (0..6144)
+            .flat_map(|i| {
                 let core = 0.3 + rand() * 0.7;
-                for _ in 0..3 {
-                    data.push((core * (0.85 + rand() * 0.3)).min(1.0));
-                }
-            } else {
-                for _ in 0..3 {
-                    data.push(0.004 + rand() * 6.0e-4);
+                [0; 3].map(|_| if i % 331 == 0 { (core * (0.85 + rand() * 0.3)).min(1.0) } else { 0.004 + rand() * 6.0e-4 })
+            })
+            .collect();
+        for (algorithm, strength) in [(ToneMappingAlgorithm::Asinh, 12.0), (ToneMappingAlgorithm::Mtf, 0.02)] {
+            let table = stretched(row.clone(), algorithm, strength);
+            for (px, out) in row.as_chunks::<3>().0.iter().zip(table.as_chunks::<3>().0) {
+                let lum = crate::frame::luminance(px[0], px[1], px[2]);
+                let curve = match algorithm {
+                    ToneMappingAlgorithm::Asinh => asinh::asinh_stretch(lum, strength),
+                    ToneMappingAlgorithm::Mtf => mtf::mtf(lum, strength),
+                };
+                for c in 0..3 {
+                    let exact = (px[c] * curve / lum).clamp(0.0, 1.0);
+                    assert!((out[c] - exact).abs() * 255.0 <= 1.0, "{algorithm:?}: {px:?} -> {out:?}, {exact} exact");
                 }
             }
         }
-        Frame::from_f32_vec(data, width, height, 3).unwrap()
-    }
-
-    // test_fused_stretch_matches_separate_passes was removed because MTF stretch is intentionally
-    // applied independently per channel now, while the fused scale LUT preserves luminance.
-    // They are no longer expected to match mathematically.
-
-    /// Same check for asinh, which had no LUT at all before the fusion and is the default
-    /// tone mapping algorithm.
-    #[test]
-    fn test_fused_stretch_matches_separate_passes_asinh() {
-        let frame = noisy_astro_frame(96, 64);
-        let strength = 12.0;
-
-        let mut fused = frame.clone();
-        apply_fused_stretch_frame(
-            &mut fused,
-            0.0,
-            ToneMappingAlgorithm::Asinh,
-            strength,
-            1.0,
-            None,
-            ShadowFloor::NONE,
-        )
-        .unwrap();
-
-        let mut separate = frame.clone();
-        asinh::asinh_stretch_frame(&mut separate, strength, 1.0).unwrap();
-
-        let to_u8 = |v: f32| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8 as i32;
-        let max_delta = separate
-            .data()
-            .iter()
-            .zip(fused.data().iter())
-            .map(|(a, b)| (to_u8(*b) - to_u8(*a)).abs())
-            .max()
-            .unwrap_or(0);
-
-        assert!(
-            max_delta <= 1,
-            "asinh fused path drifts by {max_delta} LSB from the exact per-pixel stretch"
-        );
     }
 
     /// Limit of `curve(L) / L` as `L → 0`, derived analytically: what entry 0, read at
@@ -589,47 +464,13 @@ mod tests {
         assert!(worst.0 <= 0.15, "the table is {:.3} levels off the curve: {}", worst.0, worst.1);
     }
 
-    /// The faintest signal must survive the LUT. Before the fix, `scale_lut[0] = 0.0` sent
-    /// everything below one bin width (1/8191) to pure black.
+    /// The faintest signal must survive the table: a zero at entry 0 once sent everything
+    /// below it to pure black.
     #[test]
-    fn test_fused_stretch_preserves_sub_bin_luminance() {
+    fn the_faintest_signal_is_lifted_not_crushed() {
         let faint = 0.5 / (SCALE_LUT_SIZE - 1) as f32;
-        let mut frame = Frame::filled(8, 8, 3, faint).unwrap();
-
-        apply_fused_stretch_frame(
-            &mut frame,
-            0.0,
-            ToneMappingAlgorithm::Mtf,
-            0.01,
-            1.0,
-            None,
-            ShadowFloor::NONE,
-        )
-        .unwrap();
-
-        let out = frame.get_pixel(4, 4, 0);
-        assert!(
-            out > 0.0,
-            "sub-bin luminance crushed to pure black (was {faint}, became {out})"
-        );
-        // An aggressive midtone should lift it well clear of zero, not merely leave it be.
-        assert!(out > faint, "faint signal was not stretched at all: {out}");
-    }
-
-    #[test]
-    fn test_fused_stretch_rejects_non_rgb() {
-        let mut frame = Frame::filled(8, 8, 1, 0.2).unwrap();
-        let result =
-            apply_fused_stretch_frame(
-                &mut frame,
-                0.0,
-                ToneMappingAlgorithm::Mtf,
-                0.2,
-                1.0,
-                None,
-                ShadowFloor::NONE,
-            );
-        assert!(result.is_err());
+        let out = stretched(vec![faint; 24], ToneMappingAlgorithm::Mtf, 0.01);
+        assert!(out.iter().all(|&v| v > faint), "{faint} became {}", out[0]);
     }
 
     /// Two curves an observer can tell apart must not share a cached table.
@@ -679,57 +520,17 @@ mod tests {
         );
     }
 
-    /// The LUT cache must survive the black point changing, because the solver's black
-    /// point drifts every frame in live view while the table itself does not depend on it.
+    /// A curve asked for again is not built again, and another one is. The black point is no
+    /// part of the question: it drifts every frame in live view, and the kernel subtracts it.
     #[test]
-    fn test_lut_cache_ignores_black_point_changes() {
+    fn a_table_is_built_once_per_curve() {
         let builds = || LUT_BUILDS.with(|c| c.get());
-
-        // Warm this thread's cache so the first call below is not counted as a build.
-        let mut warm = Frame::filled(4, 4, 3, 0.2).unwrap();
-        apply_fused_stretch_frame(
-            &mut warm,
-            0.001,
-            ToneMappingAlgorithm::Mtf,
-            0.123,
-            1.0,
-            None,
-            ShadowFloor::NONE,
-        )
-        .unwrap();
-
+        let table = |strength| cached_scale_lut(ToneMappingAlgorithm::Mtf, strength, None, ShadowFloor::NONE);
+        let first = table(0.123);
         let before = builds();
-        for black_point in [0.002, 0.05, 0.4] {
-            let mut frame = Frame::filled(4, 4, 3, 0.5).unwrap();
-            apply_fused_stretch_frame(
-                &mut frame,
-                black_point,
-                ToneMappingAlgorithm::Mtf,
-                0.123,
-                1.0,
-                None,
-                ShadowFloor::NONE,
-            )
-            .unwrap();
-        }
-        assert_eq!(
-            builds(),
-            before,
-            "changing only the black point rebuilt the LUT"
-        );
-
-        // A different curve parameter must still rebuild.
-        let mut frame = Frame::filled(4, 4, 3, 0.5).unwrap();
-        apply_fused_stretch_frame(
-            &mut frame,
-            0.002,
-            ToneMappingAlgorithm::Mtf,
-            0.321,
-            1.0,
-            None,
-            ShadowFloor::NONE,
-        )
-        .unwrap();
+        assert!(Arc::ptr_eq(&first, &table(0.123)));
+        assert_eq!(builds(), before, "the same curve was built twice");
+        table(0.321);
         assert_eq!(builds(), before + 1);
     }
 

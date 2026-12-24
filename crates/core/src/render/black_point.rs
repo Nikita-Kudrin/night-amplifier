@@ -6,7 +6,7 @@
 use crate::error::{Result, StackError};
 use crate::frame::{luminance, Frame};
 use crate::render::simd::subtract_scalar_clamp_simd;
-use crate::statistics::{compute_image_stats, select_median, select_nth, ChannelStats, ImageStats};
+use crate::statistics::{select_median, select_nth, ChannelStats, ImageStats};
 use rayon::prelude::*;
 
 /// Configuration for black point calculation
@@ -462,17 +462,8 @@ pub fn subtract_black_point_uniform(frame: &mut Frame, black_point: f32) -> Resu
     Ok(())
 }
 
-/// Convenience one-shot: computes statistics, calculates the black point, and
-/// applies it in a single call. Returns the per-channel black points (for
-/// logging/debugging).
-pub fn subtract_black_point_auto(frame: &mut Frame, config: BlackPointConfig) -> Result<[f32; 3]> {
-    let stats = compute_image_stats(frame)?;
-    let black_points = calculate_black_points(frame, &stats, config)?;
-    subtract_black_point(frame, &black_points)?;
-    Ok(black_points)
-}
-
 #[cfg(test)]
 mod tests {
+    use crate::statistics::compute_image_stats;
     include!("black_point_tests.rs");
 }

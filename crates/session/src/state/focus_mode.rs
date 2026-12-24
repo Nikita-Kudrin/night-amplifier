@@ -368,9 +368,6 @@ mod tests {
 
         struct Saturation;
         impl SaturationPlugin for Saturation {
-            fn apply_boost(&self, _: &mut night_amplifier_core::frame::Frame, _: &SaturationBoostConfig) -> night_amplifier_core::error::Result<()> {
-                Ok(())
-            }
             fn apply_boost_slice(&self, _: &mut [f32], _: &SaturationBoostConfig) {}
         }
 

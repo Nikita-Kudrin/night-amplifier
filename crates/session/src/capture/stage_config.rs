@@ -384,9 +384,6 @@ mod tests {
 
         struct Boost;
         impl SaturationPlugin for Boost {
-            fn apply_boost(&self, _: &mut Frame, _: &SaturationBoostConfig) -> night_amplifier_core::error::Result<()> {
-                Ok(())
-            }
             fn apply_boost_slice(&self, _: &mut [f32], _: &SaturationBoostConfig) {}
         }
 
@@ -749,9 +746,6 @@ mod tests {
         use night_amplifier_core::render::ToneProfile;
         struct Boost;
         impl SaturationPlugin for Boost {
-            fn apply_boost(&self, _: &mut Frame, _: &SaturationBoostConfig) -> night_amplifier_core::error::Result<()> {
-                Ok(())
-            }
             fn apply_boost_slice(&self, _: &mut [f32], _: &SaturationBoostConfig) {}
         }
         let plugins = with_background().with_saturation(std::sync::Arc::new(Boost)).always_licensed();

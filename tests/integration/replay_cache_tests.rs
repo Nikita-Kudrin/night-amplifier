@@ -138,15 +138,9 @@ fn a_key_follows_what_a_replay_reads() {
     struct Identity;
     struct Doubling;
     impl SaturationPlugin for Identity {
-        fn apply_boost(&self, _: &mut Frame, _: &SaturationBoostConfig) -> night_amplifier::error::Result<()> {
-            Ok(())
-        }
         fn apply_boost_slice(&self, _: &mut [f32], _: &SaturationBoostConfig) {}
     }
     impl SaturationPlugin for Doubling {
-        fn apply_boost(&self, _: &mut Frame, _: &SaturationBoostConfig) -> night_amplifier::error::Result<()> {
-            Ok(())
-        }
         fn apply_boost_slice(&self, row: &mut [f32], _: &SaturationBoostConfig) {
             row.iter_mut().for_each(|v| *v *= 2.0);
         }

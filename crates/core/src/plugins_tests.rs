@@ -1,17 +1,11 @@
 //! The plugin set: licence gating, slots, and how installs merge.
 
 use super::*;
-use crate::error::Result;
-use crate::frame::Frame;
 use crate::render::stretch::SaturationBoostConfig;
 
 struct FakeSaturation(&'static str);
 
 impl SaturationPlugin for FakeSaturation {
-    fn apply_boost(&self, _: &mut Frame, _: &SaturationBoostConfig) -> Result<()> {
-        Ok(())
-    }
-
     fn apply_boost_slice(&self, row: &mut [f32], _: &SaturationBoostConfig) {
         row.fill(self.0.len() as f32);
     }
@@ -63,10 +57,6 @@ fn a_filled_slot_answers_and_is_named() {
 fn implementations_name_the_type_in_each_slot() {
     struct OtherSaturation;
     impl SaturationPlugin for OtherSaturation {
-        fn apply_boost(&self, _: &mut Frame, _: &SaturationBoostConfig) -> Result<()> {
-            Ok(())
-        }
-
         fn apply_boost_slice(&self, _: &mut [f32], _: &SaturationBoostConfig) {}
     }
 
