@@ -102,10 +102,6 @@ pub struct CaptureConfig {
     pub target_temp_c: Option<f64>,
     /// Enable cooler
     pub cooler_enabled: bool,
-    /// Enable high speed mode (may reduce image quality)
-    pub high_speed: bool,
-    /// Enable hardware binning (vs software binning)
-    pub hardware_bin: bool,
     /// Number of images to preload for simulated camera
     pub simulated_preload_images: usize,
     /// Desired dual-sampling sensor mode. None leaves the camera's current mode unchanged.
@@ -125,8 +121,6 @@ impl Default for CaptureConfig {
             roi: None,
             target_temp_c: None,
             cooler_enabled: false,
-            high_speed: false,
-            hardware_bin: true,
             simulated_preload_images: 5,
             sensor_mode: None,
             acquisition: AcquisitionMode::Auto,
@@ -212,12 +206,6 @@ impl CaptureConfig {
         self
     }
 
-    /// Set exposure time from Duration
-    pub fn with_exposure(mut self, exposure: Duration) -> Self {
-        self.exposure_us = exposure.as_micros() as u64;
-        self
-    }
-
     /// Set gain value
     pub fn with_gain(mut self, gain: i32) -> Self {
         self.gain = gain;
@@ -258,18 +246,6 @@ impl CaptureConfig {
     /// Enable or disable cooler
     pub fn with_cooler(mut self, enabled: bool) -> Self {
         self.cooler_enabled = enabled;
-        self
-    }
-
-    /// Enable high speed mode
-    pub fn with_high_speed(mut self, enabled: bool) -> Self {
-        self.high_speed = enabled;
-        self
-    }
-
-    /// Enable hardware binning
-    pub fn with_hardware_bin(mut self, enabled: bool) -> Self {
-        self.hardware_bin = enabled;
         self
     }
 

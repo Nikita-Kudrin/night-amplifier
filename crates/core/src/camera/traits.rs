@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 
 use super::error::CameraResult;
-use super::types::{CameraInfo, CameraStatus, CaptureConfig, GainPresets, RawFrame};
+use super::types::{CameraInfo, CameraStatus, CaptureConfig, RawFrame};
 
 /// Core trait for camera operations — the common interface for all astronomy cameras
 /// regardless of manufacturer; implementations handle each SDK's specifics.
@@ -23,15 +23,6 @@ use super::types::{CameraInfo, CameraStatus, CaptureConfig, GainPresets, RawFram
 pub trait Camera: Send {
     /// Get camera information
     fn info(&self) -> &CameraInfo;
-
-    /// Get gain presets (optimal gain values for different scenarios)
-    ///
-    /// Returns preset gain values for:
-    /// - Highest dynamic range
-    /// - HCG (High Conversion Gain) mode
-    /// - Unity gain (e/ADU = 1)
-    /// - Lowest read noise
-    fn gain_presets(&self) -> CameraResult<GainPresets>;
 
     /// Get current camera status
     ///
@@ -162,25 +153,6 @@ pub trait CameraProvider: Send + Sync {
         let _ = listed;
         self.open(index)
     }
-
-    /// Open a camera by name (partial match)
-    fn open_by_name(&self, name: &str) -> CameraResult<Box<dyn Camera>> {
-        let cameras = self.list_cameras()?;
-        if cameras.is_empty() {
-            return Err(super::error::CameraError::NoCamerasFound);
-        }
-
-        for (index, info) in cameras.iter().enumerate() {
-            if info.name.contains(name) {
-                return self.open(index);
-            }
-        }
-
-        Err(super::error::CameraError::OpenFailed(format!(
-            "Camera '{}' not found",
-            name
-        )))
-    }
 }
 
 #[cfg(test)]
@@ -197,7 +169,6 @@ mod tests {
         let mut camera = camera();
         assert_eq!(camera.info().name, "Mock Camera");
         assert_eq!(camera.provider_name(), "Mock");
-        assert!(camera.gain_presets().is_ok());
         assert!(camera.status().is_ok());
         assert!(camera.close().is_ok());
     }

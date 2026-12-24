@@ -10,10 +10,6 @@ pub enum IndiError {
     XmlSerialize(#[from] quick_xml::SeError),
     #[error("Connection disconnected")]
     Disconnected,
-    #[error("Device not found: {0}")]
-    DeviceNotFound(String),
-    #[error("Property not found: {0}")]
-    PropertyNotFound(String),
     /// A frame BLOB that does not decode: bad base64, or FITS this reader does not take.
     #[error("Invalid frame: {0}")]
     InvalidFrame(String),

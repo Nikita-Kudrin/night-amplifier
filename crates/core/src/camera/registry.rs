@@ -23,9 +23,8 @@ pub struct CameraEntry {
 /// use night_amplifier_core::camera::{CameraRegistry, CaptureConfig};
 ///
 /// let mut registry = CameraRegistry::new();
-/// registry.register_defaults();
+/// registry.register_vendors();
 /// let mut camera = registry.open_camera("PlayerOne", 0)?;
-/// // Or open by unique identifier: registry.open_by_id("PlayerOne:0")?;
 /// # Ok::<(), night_amplifier_core::camera::CameraError>(())
 /// ```
 pub struct CameraRegistry {
@@ -68,12 +67,6 @@ impl CameraRegistry {
         let _ = self.register(super::TouptekProvider::new());
     }
 
-    /// Register every vendor provider plus the simulator.
-    pub fn register_defaults(&mut self) {
-        self.register_vendors();
-        let _ = self.register(super::SimulatedProvider::new());
-    }
-
     /// Registered provider names, in registration order
     pub fn providers(&self) -> Vec<&str> {
         self.providers.iter().map(|p| p.name()).collect()
@@ -87,57 +80,12 @@ impl CameraRegistry {
             .map(|p| p.as_ref())
     }
 
-    /// Check if a provider is available (SDK loaded)
-    pub fn is_provider_available(&self, name: &str) -> bool {
-        self.get_provider(name)
-            .map(|p| p.is_available())
-            .unwrap_or(false)
-    }
-
     /// List cameras from a specific provider
     pub fn list_cameras(&self, provider: &str) -> CameraResult<Vec<CameraInfo>> {
         let provider = self
             .get_provider(provider)
             .ok_or_else(|| CameraError::ProviderNotFound(provider.to_string()))?;
         provider.list_cameras()
-    }
-
-    /// List all cameras from all providers
-    ///
-    /// Returns a list of `CameraEntry` structs containing the provider name,
-    /// index, and camera info for each discovered camera.
-    pub fn list_all_cameras(&self) -> CameraResult<Vec<CameraEntry>> {
-        let mut all_cameras = Vec::new();
-
-        for provider in &self.providers {
-            if !provider.is_available() {
-                continue;
-            }
-
-            match provider.list_cameras() {
-                Ok(cameras) => {
-                    for (index, info) in cameras.into_iter().enumerate() {
-                        all_cameras.push(CameraEntry {
-                            provider: provider.name().to_string(),
-                            index,
-                            info,
-                        });
-                    }
-                }
-                Err(_) => continue, // Skip providers that fail to enumerate
-            }
-        }
-
-        Ok(all_cameras)
-    }
-
-    /// Get total camera count across all providers
-    pub fn total_camera_count(&self) -> usize {
-        self.providers
-            .iter()
-            .filter(|p| p.is_available())
-            .filter_map(|p| p.camera_count().ok())
-            .sum()
     }
 
     /// Open a camera from a specific provider by index
@@ -154,67 +102,6 @@ impl CameraRegistry {
             .get_provider(provider)
             .ok_or_else(|| CameraError::ProviderNotFound(provider.to_string()))?;
         provider.open_listed(index, listed)
-    }
-
-    /// Open a camera by unique identifier
-    ///
-    /// The identifier format is "Provider:Index", e.g., "PlayerOne:0" or "ZWO:1".
-    pub fn open_by_id(&self, id: &str) -> CameraResult<Box<dyn Camera>> {
-        let parts: Vec<&str> = id.splitn(2, ':').collect();
-        if parts.len() != 2 {
-            return Err(CameraError::OpenFailed(format!(
-                "Invalid camera ID '{}'. Expected format: 'Provider:Index'",
-                id
-            )));
-        }
-
-        let provider_name = parts[0];
-        let index: usize = parts[1].parse().map_err(|_| {
-            CameraError::OpenFailed(format!(
-                "Invalid camera index '{}' in ID '{}'",
-                parts[1], id
-            ))
-        })?;
-
-        self.open_camera(provider_name, index)
-    }
-
-    /// Open a camera by name (searches all providers)
-    ///
-    /// Searches all available providers for a camera whose name contains
-    /// the given substring.
-    pub fn open_by_name(&self, name: &str) -> CameraResult<Box<dyn Camera>> {
-        for provider in &self.providers {
-            if !provider.is_available() {
-                continue;
-            }
-
-            if let Ok(camera) = provider.open_by_name(name) {
-                return Ok(camera);
-            }
-        }
-
-        Err(CameraError::OpenFailed(format!(
-            "Camera '{}' not found in any provider",
-            name
-        )))
-    }
-
-    /// Open the first available camera from any provider
-    pub fn open_first(&self) -> CameraResult<Box<dyn Camera>> {
-        for provider in &self.providers {
-            if !provider.is_available() {
-                continue;
-            }
-
-            if let Ok(count) = provider.camera_count() {
-                if count > 0 {
-                    return provider.open(0);
-                }
-            }
-        }
-
-        Err(CameraError::NoCamerasFound)
     }
 }
 
@@ -300,9 +187,6 @@ mod tests {
         fn info(&self) -> &CameraInfo {
             &self.info
         }
-        fn gain_presets(&self) -> CameraResult<super::super::types::GainPresets> {
-            Ok(Default::default())
-        }
         fn status(&self) -> CameraResult<super::super::types::CameraStatus> {
             Ok(Default::default())
         }
@@ -377,25 +261,6 @@ mod tests {
     }
 
     #[test]
-    fn test_registry_list_all_cameras() {
-        let mut registry = CameraRegistry::new();
-        registry.register(MockProvider::new(2)).unwrap();
-
-        let all = registry.list_all_cameras().unwrap();
-        assert_eq!(all.len(), 2);
-        assert_eq!(all[0].provider, "Mock");
-        assert_eq!(all[0].index, 0);
-        assert_eq!(all[1].index, 1);
-    }
-
-    #[test]
-    fn test_registry_total_count() {
-        let mut registry = CameraRegistry::new();
-        registry.register(MockProvider::new(3)).unwrap();
-        assert_eq!(registry.total_camera_count(), 3);
-    }
-
-    #[test]
     fn test_registry_open_camera() {
         let mut registry = CameraRegistry::new();
         registry.register(MockProvider::new(2)).unwrap();
@@ -415,45 +280,12 @@ mod tests {
         ));
     }
 
-    #[test]
-    fn test_registry_open_by_id() {
-        let mut registry = CameraRegistry::new();
-        registry.register(MockProvider::new(2)).unwrap();
-
-        let camera = registry.open_by_id("Mock:1");
-        assert!(camera.is_ok());
-        assert_eq!(camera.unwrap().info().name, "Mock Camera 1");
-
-        assert!(registry.open_by_id("invalid").is_err());
-        assert!(registry.open_by_id("Mock:abc").is_err());
-    }
-
-    #[test]
-    fn test_registry_open_first() {
-        let mut registry = CameraRegistry::new();
-        registry.register(MockProvider::new(2)).unwrap();
-
-        let camera = registry.open_first();
-        assert!(camera.is_ok());
-    }
-
-    #[test]
-    fn test_registry_open_first_empty() {
-        let mut registry = CameraRegistry::new();
-        registry.register(MockProvider::new(0)).unwrap();
-
-        assert!(matches!(
-            registry.open_first(),
-            Err(CameraError::NoCamerasFound)
-        ));
-    }
-
     /// Names are what saved camera ids start with, so a vendor keeps its own whether or not
     /// this build has its SDK. Without one it is passed over, and refuses to open.
     #[test]
     fn every_vendor_is_registered_under_its_name_with_or_without_its_sdk() {
         let mut registry = CameraRegistry::new();
-        registry.register_defaults();
+        registry.register_vendors();
         for (name, built) in [
             ("PlayerOne", cfg!(feature = "playerone")),
             ("ZWO", cfg!(feature = "zwo")),

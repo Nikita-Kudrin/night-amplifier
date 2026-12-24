@@ -20,7 +20,7 @@ use super::error::{CameraError, CameraResult};
 use super::exposure::{Acquisition, ExposureLoop, Poll, Progress, SdkExposure};
 use super::sdk_call::{sdk_call, sdk_reading, sdk_setting};
 use super::traits::{Camera, CameraProvider};
-use super::types::{CameraInfo, CameraStatus, CaptureConfig, GainPresets, ImageFormat, RawFrame};
+use super::types::{CameraInfo, CameraStatus, CaptureConfig, ImageFormat, RawFrame};
 
 mod props;
 
@@ -153,19 +153,6 @@ impl ZwoCamera {
 impl Camera for ZwoCamera {
     fn info(&self) -> &CameraInfo {
         &self.info
-    }
-
-    fn gain_presets(&self) -> CameraResult<GainPresets> {
-        Ok(GainPresets {
-            highest_dr: 0,
-            hcg: 100,
-            unity: 120,
-            lowest_rn: self.info.max_gain,
-            offset_highest_dr: 10,
-            offset_hcg: 30,
-            offset_unity: 20,
-            offset_lowest_rn: 50,
-        })
     }
 
     fn status(&self) -> CameraResult<CameraStatus> {

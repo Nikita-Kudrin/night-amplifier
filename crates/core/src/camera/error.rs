@@ -17,10 +17,6 @@ pub enum CameraError {
     #[error("Camera index {index} out of range (found {count} cameras)")]
     InvalidCameraIndex { index: usize, count: usize },
 
-    /// Camera is already open
-    #[error("Camera {0} is already open")]
-    AlreadyOpen(String),
-
     /// Camera is not open
     #[error("Camera is not open")]
     NotOpen,
@@ -28,10 +24,6 @@ pub enum CameraError {
     /// Failed to open camera
     #[error("Failed to open camera: {0}")]
     OpenFailed(String),
-
-    /// Failed to close camera
-    #[error("Failed to close camera: {0}")]
-    CloseFailed(String),
 
     /// Camera was disconnected during operation
     #[error("Camera disconnected")]
@@ -80,10 +72,6 @@ pub enum CameraError {
     #[error("{0} SDK not available. Enable the corresponding feature.")]
     SdkNotAvailable(String),
 
-    /// Buffer allocation failed
-    #[error("Failed to allocate buffer of size {0} bytes")]
-    BufferAllocationFailed(usize),
-
     /// Operation was cancelled
     #[error("Operation cancelled")]
     Cancelled,
@@ -125,7 +113,6 @@ impl CameraError {
             | CameraError::ParameterNotSupported(message)
             | CameraError::InvalidParameter { message, .. }
             | CameraError::OpenFailed(message)
-            | CameraError::CloseFailed(message)
             | CameraError::FfiBoundaryError(message) => device_lost::is_marked(message),
             _ => false,
         }

@@ -1,7 +1,6 @@
 use super::*;
 use crate::camera::error::CameraError;
 use crate::CfaPattern;
-use std::time::Duration;
 
 #[test]
 fn test_capture_config_defaults() {
@@ -77,12 +76,6 @@ fn test_capture_config_builder() {
     assert_eq!(config.roi, Some((100, 100, 800, 600)));
     assert_eq!(config.target_temp_c, Some(-10.0));
     assert!(config.cooler_enabled);
-}
-
-#[test]
-fn test_capture_config_from_duration() {
-    let config = CaptureConfig::new().with_exposure(Duration::from_secs(5));
-    assert_eq!(config.exposure_us, 5_000_000);
 }
 
 #[test]
@@ -222,23 +215,6 @@ fn test_capture_config_validation() {
 #[test]
 fn test_sensor_type() {
     assert_ne!(SensorType::Mono, SensorType::Color);
-}
-
-#[test]
-fn test_gain_presets_struct() {
-    let presets = GainPresets {
-        highest_dr: 0,
-        hcg: 120,
-        unity: 100,
-        lowest_rn: 300,
-        offset_highest_dr: 10,
-        offset_hcg: 30,
-        offset_unity: 20,
-        offset_lowest_rn: 50,
-    };
-
-    assert_eq!(presets.unity, 100);
-    assert_eq!(presets.hcg, 120);
 }
 
 #[test]

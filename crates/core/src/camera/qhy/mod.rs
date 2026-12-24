@@ -18,7 +18,7 @@ use super::exposure::{Acquisition, ExposureLoop, Poll, Progress, SdkExposure, Wa
 use super::sdk_call::{sdk_call, sdk_reading, sdk_setting};
 use super::traits::{Camera, CameraProvider};
 use super::types::{
-    CameraInfo, CameraStatus, CaptureConfig, GainPresets, ImageFormat, RawFrame, SensorType,
+    CameraInfo, CameraStatus, CaptureConfig, ImageFormat, RawFrame, SensorType,
 };
 
 /// QHY camera provider
@@ -186,21 +186,6 @@ impl QhyCamera {
 impl Camera for QhyCamera {
     fn info(&self) -> &CameraInfo {
         &self.info
-    }
-
-    fn gain_presets(&self) -> CameraResult<GainPresets> {
-        // Note: These HCG/unity values are placeholder defaults.
-        // QHY models vary widely in their actual thresholds and do not share a single scale.
-        Ok(GainPresets {
-            highest_dr: 0,
-            hcg: 30,
-            unity: 50,
-            lowest_rn: self.info.max_gain,
-            offset_highest_dr: 10,
-            offset_hcg: 20,
-            offset_unity: 30,
-            offset_lowest_rn: 50,
-        })
     }
 
     fn status(&self) -> CameraResult<CameraStatus> {

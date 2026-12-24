@@ -219,27 +219,6 @@ impl Default for CameraInfo {
     }
 }
 
-/// Gain presets from the camera
-#[derive(Debug, Clone, Copy, Default)]
-pub struct GainPresets {
-    /// Gain at highest dynamic range (usually 0)
-    pub highest_dr: i32,
-    /// Gain at HCG (High Conversion Gain) mode
-    pub hcg: i32,
-    /// Unity gain (e/ADU = 1)
-    pub unity: i32,
-    /// Gain at lowest read noise
-    pub lowest_rn: i32,
-    /// Offset at highest dynamic range
-    pub offset_highest_dr: i32,
-    /// Offset at HCG mode
-    pub offset_hcg: i32,
-    /// Offset at unity gain
-    pub offset_unity: i32,
-    /// Offset at lowest read noise
-    pub offset_lowest_rn: i32,
-}
-
 /// Sensor temperatures outside this band are a glitch, not a reading: a just-reopened
 /// Ares-C PRO reported -300 °C on 2026-09-20, and a cooling ramp seeded from it would have
 /// commanded the TEC to its floor. Wide enough for any TEC and a sensor in the sun.

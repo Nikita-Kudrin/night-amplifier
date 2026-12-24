@@ -147,10 +147,6 @@ impl Camera for IndiCamera {
         &self.info
     }
 
-    fn gain_presets(&self) -> CameraResult<crate::camera::GainPresets> {
-        Ok(crate::camera::GainPresets::default())
-    }
-
     fn status(&self) -> CameraResult<CameraStatus> {
         self.block_on(async {
             self.check_connection().await?;

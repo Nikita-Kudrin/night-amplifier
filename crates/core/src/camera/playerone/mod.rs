@@ -12,7 +12,7 @@ use super::error::{CameraError, CameraResult};
 use super::sdk_call::{sdk_call, sdk_reading};
 use super::traits::{Camera, CameraProvider};
 use super::exposure::{ExposureLoop, SdkExposure};
-use super::types::{CameraInfo, CameraStatus, CaptureConfig, GainPresets, RawFrame};
+use super::types::{CameraInfo, CameraStatus, CaptureConfig, RawFrame};
 use crate::ffi_safety::catch_ffi_panic;
 
 mod capture;
@@ -159,19 +159,6 @@ impl PlayerOneCamera {
 impl Camera for PlayerOneCamera {
     fn info(&self) -> &CameraInfo {
         &self.info
-    }
-
-    fn gain_presets(&self) -> CameraResult<GainPresets> {
-        Ok(GainPresets {
-            highest_dr: 0,
-            hcg: self.info.hcg_gain,
-            unity: self.info.unity_gain,
-            lowest_rn: self.info.max_gain,
-            offset_highest_dr: 10,
-            offset_hcg: 30,
-            offset_unity: 20,
-            offset_lowest_rn: 50,
-        })
     }
 
     fn status(&self) -> CameraResult<CameraStatus> {

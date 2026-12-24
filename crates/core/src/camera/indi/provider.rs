@@ -24,22 +24,6 @@ impl IndiProvider {
         Self { endpoint }
     }
 
-    pub fn slugify_device_name(name: &str) -> String {
-        name.chars()
-            .map(|c| {
-                if c.is_alphanumeric() {
-                    c.to_ascii_lowercase()
-                } else {
-                    '-'
-                }
-            })
-            .collect::<String>()
-            .split('-')
-            .filter(|s| !s.is_empty())
-            .collect::<Vec<_>>()
-            .join("-")
-    }
-
     pub async fn list_cameras_async(&self) -> CameraResult<Vec<CameraInfo>> {
         let IndiEndpoint { host, port, definitions_wait, .. } = &self.endpoint;
         let mut client = IndiClient::new();
