@@ -11,7 +11,7 @@ use tracing::{debug, info};
 use crate::camera::error::{CameraError, CameraResult};
 use crate::camera::traits::Camera;
 use crate::camera::types::{
-    BufferPool, CameraInfo, CameraStatus, CaptureConfig, GainPresets, ImageFormat, RawFrame,
+    BufferPool, CameraInfo, CameraStatus, CaptureConfig, ImageFormat, RawFrame,
 };
 use crate::frame::{sample_to_u16, LUMA_REC601};
 use crate::Frame;
@@ -367,19 +367,6 @@ fn for_each_mono_sample(frame: &Frame, mut f: impl FnMut(usize, f32)) {
 impl Camera for SimulatedCamera {
     fn info(&self) -> &CameraInfo {
         &self.info
-    }
-
-    fn gain_presets(&self) -> CameraResult<GainPresets> {
-        Ok(GainPresets {
-            highest_dr: 0,
-            hcg: 120,
-            unity: 100,
-            lowest_rn: 300,
-            offset_highest_dr: 10,
-            offset_hcg: 30,
-            offset_unity: 20,
-            offset_lowest_rn: 50,
-        })
     }
 
     fn status(&self) -> CameraResult<CameraStatus> {
