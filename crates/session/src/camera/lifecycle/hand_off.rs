@@ -22,9 +22,9 @@ pub async fn take_for_capture(
 
     if phase == CameraPhase::WarmingUp {
         // User started capture mid-warmup — cancel, re-enable cooler per
-        // current settings before handoff. Capture's per-frame
-        // `apply_cooler_config` pushes the final target, so the ramp the
-        // monitor would have installed is overridden anyway.
+        // current settings before handoff. The capture's config carries the
+        // final target, so the ramp the monitor would have installed is
+        // overridden anyway.
         debug!(camera_name, "Cancelling warmup: capture requested");
         send_monitor_cmd(state, role, MonitorCmd::CancelWarmup);
         state.slot(role).end_warmup();

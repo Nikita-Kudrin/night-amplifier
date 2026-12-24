@@ -8,6 +8,7 @@ use tokio::runtime::Handle;
 use tracing::info;
 
 use super::controls::{self, GAIN, OFFSET};
+use super::cooler;
 use super::exposure::IndiExposure;
 use super::provider::{camera_info, ccd_devices, sensor_size};
 use super::watch::{DriverWatch, EXPOSURE};
@@ -221,45 +222,11 @@ impl Camera for IndiCamera {
     }
 
     fn set_target_temperature(&mut self, temp_c: f64) -> CameraResult<()> {
-        self.block_on(async {
-            self.client
-                .set_number(
-                    &self.device_name,
-                    "CCD_TEMPERATURE",
-                    vec![("CCD_TEMPERATURE_VALUE", temp_c)],
-                )
-                .await
-                .map_err(|e| CameraError::CoolingFailed(e.to_string()))
-        })
+        self.block_on(cooler::set_target(&self.client, &self.device_name, temp_c))
     }
 
-    /// A driver without `CCD_COOLER` (the CCD simulator, many CCDs) regulates once it has a
-    /// target temperature; a switch it never defined is not sent.
     fn set_cooler(&mut self, on: bool) -> CameraResult<()> {
-        self.block_on(async {
-            let device = self.client.get_device(&self.device_name).await;
-            if !device.is_some_and(|device| device.properties.contains_key("CCD_COOLER")) {
-                return Ok(());
-            }
-            let state = if on {
-                SwitchState::On
-            } else {
-                SwitchState::Off
-            };
-            let other = if on {
-                SwitchState::Off
-            } else {
-                SwitchState::On
-            };
-            self.client
-                .set_switch(
-                    &self.device_name,
-                    "CCD_COOLER",
-                    vec![("COOLER_ON", state), ("COOLER_OFF", other)],
-                )
-                .await
-                .map_err(|e| CameraError::CoolingFailed(e.to_string()))
-        })
+        self.block_on(cooler::switch(&self.client, &self.device_name, on))
     }
 
     fn set_dew_heater(&mut self, _enabled: bool, _power: i32) -> CameraResult<()> {

@@ -238,6 +238,9 @@ pub(super) fn run(
     rt: &tokio::runtime::Handle,
 ) -> Option<Box<dyn Camera>> {
     debug!(camera = %camera_info.info.name, "Guide task started");
+    // The monitor drove the cooler while the handle was parked: what the last loop applied
+    // is not what the camera holds.
+    camera.invalidate_config_cache();
 
     let mut conversions = ConversionCache::default();
     let mut failures = FailureReports::default();
