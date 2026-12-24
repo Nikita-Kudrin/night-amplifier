@@ -63,20 +63,20 @@ const installButtonText = computed(() => {
   >
     <template #default>
       <!-- Loading state -->
-      <div v-if="loading" class="overlay-body loading-state">
+      <div v-if="loading" class="loading-state">
         <BaseSpinner size="md" />
         <p>Checking installation status...</p>
       </div>
 
       <!-- Error state -->
-      <div v-else-if="error && !installing" class="overlay-body error-state">
+      <div v-else-if="error && !installing" class="error-state">
         <div class="error-icon">!</div>
         <p class="error-message">{{ error }}</p>
         <button class="btn btn-primary" @click="loadStatus">Retry</button>
       </div>
 
       <!-- Installation in progress -->
-      <div v-else-if="installing" class="overlay-body installing-state">
+      <div v-else-if="installing" class="installing-state">
         <InstallStageIndicator :stages="stages"/>
 
         <InstallProgressBar
@@ -88,8 +88,8 @@ const installButtonText = computed(() => {
       </div>
 
       <!-- Ready to install / manage databases -->
-      <div v-else class="overlay-body">
-        <p class="intro-text">
+      <div v-else>
+        <p class="dialog-intro">
           Download additional star databases to support different fields of view.
         </p>
 
@@ -104,30 +104,26 @@ const installButtonText = computed(() => {
         <div v-else class="all-installed-message">
           All available databases are installed.
         </div>
-
-        <div class="actions">
-          <button class="btn btn-ghost" @click="emit('close')">
-            {{ status?.ready ? 'Close' : 'Cancel' }}
-          </button>
-          <button
-              v-if="hasUninstalledDatabases"
-              class="btn btn-primary"
-              :disabled="!canInstall"
-              @click="startInstall"
-          >
-            {{ installButtonText }}
-          </button>
-        </div>
       </div>
+    </template>
+
+    <template v-if="!loading && !installing && !error" #footer>
+      <button class="btn btn-ghost" @click="emit('close')">
+        {{ status?.ready ? 'Close' : 'Cancel' }}
+      </button>
+      <button
+          v-if="hasUninstalledDatabases"
+          class="btn btn-primary"
+          :disabled="!canInstall"
+          @click="startInstall"
+      >
+        {{ installButtonText }}
+      </button>
     </template>
   </BaseModal>
 </template>
 
 <style scoped>
-.overlay-body {
-  padding: 1.25rem 0 0 0;
-}
-
 /* Over the global .loading-state / .error-state layout */
 .installing-state {
   display: flex;
@@ -156,13 +152,6 @@ const installButtonText = computed(() => {
   margin: 0;
 }
 
-.intro-text {
-  color: var(--text-secondary);
-  font-size: var(--fs-base);
-  margin: 0 0 1.25rem;
-  line-height: 1.5;
-}
-
 .database-section {
   margin-bottom: 1.25rem;
 }
@@ -176,14 +165,5 @@ const installButtonText = computed(() => {
   font-size: var(--fs-base);
   text-align: center;
   padding: 1.5rem 0;
-}
-
-.actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.75rem;
-  margin-top: 1.5rem;
-  padding-top: 1rem;
-  border-top: 1px solid var(--border);
 }
 </style>

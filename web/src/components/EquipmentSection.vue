@@ -77,8 +77,8 @@ const hasMultipleDatabases = computed(() => props.installedDatabases.length > 1)
 </script>
 
 <template>
-  <div class="section equipment-section">
-    <div class="equipment-header" @click="equipmentCollapsed = !equipmentCollapsed">
+  <div class="equipment-section">
+    <div class="eyebrow-row equipment-header" @click="equipmentCollapsed = !equipmentCollapsed">
       <CollapseToggle :model-value="equipmentCollapsed" title="Toggle equipment" :size="10"/>
       <h3 class="eyebrow">Equipment <SelectedCameraTag :fallback-name="profileName"/></h3>
       <span v-if="calculatedFov && equipmentCollapsed" class="fov-badge">
@@ -254,7 +254,7 @@ const hasMultipleDatabases = computed(() => props.installedDatabases.length > 1)
       </div>
 
       <!-- Calculated FOV -->
-      <div v-if="calculatedFov" class="fov-display">
+      <div v-if="calculatedFov" class="inset inset-accent fov-display">
         <span class="fov-label">FOV</span>
         <span class="fov-value">{{ formatFov(calculatedFov.x) }} &times; {{ formatFov(calculatedFov.y) }}</span>
       </div>
@@ -279,27 +279,19 @@ const hasMultipleDatabases = computed(() => props.installedDatabases.length > 1)
 </template>
 
 <style scoped>
-.section {
+.equipment-section {
   margin-top: 0.25rem;
 }
 
 .equipment-header {
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
   cursor: pointer;
   margin-bottom: 0.25rem;
   user-select: none;
 }
 
-.equipment-header .eyebrow {
-  margin-bottom: 0;
-  flex: 1;
-}
-
 .fov-badge {
   font-size: var(--fs-3xs);
-  font-family: monospace;
+  font-family: var(--font-mono);
   color: var(--text-secondary);
   white-space: nowrap;
 }
@@ -362,7 +354,7 @@ const hasMultipleDatabases = computed(() => props.installedDatabases.length > 1)
 }
 
 .pixel-input {
-  font-family: monospace;
+  font-family: var(--font-mono);
   font-size: var(--fs-xs);
 }
 
@@ -427,7 +419,7 @@ const hasMultipleDatabases = computed(() => props.installedDatabases.length > 1)
 .sensor-info {
   font-size: var(--fs-3xs);
   color: var(--text-secondary);
-  font-family: monospace;
+  font-family: var(--font-mono);
   padding: 0.125rem 0;
 }
 
@@ -466,10 +458,6 @@ const hasMultipleDatabases = computed(() => props.installedDatabases.length > 1)
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  background: var(--surface-elevated);
-  border-radius: var(--radius-md);
-  padding: 0.3rem 0.5rem;
-  border-left: 3px solid var(--primary);
 }
 
 .fov-label {
@@ -482,6 +470,6 @@ const hasMultipleDatabases = computed(() => props.installedDatabases.length > 1)
 .fov-value {
   font-size: var(--fs-sm);
   color: var(--text-primary);
-  font-family: monospace;
+  font-family: var(--font-mono);
 }
 </style>

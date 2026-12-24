@@ -353,7 +353,7 @@ onMounted(fetchLicenseStatus)
 
 .license-input {
   padding: 0.75rem;
-  font-family: monospace;
+  font-family: var(--font-mono);
   font-size: var(--fs-base);
   resize: vertical;
   min-height: 100px;
