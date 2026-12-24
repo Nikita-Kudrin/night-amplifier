@@ -7,7 +7,7 @@ import {BINNING_OPTIONS} from '../../constants/capture'
 import {WEIGHTING_PRESET_OPTIONS} from '../../constants/stacking'
 import type {WeightingPreset} from '../../composables/api.types'
 import {BaseSplitButton, ButtonGroup, SettingSelect} from './index'
-import type {BaseAlert, BaseInfoIcon, BaseSpinner, BaseToggle, InstallStatusList} from './index'
+import type {BaseAlert, BaseInfoIcon, BaseSpinner, BaseToggle} from './index'
 import StatusIcon from './StatusIcon.vue'
 
 type Props<C> = NonNullable<ComponentMountingOptions<C>['props']>
@@ -19,7 +19,6 @@ describe('ui prop types', () => {
         expectTypeOf<Props<typeof BaseSpinner>['size']>().toEqualTypeOf<'xs' | 'sm' | 'md' | 'lg' | undefined>()
         expectTypeOf<Props<typeof BaseToggle>['size']>().toEqualTypeOf<'small' | 'normal' | undefined>()
         expectTypeOf<Props<typeof BaseSplitButton>['variant']>().toEqualTypeOf<'primary' | 'secondary' | 'danger' | undefined>()
-        expectTypeOf<Props<typeof InstallStatusList>['size']>().toEqualTypeOf<'sm' | 'md' | undefined>()
 
         // @ts-expect-error -- no 'ghost' button
         expect(mount(BaseSplitButton, {props: {label: 'Connect', variant: 'ghost'}}).exists()).toBe(true)

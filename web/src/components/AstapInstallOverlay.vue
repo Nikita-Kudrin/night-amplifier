@@ -1,19 +1,12 @@
 <script setup lang="ts">
-import {computed, watch} from 'vue'
+import {computed} from 'vue'
 import {useAstapInstall} from '../composables/useAstapInstall'
-import AstapStatusSection from './AstapStatusSection.vue'
 import InstallStageIndicator from './ui/InstallStageIndicator.vue'
 import InstallProgressBar from './ui/InstallProgressBar.vue'
 import DatabaseSelector from './ui/DatabaseSelector.vue'
 import type {StageRow} from './ui/InstallStageIndicator.vue'
 import { BaseModal, BaseSpinner } from './ui'
 import type {AstapStatus} from '../composables/api.types'
-
-const props = withDefaults(defineProps<{
-  allowManage?: boolean
-}>(), {
-  allowManage: false,
-})
 
 const emit = defineEmits<{close: []; installed: []}>()
 
@@ -24,19 +17,8 @@ const {
   loadStatus, startInstall,
 } = useAstapInstall({onComplete: handleInstalled})
 
-// Opened on a solver that is already ready and not managing: close at once. The first
-// load only — the reload after an install announces itself, and both once emitted twice.
-watch(loading, (isLoading, wasLoading) => {
-  if (wasLoading && !isLoading && status.value?.ready && !props.allowManage) {
-    emit('installed')
-    emit('close')
-  }
-}, {once: true})
-
 function handleInstalled(installed: AstapStatus | null) {
-  if (!installed?.ready) return
-  emit('installed')
-  if (!props.allowManage) emit('close')
+  if (installed?.ready) emit('installed')
 }
 
 // Overlay-specific computed
@@ -73,7 +55,7 @@ const installButtonText = computed(() => {
 
 <template>
   <BaseModal 
-    :title="allowManage ? 'Manage Star Databases' : 'ASTAP Plate Solver Setup'"
+    title="Manage Star Databases"
     max-width="480px"
     :persistent="installing"
     :show-close-button="!installing"
@@ -107,15 +89,9 @@ const installButtonText = computed(() => {
 
       <!-- Ready to install / manage databases -->
       <div v-else class="overlay-body">
-        <p v-if="!allowManage" class="intro-text">
-          ASTAP plate solver is required for GoTo and Push-To. It will be downloaded and installed
-          automatically.
-        </p>
-        <p v-else class="intro-text">
+        <p class="intro-text">
           Download additional star databases to support different fields of view.
         </p>
-
-        <AstapStatusSection v-if="!allowManage && status" :status="status"/>
 
         <div v-if="hasUninstalledDatabases" class="database-section">
           <h3 class="eyebrow">Select Star Databases</h3>
