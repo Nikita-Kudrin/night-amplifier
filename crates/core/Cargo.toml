@@ -51,7 +51,7 @@ tracing-opentelemetry = { workspace = true, optional = true }
 # JSON Schema of the wire types (`api-schema`)
 schemars = { workspace = true, optional = true }
 
-# Eager and global dlopen flags for vendor SDKs (`camera::sdk_library`)
+# Eager and global dlopen flags for vendor SDKs (`native_library`)
 [target.'cfg(unix)'.dependencies]
 libc = { workspace = true }
 

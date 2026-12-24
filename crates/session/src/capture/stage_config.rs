@@ -18,8 +18,7 @@ use std::ops::RangeInclusive;
 
 /// The raw-CFA stage for the current settings.
 ///
-/// Built when settings change rather than per frame — a stage may own
-/// precomputed state, and a master dark will be the first that does.
+/// Built when settings change rather than per frame: a stage may own precomputed state.
 pub fn build_cfa_pipeline(settings: &CaptureSettings) -> CfaPipeline {
     let correction = &settings.sensor_correction;
     let mut pipeline = CfaPipeline::new();
