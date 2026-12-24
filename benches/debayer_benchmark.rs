@@ -87,66 +87,8 @@ fn debayer_bilinear_benchmark(c: &mut Criterion) {
         },
     );
 
-    // The 8-bit streaming path, which had no coverage. Note it is not a like-for-like
-    // control against the f32 path above: 8-bit output is a quarter of the write
-    // volume, so the gap between them is mostly bytes written, not layout. At ~2.4 ms
-    // per call it needs more repeats than the f32 path to clear the ~100 ms floor.
-    const TO_RGB8_REPS: usize = 50;
-    let frame = generate_bayer_frame(2712, 1538);
-    group.throughput(Throughput::Elements((TO_RGB8_REPS * 2712 * 1538) as u64));
-    group.bench_with_input(
-        BenchmarkId::from_parameter(format!("2712x1538_to_rgb8_x{}", TO_RGB8_REPS)),
-        &frame,
-        |b, frame| {
-            b.iter(|| {
-                for _ in 0..TO_RGB8_REPS {
-                    black_box(
-                        night_amplifier::debayer::debayer_bilinear_to_rgb8_fast(
-                            black_box(frame),
-                            CfaPattern::Rggb,
-                        )
-                        .expect("Debayer failed"),
-                    );
-                }
-            })
-        },
-    );
-
     group.finish();
 }
 
-fn debayer_vng_benchmark(c: &mut Criterion) {
-    let mut group = c.benchmark_group("debayer_vng");
-    group.sampling_mode(SamplingMode::Flat);
-    group.sample_size(10);
-    group.warm_up_time(Duration::from_millis(500));
-    group.measurement_time(Duration::from_secs(2));
-
-    // One size: VNG at 2048x2048 is ~19 ms on its own, and the 1024x1024 case only
-    // re-measured the same kernel. `VNG_REPS` repeats clear the ~100 ms floor.
-    const VNG_REPS: usize = 7;
-    let size = 2048;
-    let frame = generate_bayer_frame(size, size);
-    let config = DebayerConfig::new(CfaPattern::Rggb).with_algorithm(DebayerAlgorithm::Vng);
-
-    group.throughput(Throughput::Elements((VNG_REPS * size * size) as u64));
-    group.bench_with_input(
-        BenchmarkId::from_parameter(format!("{}x{}_x{}", size, size, VNG_REPS)),
-        &frame,
-        |b, frame| {
-            b.iter(|| {
-                for _ in 0..VNG_REPS {
-                    black_box(
-                        night_amplifier::debayer_with_config(black_box(frame), config.clone())
-                            .expect("Debayer failed"),
-                    );
-                }
-            })
-        },
-    );
-
-    group.finish();
-}
-
-criterion_group!(benches, debayer_bilinear_benchmark, debayer_vng_benchmark);
+criterion_group!(benches, debayer_bilinear_benchmark);
 criterion_main!(benches);

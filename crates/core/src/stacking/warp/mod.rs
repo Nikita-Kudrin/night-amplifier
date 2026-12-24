@@ -48,11 +48,11 @@ pub fn warp_frame_into(
     border_value: f32,
 ) -> Result<()> {
     if !frame.dimensions_match(output) {
-        return Err(StackError::CalibrationDimensionMismatch {
+        return Err(StackError::FrameSizeMismatch {
             frame_width: frame.width(),
             frame_height: frame.height(),
-            cal_width: output.width(),
-            cal_height: output.height(),
+            expected_width: output.width(),
+            expected_height: output.height(),
         });
     }
 

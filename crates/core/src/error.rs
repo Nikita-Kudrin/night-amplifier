@@ -22,13 +22,13 @@ pub enum StackError {
         channels: usize,
     },
 
-    /// Calibration frame dimensions don't match
-    #[error("Calibration frame dimension mismatch: frame is {frame_width}x{frame_height}, calibration is {cal_width}x{cal_height}")]
-    CalibrationDimensionMismatch {
+    /// A frame of another size than what it joins
+    #[error("Frame size mismatch: the frame is {frame_width}x{frame_height}, {expected_width}x{expected_height} was expected")]
+    FrameSizeMismatch {
         frame_width: usize,
         frame_height: usize,
-        cal_width: usize,
-        cal_height: usize,
+        expected_width: usize,
+        expected_height: usize,
     },
 
     /// Flat field contains zero or near-zero values

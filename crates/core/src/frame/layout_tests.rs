@@ -461,51 +461,7 @@ fn warp_frame_into_preserves_channel_identity() {
     }
 }
 
-/// The debayer-straight-to-8-bit path used by the streaming encoder for undebayered
-/// frames. Its f32 sibling writes three planes; this one writes interleaved bytes, so
-/// the two cannot share a row.
-///
-/// A constant-plane CFA source: every site carries its own channel's level, so bilinear
-/// interpolation must reproduce the three constants exactly across the interior.
-#[test]
-fn debayer_to_rgb8_is_interleaved() {
-    use crate::debayer::CfaPattern;
-
-    let (w, h) = (32usize, 16usize);
-    for pattern in CfaPattern::all() {
-        let mut cfa = Frame::zeros(w, h, 1).unwrap();
-        for y in 0..h {
-            for x in 0..w {
-                let level = match pattern.color_at(x, y) {
-                    0 => R_VAL,
-                    2 => B_VAL,
-                    _ => G_VAL,
-                };
-                cfa.set_pixel(x, y, 0, level);
-            }
-        }
-
-        let rgb8 = crate::debayer::debayer_bilinear_to_rgb8_fast(&cfa, pattern).unwrap();
-        assert_eq!(rgb8.len(), w * h * 3);
-
-        // Interior only: border pixels clamp their neighbour fetches, which biases the
-        // interpolation at the edge even on a constant source.
-        for y in 1..h - 1 {
-            for x in 1..w - 1 {
-                let i = (y * w + x) * 3;
-                let got = (rgb8[i], rgb8[i + 1], rgb8[i + 2]);
-                assert_eq!(
-                    got,
-                    (R_U8, G_U8, B_U8),
-                    "{pattern:?} at ({x}, {y}) is {got:?}, expected \
-                     ({R_U8}, {G_U8}, {B_U8})"
-                );
-            }
-        }
-    }
-}
-
-/// Superpixel debayering is a separate traversal from the two interpolating
+/// Superpixel debayering is a separate traversal from the interpolating
 /// kernels: it walks quads rather than rows of neighbours, gathers four samples
 /// per output pixel, and writes into a half-size planar frame. A gap in its
 /// coverage does not show up through the bilinear row.

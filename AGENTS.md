@@ -1,7 +1,7 @@
 ## Project Overview
 
 Night Amplifier is an EAA (Electronically Assisted Astronomy) live stacking and auto-stretching engine in Rust.
-Pipeline: calibration → debayer → detection → registration → stacking → background → render.
+Pipeline: raw-CFA correction → debayer → detection → registration → stacking → background → render.
 
 ## Code guidelines
 
@@ -221,10 +221,9 @@ have answered mid-test.
 |--------------------|--------------------------------------------------------------------------------|
 | `frame/`           | `Frame` with normalized f32 pixels; format conversion                         |
 | `fits/`            | FITS read/write; NAXIS layout                                                  |
-| `debayer/`         | RGGB/BGGR/GRBG/GBRG; Bilinear + VNG + Superpixel                               |
+| `debayer/`         | RGGB/BGGR/GRBG/GBRG; Bilinear + Superpixel                                     |
 | `cfa/`             | Raw-CFA stage before demosaic: hot pixels, row/column FPN                      |
 | `render/denoise/`  | Denoise plugin boundary: settings, config data, buffer pool, `ai_compute`      |
-| `calibration/`     | Master dark/flat: `(raw - dark) / flat`                                       |
 | `detection/`       | Star detection, CoM centroiding, FWHM/SNR                                      |
 | `registration/`    | Triangle matching + RANSAC → `AffineTransform`                                 |
 | `stacking/`        | `MasterStack` accumulator, rejection, warping                                  |
@@ -601,13 +600,13 @@ nothing — then runs the reactions its `SettingsDelta` names, outside the write
 
 ## Full Image Processing Pipeline
 
-Multi-phase linear/non-linear pipeline: calibration → raw-CFA → debayer → detection → registration → stacking →
+Multi-phase linear/non-linear pipeline: raw-CFA → debayer → detection → registration → stacking →
 background → statistics → autostretch solve → black point → stretch → saturation → contrast → 8-bit.
 
-### Phase 1: Sensor Data Acquisition & Calibration
+### Phase 1: Sensor Data Acquisition
 
-**Master Dark/Flat**: `calibrated = (raw - dark) / flat`, in 32-bit float, correcting thermal noise and
-vignetting/dust/illumination.
+There are no master darks or flats. A flat belongs in the stage below, per colour site: divided into a debayered
+frame it tints it.
 
 **The raw-CFA stage** (`cfa/`) runs before demosaic, one colour site at a time. **`hot_pixels`** is gated on the
 *fraction* of centre amplitude the brightest neighbour carries (not a raw diff), so star cores survive — it's
@@ -620,9 +619,9 @@ crossing wrongly still compiles and greys the channels. Use `planes()`/`channel_
 
 ### Phase 2: Debayering (Demosaicing)
 
-Bayer mosaic → full RGB; auto-detects RGGB/BGGR/GRBG/GBRG. **Bilinear**: fast, live preview. **VNG**: higher
-quality, no edge artifacts. **Superpixel**: one RGB pixel per 2x2 quad, worth it only when the sensor oversamples
-the display. **Invariant**: at a green pixel, red interpolates by **row only, never column** — keying on column
+Bayer mosaic → full RGB, by the pattern the camera names (RGGB if a colour sensor names none; `detect_cfa_pattern`
+is for test fixtures). **Bilinear** is the default. **Superpixel**: one RGB pixel per 2x2 quad, worth it only when
+the sensor oversamples the display. **Invariant**: at a green pixel, red interpolates by **row only, never column** — keying on column
 once misrouted GRBG's odd-row greens over a quarter of every frame.
 
 ### Phase 3: Star Detection & Centroiding

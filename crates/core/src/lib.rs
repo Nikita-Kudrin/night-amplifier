@@ -1,4 +1,4 @@
-//! Night Amplifier's domain: frames, calibration, debayering, detection, registration,
+//! Night Amplifier's domain: frames, debayering, detection, registration,
 //! stacking, background, rendering, cameras and the plugin traits Pro implements.
 //!
 //! The bottom layer. It depends on neither the application layer
@@ -12,7 +12,6 @@
 // super::*` child needs belongs in that child, or the non-test build warns.
 
 pub mod background;
-pub mod calibration;
 #[allow(dead_code)] // vendored SDK bindings: most of each is unused by this crate
 pub mod camera;
 pub mod cfa;
@@ -46,15 +45,12 @@ pub mod telemetry;
 pub mod license;
 
 pub use background::{BackgroundConfig, BackgroundModel, BackgroundPlugin};
-pub use calibration::{
-    create_master_dark, create_master_flat, Calibration, MasterDark, MasterFlat, FLAT_MIN_THRESHOLD,
-};
 pub use cfa::{CfaFrame, CfaPipeline, CfaStage};
 pub use debayer::{
-    debayer, debayer_auto, debayer_auto_with_algorithm, debayer_with_config, debayer_with_pattern,
-    detect_cfa_pattern, CfaPattern, DebayerAlgorithm, DebayerConfig, Debayerer,
-    PatternDetectionResult,
+    debayer_with_config, debayer_with_pattern, CfaPattern, DebayerAlgorithm, DebayerConfig, Debayerer,
 };
+#[cfg(any(test, feature = "test-support"))]
+pub use debayer::{debayer_auto, detect_cfa_pattern};
 pub use detection::{
     detect_stars, detect_stars_adaptive, detect_stars_adaptive_thorough, detect_stars_sigma,
     BackgroundStats, DetectionConfig, Star, StarDetector,

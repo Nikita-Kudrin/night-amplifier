@@ -1,6 +1,6 @@
 //! Tests for debayering functionality with real Bayer images.
 
-use night_amplifier::{debayer_auto, detect_cfa_pattern, DebayerAlgorithm, DebayerConfig};
+use night_amplifier::{debayer_auto, detect_cfa_pattern};
 use serial_test::serial;
 use std::thread;
 
@@ -149,21 +149,7 @@ fn test_debayer_pipeline() {
                 }
                 assert!(checked > 0, "no CFA sites were checked");
 
-                // Test VNG algorithm as well (more expensive)
-                let vng_config =
-                    DebayerConfig::new(detection.pattern).with_algorithm(DebayerAlgorithm::Vng);
-                match night_amplifier::debayer_with_config(&img.frame, vng_config) {
-                    Ok(vng_result) => {
-                        let sum: f64 = vng_result.data().iter().map(|&v| v as f64).sum();
-                        let mean = sum / vng_result.data().len() as f64;
-                        println!("  VNG algorithm: mean={:.4}", mean);
-                    }
-                    Err(e) => {
-                        println!("  VNG algorithm failed: {}", e);
-                    }
-                }
-
-                // Save debayered result (from auto/bilinear)
+                // Save debayered result
                 let output_name = format!(
                     "debayered_{}",
                     img.path

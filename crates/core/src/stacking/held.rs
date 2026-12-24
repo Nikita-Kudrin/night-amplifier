@@ -64,11 +64,11 @@ impl HeldFrame {
         if (frame.width(), frame.height(), frame.channels()) == (self.width, self.height, self.channels) {
             return Ok(());
         }
-        Err(StackError::CalibrationDimensionMismatch {
+        Err(StackError::FrameSizeMismatch {
             frame_width: frame.width(),
             frame_height: frame.height(),
-            cal_width: self.width,
-            cal_height: self.height,
+            expected_width: self.width,
+            expected_height: self.height,
         })
     }
 }

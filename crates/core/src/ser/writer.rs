@@ -55,11 +55,11 @@ impl SerWriter {
         if frame.width() != self.header.width as usize
             || frame.height() != self.header.height as usize
         {
-            return Err(StackError::CalibrationDimensionMismatch {
+            return Err(StackError::FrameSizeMismatch {
                 frame_width: frame.width(),
                 frame_height: frame.height(),
-                cal_width: self.header.width as usize,
-                cal_height: self.header.height as usize,
+                expected_width: self.header.width as usize,
+                expected_height: self.header.height as usize,
             });
         }
 

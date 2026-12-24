@@ -182,11 +182,11 @@ impl MasterStack {
             || frame.height() != self.height
             || frame.channels() != self.channels
         {
-            return Err(StackError::CalibrationDimensionMismatch {
+            return Err(StackError::FrameSizeMismatch {
                 frame_width: frame.width(),
                 frame_height: frame.height(),
-                cal_width: self.width,
-                cal_height: self.height,
+                expected_width: self.width,
+                expected_height: self.height,
             });
         }
 
