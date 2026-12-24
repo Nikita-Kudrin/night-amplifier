@@ -17,6 +17,7 @@ import type {
     CreditEntry,
     Credits,
     DatabaseType,
+    InstalledDatabaseInfo,
     Settings,
     SoftwareLicenses,
     StackingType,
@@ -140,6 +141,24 @@ export function databaseType(overrides: Partial<DatabaseType> = {}): DatabaseTyp
         installed: false,
         ...overrides,
     }
+}
+
+const ASTAP_DATABASES: readonly DatabaseType[] = [
+    databaseType(),
+    databaseType({id: 'G05', description: 'Camera Lenses', min_fov_deg: 3, max_fov_deg: 20, size: '~100MB'}),
+    databaseType({id: 'W08', description: 'Fisheye Lenses', min_fov_deg: 20, max_fov_deg: 80, size: '<1MB'}),
+]
+
+/** `GET /api/astap/databases`: one database per kind of optics, `installed` marked so. */
+export function astapDatabases(...installed: string[]): DatabaseType[] {
+    return ASTAP_DATABASES.map((db) => ({...db, installed: installed.includes(db.id)}))
+}
+
+/** `AstapStatus.installed_databases` holding these of `astapDatabases()`. */
+export function installedDatabases(...ids: string[]): InstalledDatabaseInfo[] {
+    return ASTAP_DATABASES
+        .filter((db) => ids.includes(db.id))
+        .map(({id, min_fov_deg, max_fov_deg}) => ({id, database_path: `/opt/astap/${id.toLowerCase()}`, min_fov_deg, max_fov_deg}))
 }
 
 export function catalogStatus(overrides: Partial<CatalogStatus> = {}): CatalogStatus {

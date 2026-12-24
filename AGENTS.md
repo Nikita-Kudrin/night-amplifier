@@ -348,8 +348,8 @@ components' error icons). A pressed button is `button.btn.active` in `main.css`,
 test checks): a touch screen leaves `.btn:hover` stuck on the tapped button, which hid each copy's active colour. Test helpers live in `src/test/`: `mockApi` (an override of the wrong shape does not compile), fixtures typed by `api.types.ts`,
 `createEventStreamStub` held to `useEventStream` and `serverEvent(type, fields)` typed by `api.events.ts` and
 complete (its fields over the event's required ones, a nullable one `null`: a handler reads them without a fallback),
-`settings(overrides)` (a partial group over its default; the panel's `settingsMirror` is a plain copy), `mountWithDefaults`, `stubFetch`, `renderStubs` (canvas contexts as a
-browser hands them out); tests sit beside their source (`X.test.ts`, `X.<aspect>.test.ts`). Wire enums the UI
+`settings(overrides)` (a partial group over its default; the panel's `settingsMirror` is a plain copy), `mountWithDefaults`, `stubFetch`, `viewMocks` and `liveView` (the image views' stream and
+renderers), `renderStubs` (canvas contexts as a browser hands them out); tests sit beside their source (`X.test.ts`, `X.<aspect>.test.ts`). Wire enums the UI
 spells (`CAMERA_PHASES`, `STACKING_TYPES`) are constants held to its `*_VALUES`. A wire value the UI compares
 against is a Rust enum, never a `String` (`DirectionHint`, `CaptureStatus.state`, an install event's `stage_id`);
 the server sends no display text the UI does not show.
