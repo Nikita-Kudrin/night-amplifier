@@ -5,7 +5,7 @@ import {usePushToTarget} from '../composables/usePushToTarget'
 import {useCapabilities, useEventStreamContext, useSelectedCamera} from '../composables/appContext'
 import {formatDec, formatRA} from '../utils/coordinates'
 import {fovWarning as warnOnFov} from '../utils/fovWarning'
-import {BaseAlert, BaseProLock, BaseInfoIcon, BasePanel, CollapseToggle} from './ui'
+import {BaseAlert, BaseIcon, BaseProLock, BaseInfoIcon, BasePanel, CollapseToggle} from './ui'
 import AstapInstallOverlay from './AstapInstallOverlay.vue'
 import CatalogSearch from './CatalogSearch.vue'
 import {HELP_TEXTS, PRO_UPGRADE_URL} from '../constants'
@@ -114,11 +114,7 @@ onMounted(fetchAstapStatus)
           :title="`FOV warning: ${fovWarning.current_fov} vs ${fovWarning.database_id} database`"
           @click.stop="showFovWarning = !showFovWarning"
       >
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
-          <line x1="12" y1="9" x2="12" y2="13"/>
-          <line x1="12" y1="17" x2="12.01" y2="17"/>
-        </svg>
+        <BaseIcon name="warning" :size="16"/>
       </button>
 
       <BaseInfoIcon

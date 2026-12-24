@@ -6,6 +6,7 @@ import {createCameraStore} from './cameraStore'
 import {DEFAULT_CAPABILITIES} from '../constants'
 import type {Capabilities} from './api.types'
 import type {EventStream} from './useEventStream'
+import {errorMessage} from '../utils/errors'
 
 /** How long a failed first load waits before it tries again, while `/ws/events` is up. */
 export const RETRY_INTERVAL_MS = 2000
@@ -66,7 +67,7 @@ export function createAppState() {
             loadFailed = false
         } catch (e) {
             loadFailed = true
-            globalError.value = e instanceof Error ? e.message : String(e)
+            globalError.value = errorMessage(e)
             scheduleRetry()
         } finally {
             loading.value = false

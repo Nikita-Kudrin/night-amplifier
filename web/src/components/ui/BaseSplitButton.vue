@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {ref, computed, watch, nextTick, useSlots, useTemplateRef} from 'vue'
 import type {CSSProperties} from 'vue'
+import BaseIcon from './BaseIcon.vue'
 import {useClickOutside} from '../../composables/useClickOutside'
 import {useEventListener} from '../../composables/useEventListener'
 
@@ -125,17 +126,7 @@ useEventListener(window, 'scroll', positionMenu, true)
       :aria-label="props.menuLabel"
       @click="toggleMenu"
     >
-      <svg
-        width="10"
-        height="10"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="3"
-        aria-hidden="true"
-      >
-        <polyline points="6 9 12 15 18 9" />
-      </svg>
+      <BaseIcon name="chevron" :size="10" :stroke-width="3"/>
     </button>
 
     <Teleport to="body">

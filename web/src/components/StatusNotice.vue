@@ -8,13 +8,13 @@ export type StatusTone = 'success' | 'warning' | 'error' | 'muted' | 'plain' | '
  * One chip in the status bar: an icon, one line of text, tinted by its tone. A
  * dismissible one clears on a click anywhere on it, and shows a × to say so.
  */
-import StatusIcon from './ui/StatusIcon.vue'
-import type {STATUS_ICON_SHAPES} from './ui/StatusIcon.vue'
+import BaseIcon from './ui/BaseIcon.vue'
+import type {IconName} from './ui/BaseIcon.vue'
 
 withDefaults(defineProps<{
   tone?: StatusTone
   /** Shown unless the `icon` slot replaces it. */
-  icon?: keyof typeof STATUS_ICON_SHAPES | undefined
+  icon?: IconName | undefined
   text: string
   dismissible?: boolean
   /** What a click does, in place of the × that only hides the chip. */
@@ -36,7 +36,7 @@ const emit = defineEmits<{dismiss: []}>()
       @click="dismissible && emit('dismiss')"
   >
     <slot name="icon">
-      <StatusIcon v-if="icon" :name="icon"/>
+      <BaseIcon v-if="icon" :name="icon"/>
     </slot>
     <span class="status-chip-text">{{ text }}</span>
     <button v-if="dismissible && dismissLabel" class="btn-action">{{ dismissLabel }}</button>
