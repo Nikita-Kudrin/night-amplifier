@@ -117,16 +117,6 @@ describe('StatusBar', () => {
             expect(state.classes()).toContain('stopping')
             expect(state.text()).toContain('Stopping')
         })
-
-        it('shows Error state with correct styling', () => {
-            const wrapper = mountStatusBar({
-                eventStream: {captureState: ref('Error')},
-            })
-
-            const state = wrapper.find('.state')
-            expect(state.classes()).toContain('error')
-            expect(state.text()).toContain('Error')
-        })
     })
 
     describe('Frame Counter', () => {

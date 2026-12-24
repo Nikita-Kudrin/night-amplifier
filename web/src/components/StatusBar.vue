@@ -320,10 +320,6 @@ const notices = computed(() => {
   animation: pulse 0.5s infinite;
 }
 
-.state.error .state-indicator {
-  background: var(--error);
-}
-
 /* Uses global @keyframes pulse from main.css */
 
 .frames {

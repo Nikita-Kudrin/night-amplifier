@@ -136,7 +136,6 @@ impl ServerEvent {
 
             E::Synced { .. }
             | E::Error { .. }
-            | E::Warning { .. }
             | E::FocusModeLeft
             | E::CameraStatusUpdated { .. }
             | E::CameraPersistentlyUnresponsive { .. } => None,

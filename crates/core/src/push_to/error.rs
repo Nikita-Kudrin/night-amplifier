@@ -37,15 +37,6 @@ pub enum PushToError {
     #[error("Frame quality too poor for plate solving: {0}")]
     PoorFrameQuality(String),
 
-    /// The view has not stopped moving yet, so the frame is smeared.
-    ///
-    /// Kept apart from [`PushToError::PoorFrameQuality`] because it is expected and
-    /// self-correcting — it is what every frame looks like for the second or two
-    /// after a Dobsonian is nudged — and the UI should say "waiting" rather than
-    /// reporting a fault.
-    #[error("Waiting for the view to settle: {0}")]
-    NotSettled(String),
-
     #[error("Target '{0}' not found in catalog")]
     TargetNotFound(String),
 
@@ -58,12 +49,6 @@ pub enum PushToError {
 
     #[error("Installation failed: {0}")]
     InstallFailed(String),
-
-    #[error("Extraction failed: {0}")]
-    ExtractionFailed(String),
-
-    #[error("Checksum mismatch: expected {expected}, got {actual}")]
-    ChecksumMismatch { expected: String, actual: String },
 
     #[error("IO error: {0}")]
     IoError(#[from] std::io::Error),
@@ -79,10 +64,7 @@ impl PushToError {
     /// the next frame usually fixes it. Conflating them discarded a good fix over one
     /// blurred frame, then refused to look again for a whole exponential backoff.
     pub fn is_frame_quality(&self) -> bool {
-        matches!(
-            self,
-            Self::NotEnoughStars { .. } | Self::PoorFrameQuality(_) | Self::NotSettled(_)
-        )
+        matches!(self, Self::NotEnoughStars { .. } | Self::PoorFrameQuality(_))
     }
 }
 
