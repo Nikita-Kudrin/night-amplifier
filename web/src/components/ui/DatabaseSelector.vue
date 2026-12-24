@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {formatFovRange} from '../../utils/format'
 import type {DatabaseType} from '../../composables/api.types'
 
 const props = withDefaults(defineProps<{
@@ -28,9 +29,6 @@ function isSelected(dbId: string) {
   return props.modelValue.includes(dbId)
 }
 
-function formatFovRange(db: DatabaseType) {
-  return `${db.min_fov_deg}°–${db.max_fov_deg}°`
-}
 </script>
 
 <template>

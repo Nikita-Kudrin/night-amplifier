@@ -2,7 +2,7 @@
 import {computed, ref, watch} from 'vue'
 import {useCameraHardwareSettings} from '../composables/useCameraHardwareSettings'
 import {formatPercent, formatTemperature, MISSING} from '../utils/format'
-import {BaseAlert, BaseSlider, BaseToggle} from './ui'
+import {BaseAlert, BaseIcon, BaseSlider, BaseToggle} from './ui'
 import SelectedCameraTag from './SelectedCameraTag.vue'
 import {COOLER_STABLE_BAND_C, COOLER_TEMP_LIMITS, HELP_TEXTS} from '../constants'
 
@@ -98,21 +98,15 @@ function formatPower(v: number | null | undefined) {
           @update:model-value="handleFastModeToggle"
       >
         <template #label-extra>
-          <svg
+          <BaseIcon
               v-if="localCoolerFastMode"
+              name="warning"
               class="fast-warning-icon"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2.5"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-label="Warning"
-          >
-            <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/>
-            <line x1="12" y1="9" x2="12" y2="13"/>
-            <line x1="12" y1="17" x2="12.01" y2="17"/>
-          </svg>
+              :size="12"
+              :stroke-width="2.5"
+              round
+              label="Warning"
+          />
         </template>
       </BaseToggle>
     </div>
@@ -186,8 +180,6 @@ function formatPower(v: number | null | undefined) {
 }
 
 .fast-warning-icon {
-  width: 12px;
-  height: 12px;
   color: var(--warning);
   margin-left: 0.25rem;
   vertical-align: middle;

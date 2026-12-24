@@ -2,6 +2,7 @@ import {
     formatAngle,
     formatBytes,
     formatFov,
+    formatFovRange,
     formatMs,
     formatPercent,
     formatResolution,
@@ -72,4 +73,8 @@ describe('format', () => {
             for (const missing of [null, undefined, Number.NaN, Infinity]) expect(format(missing)).toBe(MISSING)
         }
     )
+
+    it('writes a database\'s range of fields', () => {
+        expect(formatFovRange({min_fov_deg: 0.15, max_fov_deg: 6})).toBe('0.15°–6°')
+    })
 })

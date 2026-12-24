@@ -7,6 +7,7 @@ import type {InstallOptions, InstallPhase} from './useAstapInstall'
 import {formatBytes} from '../utils/format'
 import type {CatalogStatus} from './api.types'
 import type {CatalogInstallProgress} from './events/installEvents'
+import {errorMessage} from '../utils/errors'
 
 /**
  * The catalog install's progress as the installer shows it: the last event over an empty
@@ -62,7 +63,7 @@ export function useCatalogInstall({onComplete}: InstallOptions<CatalogStatus | n
             status.value = await getCatalogStatus()
             return status.value
         } catch (e) {
-            error.value = e instanceof Error ? e.message : String(e)
+            error.value = errorMessage(e)
             return null
         } finally {
             loading.value = false
@@ -82,7 +83,7 @@ export function useCatalogInstall({onComplete}: InstallOptions<CatalogStatus | n
             return true
         } catch (e) {
             // A 409 too: another page's install runs, which this one joins on its next event.
-            error.value = e instanceof Error ? e.message : String(e)
+            error.value = errorMessage(e)
             installing.value = false
             return false
         } finally {

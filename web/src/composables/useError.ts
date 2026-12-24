@@ -1,4 +1,5 @@
 import {ref} from 'vue'
+import {errorMessage} from '../utils/errors'
 
 /**
  * Runs `operation`, resolving to its result — or to `undefined` where the handler took
@@ -16,12 +17,6 @@ export interface ErrorHandlingOptions {
     rethrow?: boolean
     /** Clears the shown error when the operation starts. */
     clearOnStart?: boolean
-}
-
-/** What a failure says: its message, else a generic one. */
-function messageOf(e: unknown): string {
-    const message = typeof e === 'object' && e !== null && 'message' in e ? e.message : undefined
-    return typeof message === 'string' && message ? message : 'An error occurred'
 }
 
 /**
@@ -65,7 +60,7 @@ export function useError() {
             const result = await operation()
             return result
         } catch (e) {
-            const message = messageOf(e)
+            const message = errorMessage(e)
             error.value = message
 
             if (onError) {
