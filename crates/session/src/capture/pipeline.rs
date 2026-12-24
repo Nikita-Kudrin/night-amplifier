@@ -815,7 +815,6 @@ mod tests {
         let mut frame_bg = frame.clone();
         process_preview_frame(&mut frame_bg, &settings, &plugins).unwrap();
 
-        // Check if the RenderPipeline used background subtraction
         // Since we reordered the calls, get_render_pipeline_config will now correctly
         // return a config with background_subtraction = true if settings say so.
         let config = get_render_pipeline_config(&settings, &plugins, false);

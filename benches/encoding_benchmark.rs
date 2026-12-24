@@ -1,20 +1,3 @@
-fn to_ready_frame(
-    frame: &night_amplifier::frame::Frame,
-) -> night_amplifier::render::display::RenderReadyFrame {
-    let config = night_amplifier::render::RenderPipelineConfig {
-        contrast: false,
-        auto_stretch: false,
-        saturation_boost: false,
-        ..Default::default()
-    };
-    night_amplifier::render::display::RenderReadyFrame {
-        noise: None,
-        linear_frame: std::sync::Arc::new(frame.clone()),
-        pipeline_config: config,
-        stretch_result: None,
-    }
-}
-
 use criterion::{criterion_group, criterion_main, Criterion, SamplingMode};
 use image::imageops::FilterType as ResizeFilterType;
 use image::{
@@ -23,6 +6,7 @@ use image::{
 };
 use night_amplifier::frame::Frame;
 use night_amplifier::render::display::frame_to_rgb8_downsampled;
+use night_amplifier::render::display::testing::to_ready_frame;
 use night_amplifier::session::encoding::{encode_rgb8_jpeg_bounded, encode_rgb8_lz4, encode_rgb8_lz4_chunked};
 use std::fs;
 use std::hint::black_box;

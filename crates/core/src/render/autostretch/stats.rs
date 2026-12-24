@@ -13,8 +13,8 @@ pub struct AutoStretchResult {
     pub black_point: f32,
     /// Sigmas below the sky the black point was placed at — `black_point_sigma` after
     /// the signal-fraction adaptation and `logic::depth_grain_gain`. Reported because a
-    /// caller that subtracts its own black point must use this value:
-    /// `auto_stretch_frame`'s per-channel path once built its own from the raw setting,
+    /// caller that subtracts its own black point must use this value: the per-channel
+    /// path once built its own from the raw setting,
     /// which at depth disagreed with the curve solved against this by the whole depth
     /// gain — "solved for a sky 1.75x brighter than the one it rendered", a failure
     /// flooring `effective_median` alone once caused. `0.0` from `solver`'s own results,

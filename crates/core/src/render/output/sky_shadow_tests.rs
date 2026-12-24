@@ -139,38 +139,6 @@ fn nothing_to_darken_resolves_to_none() {
     assert!(SkyShadow::from_sky(1.0, f32::NAN).is_none());
 }
 
-/// The encoder and `auto_stretch_frame` apply this at different layouts; one
-/// slider position has to mean one image on both.
-#[test]
-fn planar_and_interleaved_agree() {
-    let (w, h) = (37, 23);
-    let interleaved = noisy_sky(w, h);
-    let mut frame = Frame::zeros(w, h, 3).unwrap();
-    for (i, px) in interleaved.as_chunks::<3>().0.iter().enumerate() {
-        for (c, &v) in px.iter().enumerate() {
-            frame.set_pixel(i % w, i / w, c, v * (1.0 + c as f32 * 0.1));
-        }
-    }
-    let mut rgb = vec![0.0f32; w * h * 3];
-    for y in 0..h {
-        for x in 0..w {
-            for c in 0..3 {
-                rgb[(y * w + x) * 3 + c] = frame.get_pixel(x, y, c);
-            }
-        }
-    }
-    let shadow = SkyShadow::from_sky(1.0, SKY).unwrap();
-    apply_sky_shadow_interleaved(&mut rgb, w, h, shadow, &mut vec![], &mut vec![]);
-    apply_sky_shadow_frame(&mut frame, shadow).unwrap();
-    for y in 0..h {
-        for x in 0..w {
-            for c in 0..3 {
-                assert!((rgb[(y * w + x) * 3 + c] - frame.get_pixel(x, y, c)).abs() < 1e-6);
-            }
-        }
-    }
-}
-
 /// Measured as the median of the guide, a faint target covering most of the frame
 /// *became* the sky and was darkened like it: a 1.6-sky nebula over 60 % of the frame
 /// kept 50 % of its level, where a correct sky keeps the shoulder's ~80 %.

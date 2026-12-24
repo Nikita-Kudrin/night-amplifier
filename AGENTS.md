@@ -599,7 +599,7 @@ nothing — then runs the reactions its `SettingsDelta` names, outside the write
 ## Full Image Processing Pipeline
 
 Multi-phase linear/non-linear pipeline: calibration → raw-CFA → debayer → detection → registration → stacking →
-background → statistics → auto-color → black point → saturation → stretch → autostretch solve → output/contrast.
+background → statistics → autostretch solve → black point → stretch → saturation → contrast → 8-bit.
 
 ### Phase 1: Sensor Data Acquisition & Calibration
 
@@ -765,9 +765,15 @@ darker than the sky.
 sinks under a black point that closes in with depth (10 -> 5 output levels by 34 subs). Open: a real-sky anchor
 (8b43910, reverted 2026-10-28) lifted M33 3 levels on average but coarsened its disk and lost its outer halo.
 
-### Phase 10-12: Saturation Boost, Tone Mapping & Autostretch Solver
+### Phase 10-12: Autostretch Solver, Tone Mapping & Saturation Boost
 
-Optional shadow saturation boost, then the core asinh/MTF stretch. **Asinh** solves for `stretch_factor` such that
+**One render path**: `render::linear` (neutralise, background, SCNR; the estimates are handed in), `render::tone`
+(solve, black point, the scale table), then the encoders' row loop (stretch, saturation, contrast, floor, 8-bit).
+The live view, `/guest`, `/eyepiece` and the saved PNG are those calls; a test asking what a frame looks like uses
+`render::testing::render_rgb8`, never a loop of its own: a whole-frame twin of the row loop once drifted from it
+while tests and benchmarks measured the twin.
+
+The core asinh/MTF stretch: **Asinh** solves for `stretch_factor` such that
 `input = adjusted_median` maps to `output = target_background` (default 0.15), via Newton-Raphson/Bisection. **MTF**
 solves algebraically for `m`. Steps: compute statistics → black point `= Median - c×Sigma` → solve the tone
 parameter → subtract black point → apply the stretch.

@@ -1,8 +1,7 @@
 //! Interleaved-row luminance kernels.
 //!
 //! These take genuinely interleaved `[R, G, B, R, G, B, ...]` f32 rows, which is what
-//! the streaming encoder assembles per row in `render::display`. For the planar
-//! `Frame` equivalents see [`super::planar`].
+//! the streaming encoder assembles per row in `render::display`.
 
 use super::{luminance_x4, scale_lut_lookup, scale_lut_lookup_x4};
 use crate::render::stretch::{ScaleBasis, ScaleLut};
@@ -14,7 +13,7 @@ use wide::f32x4;
 /// Fuses black point subtraction, luminance calculation, and tone mapping/contrast
 /// scaling into a single pass, through `stretch::cached_scale_lut`'s table.
 ///
-/// Operates on whatever slice it is given — callers drive it over `par_chunks_mut` of whole rows; see `apply_fused_stretch_frame`.
+/// Operates on whatever slice it is given; the encoders hand it a row at a time.
 #[inline]
 pub fn apply_luminance_scale_lut_simd(
     data: &mut [f32],
@@ -444,7 +443,7 @@ mod tests {
 
     /// The fused kernel is driven over `par_chunks_mut` of whole rows, so it has to give
     /// the same answer whether it sees the buffer whole or split. This is the guard for the
-    /// parallelisation of `apply_fused_stretch_frame`.
+    /// parallelisation of the encoders.
     #[test]
     fn test_luminance_scale_lut_is_invariant_to_row_splitting() {
         let scale_lut = scale_lut_from(|l| 1.0 + l * 3.0);

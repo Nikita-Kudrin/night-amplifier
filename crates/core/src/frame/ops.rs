@@ -77,15 +77,6 @@ impl Frame {
         }
     }
 
-    /// Converts the frame back to 8-bit output.
-    ///
-    /// Deprecated in favour of [`Frame::to_rgb8_fast`], which is parallel and shares
-    /// the canonical [`sample_to_u8`] rounding. Kept because it rounds with
-    /// `round()` rather than `+0.5`, which some callers may depend on.
-    pub fn to_rgb8(&self) -> Vec<u8> {
-        self.gather_interleaved(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8)
-    }
-
     /// Converts the frame to 8-bit output using Rayon parallelism.
     ///
     /// `Frame` is planar; this output is **interleaved** for 3-channel frames, which

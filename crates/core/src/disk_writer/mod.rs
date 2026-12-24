@@ -813,8 +813,15 @@ mod tests {
             "the container reports {frame_count} frames: its header was never finalized"
         );
 
-        // Readers skip the trailer's stamps when the header holds no start time.
-        let reader = crate::ser::SerReader::open(&ser_path).unwrap();
+        // Readers skip the trailer's stamps when the header holds no start time. The trailer
+        // follows the count the loop above waited for.
+        let reader = loop {
+            let reader = crate::ser::SerReader::open(&ser_path).unwrap();
+            if reader.timestamps().is_some() || std::time::Instant::now() >= deadline {
+                break reader;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        };
         let started = reader.header().date_time_utc;
         let ago = crate::ser::ticks(chrono::Utc::now().naive_utc()) - started;
         assert!(ago < 60 * 10_000_000, "started {ago} ticks ago");

@@ -1,5 +1,5 @@
 //! Final f32 -> 8-bit conversion for display: black floor, dither, quantize — one helper
-//! for both fused kernels and [`super::frame_to_rgb8`] (parallel conversions drifted by an LSB here before).
+//! for both fused kernels (parallel conversions drifted by an LSB here before).
 //! **Pedestal** maps `[0,1]` to `[pedestal,1]`: the autostretch black point (`mode -
 //! black_point_sigma * sigma`, clamped at zero) puts a few percent of sky pixels at 0,
 //! seen as OLED black speckle. **Dither before rounding**: biasing the rounding decision
@@ -125,38 +125,6 @@ pub fn write_row_rgb8(row_out: &mut [u8], row_in: &[f32], y: usize, output: Disp
     }
 }
 
-/// Convert one interleaved RGB pixel at a known output coordinate.
-///
-/// For traversals that visit pixels in a flat run rather than by row — see
-/// [`super::frame_to_rgb8`], whose rayon chunks are pixel counts and so cross
-/// row boundaries.
-#[inline]
-pub(crate) fn write_pixel_rgb8(
-    out_px: &mut [u8],
-    r: f32,
-    g: f32,
-    b: f32,
-    x: usize,
-    y: usize,
-    output: DisplayOutput,
-) {
-    if output.is_plain() {
-        out_px[0] = sample_to_u8(r);
-        out_px[1] = sample_to_u8(g);
-        out_px[2] = sample_to_u8(b);
-        return;
-    }
-
-    let d = if output.dither {
-        dither_offset(x, y)
-    } else {
-        0.0
-    };
-    out_px[0] = quantize(r, output.pedestal, d);
-    out_px[1] = quantize(g, output.pedestal, d);
-    out_px[2] = quantize(b, output.pedestal, d);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -237,7 +205,7 @@ mod tests {
             }
 
             let mut plain = vec![0u8; 3];
-            write_pixel_rgb8(&mut plain, value, value, value, 0, 0, DisplayOutput::PLAIN);
+            write_row_rgb8(&mut plain, &[value; 3], 0, DisplayOutput::PLAIN);
             assert_eq!(plain[0], sample_to_u8(value));
         }
     }
@@ -280,7 +248,7 @@ mod tests {
     fn pedestal_leaves_white_at_full_scale() {
         let output = DisplayOutput::default().with_pedestal(0.04);
         let mut px = vec![0u8; 3];
-        write_pixel_rgb8(&mut px, 1.0, 1.0, 1.0, 0, 0, output);
+        write_row_rgb8(&mut px, &[1.0; 3], 0, output);
         assert_eq!(px, vec![255, 255, 255]);
     }
 
@@ -288,42 +256,6 @@ mod tests {
     fn pedestal_is_clamped_to_a_usable_range() {
         assert_eq!(DisplayOutput::default().with_pedestal(-1.0).pedestal, 0.0);
         assert_eq!(DisplayOutput::default().with_pedestal(9.0).pedestal, 0.5);
-    }
-
-    /// Two kernels doing one job: `AGENTS.md` asks for an equivalence test
-    /// wherever a row form and a per-pixel form of the same operation coexist.
-    #[test]
-    fn row_and_pixel_kernels_agree() {
-        for output in [
-            DisplayOutput::PLAIN,
-            DisplayOutput::default().with_dither(true),
-            DisplayOutput::default().with_pedestal(0.04),
-            DisplayOutput::default().with_pedestal(0.04).with_dither(true),
-        ] {
-            for y in 0..9 {
-                let row_in: Vec<f32> = (0..30).map(|i| i as f32 / 29.0).collect();
-                let mut row_out = vec![0u8; row_in.len()];
-                write_row_rgb8(&mut row_out, &row_in, y, output);
-
-                for x in 0..10 {
-                    let mut px = vec![0u8; 3];
-                    write_pixel_rgb8(
-                        &mut px,
-                        row_in[x * 3],
-                        row_in[x * 3 + 1],
-                        row_in[x * 3 + 2],
-                        x,
-                        y,
-                        output,
-                    );
-                    assert_eq!(
-                        &row_out[x * 3..x * 3 + 3],
-                        px.as_slice(),
-                        "kernels disagree at ({x}, {y}) for {output:?}"
-                    );
-                }
-            }
-        }
     }
 
     /// Share of a pattern's energy below `cycles` cycles per `side`-pixel tile, by

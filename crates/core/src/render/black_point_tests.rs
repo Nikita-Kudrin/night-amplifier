@@ -135,7 +135,7 @@ fn test_subtract_black_point_uniform() {
 }
 
 #[test]
-fn test_subtract_black_point_auto() {
+fn the_black_point_sits_under_the_sky_and_leaves_the_star() {
     let mut data = vec![0.0f32; 64 * 64 * 3];
     let mut seed: u32 = 12345;
     let plane = 64 * 64;
@@ -153,7 +153,9 @@ fn test_subtract_black_point_auto() {
 
     let mut frame = Frame::from_f32_vec(data, 64, 64, 3).unwrap();
 
-    let black_points = subtract_black_point_auto(&mut frame, BlackPointConfig::default()).unwrap();
+    let stats = compute_image_stats(&frame).unwrap();
+    let black_points = calculate_black_points(&frame, &stats, BlackPointConfig::default()).unwrap();
+    subtract_black_point(&mut frame, &black_points).unwrap();
 
     for bp in black_points {
         assert!(bp < 0.2);

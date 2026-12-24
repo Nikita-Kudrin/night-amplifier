@@ -781,7 +781,6 @@ mod tests {
         // equals every pixel, sigma is ~0), so black-point subtraction alone nearly
         // cancels it out regardless of whether the tone curve ever runs — that would
         // pass even against the buggy code by accident. Inject small per-pixel noise,
-        // matching `render::autostretch::tests::test_auto_stretch_frame_end_to_end`,
         // so the solver has real statistics and the tone curve has actual work to do.
         let background = 0.02;
         let mut data = vec![0.0f32; 32 * 32 * 3];

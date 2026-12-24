@@ -803,9 +803,6 @@ fn with_identity_boost() -> night_amplifier::plugins::Plugins {
 
     struct Identity;
     impl SaturationPlugin for Identity {
-        fn apply_boost(&self, _: &mut night_amplifier::Frame, _: &SaturationBoostConfig) -> night_amplifier::error::Result<()> {
-            Ok(())
-        }
         fn apply_boost_slice(&self, _: &mut [f32], _: &SaturationBoostConfig) {}
     }
     night_amplifier::plugins::Plugins::installed()

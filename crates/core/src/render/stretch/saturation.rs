@@ -1,18 +1,10 @@
-use crate::error::{Result, StackError};
-use crate::frame::Frame;
 use serde::{Deserialize, Serialize};
-use tracing::instrument;
 
 /// Plugin trait for shadow saturation boost (Commercial feature)
 pub trait SaturationPlugin: Send + Sync {
-    /// Apply saturation boost to an RGB frame
-    fn apply_boost(&self, frame: &mut Frame, config: &SaturationBoostConfig) -> Result<()>;
-
-    /// Apply saturation boost to a flat row of interleaved RGB f32 samples.
-    ///
-    /// Called per-row inside the fused encode kernels (`expand_to_rgb8_fused`,
-    /// `area_downsample_to_rgb8_fused`) where the full-frame `apply_boost` would
-    /// require a second full-resolution pass. `row.len()` is always a multiple of 3.
+    /// Apply saturation boost to a flat row of interleaved RGB f32 samples, per row inside the
+    /// fused encode kernels (`expand_to_rgb8_fused`, `area_downsample_to_rgb8_fused`).
+    /// `row.len()` is always a multiple of 3.
     fn apply_boost_slice(&self, row: &mut [f32], config: &SaturationBoostConfig);
 }
 
@@ -45,32 +37,5 @@ impl Default for SaturationBoostConfig {
             shadow_peak: 0.15,
             upper_limit: 0.4,
         }
-    }
-}
-
-/// Note: Configuration logic and presets are implemented in the Pro version.
-/// In Community version, this is used as a data structure only.
-impl SaturationBoostConfig {}
-
-#[instrument(skip(frame, config), fields(
-    resolution = %format!("{}x{}", frame.width(), frame.height()),
-    strength = config.strength,
-    shadow_peak = config.shadow_peak
-))]
-pub fn apply_shadow_saturation_boost(
-    frame: &mut Frame,
-    config: &SaturationBoostConfig,
-    plugins: &crate::plugins::Plugins,
-) -> Result<()> {
-    if !config.enabled {
-        return Ok(());
-    }
-
-    if let Some(plugin) = plugins.saturation() {
-        plugin.apply_boost(frame, config)
-    } else {
-        Err(StackError::InvalidConfiguration(
-            "Shadow Saturation Boost is a Pro feature. Please upgrade to enable this functionality.".into(),
-        ))
     }
 }
