@@ -432,7 +432,6 @@ async fn without_the_plugin_every_push_to_route_is_forbidden() {
         ("POST", "/push-to/target", json!({ "ra_degrees": 10.7, "dec_degrees": 41.3 })),
         ("DELETE", "/push-to/target", json!({})),
         ("POST", "/push-to/cancel", json!({})),
-        ("POST", "/push-to/config", json!({ "fov_degrees": 1.2 })),
         ("POST", "/push-to/config", json!({ "database_path": "/nowhere" })),
     ] {
         let request = Request::builder()
@@ -495,14 +494,6 @@ impl crate::push_to::PushToSolverPlugin for PointingSolver {
     }
 
     async fn restart_solve(&self) -> crate::push_to::PushToResult<()> {
-        Ok(())
-    }
-
-    async fn get_direction(&self) -> Option<PushToDirectionResponse> {
-        Some(pointing())
-    }
-
-    async fn set_fov(&self, _fov: f32) -> crate::push_to::PushToResult<()> {
         Ok(())
     }
 

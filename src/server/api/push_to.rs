@@ -118,19 +118,6 @@ pub async fn cancel_push_to_solve(State(state): State<Arc<AppState>>) -> impl In
     }
 }
 
-/// GET /api/push-to/direction
-///
-/// Get the current push direction to target
-pub async fn get_push_to_direction(State(state): State<Arc<AppState>>) -> impl IntoResponse {
-    match PushToService::get_direction(&state).await {
-        Some(direction) => (StatusCode::OK, ApiResponse::ok(direction)),
-        None => (
-            StatusCode::NOT_FOUND,
-            ApiResponse::err("No position or target set"),
-        ),
-    }
-}
-
 /// GET /api/push-to/catalog/search
 ///
 /// Search the target catalog
@@ -143,45 +130,13 @@ pub async fn search_catalog(
     (StatusCode::OK, ApiResponse::ok(results))
 }
 
-/// GET /api/push-to/catalog/messier
-///
-/// Get all Messier objects
-pub async fn get_messier_catalog(State(state): State<Arc<AppState>>) -> impl IntoResponse {
-    let results = PushToService::get_catalog_by_type(&state, "Messier").await;
-    (StatusCode::OK, ApiResponse::ok(results))
-}
-
-/// GET /api/push-to/catalog/ngc
-///
-/// Get NGC objects
-pub async fn get_ngc_catalog(State(state): State<Arc<AppState>>) -> impl IntoResponse {
-    let results = PushToService::get_catalog_by_type(&state, "NGC").await;
-    (StatusCode::OK, ApiResponse::ok(results))
-}
-
-/// GET /api/push-to/catalog/ic
-///
-/// Get IC objects
-pub async fn get_ic_catalog(State(state): State<Arc<AppState>>) -> impl IntoResponse {
-    let results = PushToService::get_catalog_by_type(&state, "IC").await;
-    (StatusCode::OK, ApiResponse::ok(results))
-}
-
 /// POST /api/push-to/config
 ///
-/// Update Push-To configuration (FOV, database path)
+/// Choose the solver's star database
 pub async fn update_push_to_config(
     State(state): State<Arc<AppState>>,
     Json(request): Json<PushToConfigRequest>,
 ) -> impl IntoResponse {
-    // Update FOV if provided
-    if let Some(fov) = request.fov_degrees {
-        if let Err(e) = PushToService::set_fov(&state, fov).await {
-            return (e.status_code(), ApiResponse::err(e.to_string()));
-        }
-    }
-
-    // Load database if path provided
     if let Some(ref path) = request.database_path {
         if let Err(e) = PushToService::load_database(&state, path).await {
             return (e.status_code(), ApiResponse::err(e.to_string()));

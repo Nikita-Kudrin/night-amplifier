@@ -163,18 +163,6 @@ impl PushToService {
         }
     }
 
-    /// Get all catalog entries of a specific type
-    pub async fn get_catalog_by_type(
-        state: &AppState,
-        catalog_type_str: &str,
-    ) -> Vec<CatalogEntryResponse> {
-        if let Some(plugin) = state.plugins.push_to_catalog() {
-            plugin.get_catalog_by_type(catalog_type_str).await
-        } else {
-            vec![]
-        }
-    }
-
     /// Set target by name; with a telescope connected, go there.
     pub async fn set_target_by_name(
         state: &AppState,
@@ -233,24 +221,6 @@ impl PushToService {
                 state.push_to_announcer.target_cleared();
             }
             result
-        } else {
-            Err(PushToError::PluginRequired)
-        }
-    }
-
-    /// Get the push direction (if position and target are both set)
-    pub async fn get_direction(state: &AppState) -> Option<PushToDirectionResponse> {
-        if let Some(plugin) = state.plugins.push_to_solver() {
-            plugin.get_direction().await
-        } else {
-            None
-        }
-    }
-
-    /// Update the FOV hint for the solver
-    pub async fn set_fov(state: &AppState, fov_degrees: f32) -> PushToResult<()> {
-        if let Some(plugin) = state.plugins.push_to_solver() {
-            plugin.set_fov(fov_degrees).await
         } else {
             Err(PushToError::PluginRequired)
         }

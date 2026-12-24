@@ -42,10 +42,6 @@ pub struct ServerConfig {
     pub bind_addr: SocketAddr,
     /// Path to static files directory (for frontend)
     pub static_dir: Option<String>,
-    /// Enable CORS for cross-origin requests
-    pub enable_cors: bool,
-    /// Maximum WebSocket message size in bytes
-    pub max_ws_message_size: usize,
 }
 
 impl Default for ServerConfig {
@@ -53,8 +49,6 @@ impl Default for ServerConfig {
         Self {
             bind_addr: SocketAddr::from(([0, 0, 0, 0], 9955)),
             static_dir: None,
-            enable_cors: true,
-            max_ws_message_size: 16 * 1024 * 1024, // 16MB
         }
     }
 }
@@ -80,12 +74,6 @@ impl ServerConfig {
     /// Set the static files directory
     pub fn with_static_dir(mut self, dir: Option<String>) -> Self {
         self.static_dir = dir;
-        self
-    }
-
-    /// Enable or disable CORS
-    pub fn with_cors(mut self, enabled: bool) -> Self {
-        self.enable_cors = enabled;
         self
     }
 }
@@ -151,21 +139,15 @@ impl Server {
 
         let manual_routes = Router::new().fallback(get(embedded_manual::serve_manual));
 
+        let cors = CorsLayer::new()
+            .allow_origin(Any)
+            .allow_methods(Any)
+            .allow_headers(Any);
         let app = Router::new()
             .nest("/api", api_routes)
             .nest("/ws", ws_routes)
-            .nest("/night-amplifier", manual_routes);
-
-        // Add CORS if enabled
-        let app = if self.config.enable_cors {
-            let cors = CorsLayer::new()
-                .allow_origin(Any)
-                .allow_methods(Any)
-                .allow_headers(Any);
-            app.layer(cors)
-        } else {
-            app
-        };
+            .nest("/night-amplifier", manual_routes)
+            .layer(cors);
 
         // Serve static files: prefer filesystem (for development), fall back
         // to embedded assets (for distribution).

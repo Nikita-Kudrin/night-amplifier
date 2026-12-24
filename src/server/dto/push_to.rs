@@ -70,9 +70,6 @@ mod search_limit_tests {
 #[derive(Debug, Deserialize)]
 #[cfg_attr(feature = "api-schema", derive(schemars::JsonSchema))]
 pub struct PushToConfigRequest {
-    /// Field of view hint in degrees
-    #[serde(default)]
-    pub fov_degrees: Option<f32>,
     /// Path to solver database
     #[serde(default)]
     pub database_path: Option<String>,
