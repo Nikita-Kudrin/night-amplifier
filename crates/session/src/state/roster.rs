@@ -33,7 +33,7 @@ pub struct ConnectedCameraInfo {
 }
 
 /// Keyed by role as well as name: two bodies of one model, one per role, are two devices
-/// on two cables, and must not share a fault streak or a restart record.
+/// on two cables, and must not share a temperature, a fault streak or a restart record.
 type CameraKey = (CameraRole, String);
 
 #[derive(Default)]
@@ -42,8 +42,8 @@ struct Entries {
     phases: [CameraPhase; CameraRole::COUNT],
     /// What the settings panel is editing: the imaging camera connected last.
     selected: Option<String>,
-    /// Latest status sample per camera name, for cooled cameras.
-    statuses: HashMap<String, CameraStatus>,
+    /// Latest status sample per camera, for cooled cameras.
+    statuses: HashMap<CameraKey, CameraStatus>,
     /// Consecutive faults and when the streak was last extended. Every fault detector
     /// feeds this one streak — see `camera_health`.
     fault_streaks: HashMap<CameraKey, (u32, Instant)>,
@@ -150,7 +150,7 @@ impl CameraRoster {
         {
             entries.selected = None;
         }
-        entries.statuses.remove(camera_name);
+        entries.statuses.remove(&(role, camera_name.to_string()));
         if entries.connected[role as usize].is_none() {
             entries.phases[role as usize] = CameraPhase::Disconnected;
         }
@@ -233,12 +233,12 @@ impl CameraRoster {
         true
     }
 
-    pub fn status(&self, camera_name: &str) -> Option<CameraStatus> {
-        self.lock().statuses.get(camera_name).cloned()
+    pub fn status(&self, role: CameraRole, camera_name: &str) -> Option<CameraStatus> {
+        self.lock().statuses.get(&(role, camera_name.to_string())).cloned()
     }
 
-    pub fn record_status(&self, camera_name: &str, status: CameraStatus) {
-        self.lock().statuses.insert(camera_name.to_string(), status);
+    pub fn record_status(&self, role: CameraRole, camera_name: &str, status: CameraStatus) {
+        self.lock().statuses.insert((role, camera_name.to_string()), status);
     }
 
     /// Extend a camera's fault streak and return its new length. A streak older than
@@ -394,14 +394,14 @@ mod tests {
         let roster = CameraRoster::default();
         roster.install(camera("mock_0", "Ares", CameraRole::Main), true);
         roster.set_phase(CameraRole::Main, CameraPhase::WarmingUp);
-        roster.record_status("Ares", CameraStatus::default());
+        roster.record_status(CameraRole::Main, "Ares", CameraStatus::default());
 
         let removed = roster.remove(CameraRole::Main, "Ares");
 
         assert_eq!(removed.map(|c| c.id).as_deref(), Some("mock_0"));
         assert!(roster.is_empty());
         assert_eq!(roster.selected(), None);
-        assert!(roster.status("Ares").is_none());
+        assert!(roster.status(CameraRole::Main, "Ares").is_none());
         assert_eq!(roster.phase(CameraRole::Main), CameraPhase::Disconnected);
     }
 
