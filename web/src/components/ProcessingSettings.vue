@@ -11,7 +11,7 @@ import {BaseToggle, BaseSlider, BaseProLock, SettingSelect} from './ui'
 import {useSectionMirror} from '../composables/useSectionMirror'
 import {formatPercent} from '../utils/format'
 import {applyArgs} from '../utils/settings'
-import type {SettingApply} from '../utils/settings'
+import type {SettingApply, WholeGroup} from '../utils/settings'
 import {
   AUTO_STRETCH_INTENSITY,
   BACKGROUND_ALGORITHM_OPTIONS,
@@ -54,7 +54,7 @@ const local = useSectionMirror(() => props.settings, [
   'saturation_boost_strength',
 ])
 
-function apply(key: keyof typeof local) {
+function apply(key: Exclude<keyof typeof local, WholeGroup>) {
   emit('apply', ...applyArgs(local, key))
 }
 

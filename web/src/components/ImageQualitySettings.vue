@@ -4,11 +4,12 @@
  * spatial filters run at view resolution — the two groups deciding image cleanliness
  * before anything cosmetic. Extracted from `SettingsPanel.vue` once its sections grew hard to find.
  *
- * Edits a local mirror, emitting `apply(key, value)` on commit (toggle immediately,
- * slider at drag end) — the parent stays sole owner of the settings.
+ * Mirrors its keys and emits `apply(key, value)` on commit (toggle immediately, slider at
+ * drag end), of a group only the field it changed.
  */
-import {computed, reactive, watch} from 'vue'
+import {computed} from 'vue'
 import {BaseToggle, BaseSlider, BaseProLock, SettingSelect} from './ui'
+import {useSectionMirror} from '../composables/useSectionMirror'
 import {formatPercent, formatSigma} from '../utils/format'
 import {
   BACKGROUND_GRAIN_LIMITS,
@@ -19,15 +20,12 @@ import {
   STREAMING_RESOLUTION_OPTIONS,
   HELP_TEXTS,
 } from '../constants'
-import {applyArgs} from '../utils/settings'
 import type {SettingApply} from '../utils/settings'
-import type {DenoiseSettings, Resolution, SensorCorrectionSettings, Settings} from '../composables/api.types'
+import type {DenoiseSettings, SensorCorrectionSettings, Settings} from '../composables/api.types'
 
 const props = withDefaults(defineProps<{
-  sensorCorrection: SensorCorrectionSettings
-  denoise: DenoiseSettings
-  previewResolution: Resolution
-  streamingResolution: Resolution
+  /** The panel's settings mirror (`settingsMirror`). */
+  settings: Settings
   /**
    * Focus/Finder mode holds three of these toggles off and owns the snapshot that
    * restores them, so while it is on they are read-only — an edit that looked like it
@@ -52,15 +50,12 @@ const emit = defineEmits<{apply: SettingApply}>()
 
 const HELP = HELP_TEXTS
 
-type Group = 'sensor_correction' | 'denoise'
-type Choice = 'preview_resolution' | 'streaming_resolution'
-
-const local = reactive<Pick<Settings, Group | Choice>>({
-  sensor_correction: {...props.sensorCorrection},
-  denoise: {...props.denoise},
-  preview_resolution: props.previewResolution,
-  streaming_resolution: props.streamingResolution,
-})
+const local = useSectionMirror(() => props.settings, [
+  'sensor_correction',
+  'denoise',
+  'preview_resolution',
+  'streaming_resolution',
+])
 
 /**
  * The four filter controls are inert without the plugin and while the master switch is
@@ -94,25 +89,12 @@ const detailLocked = computed(
         aiReplacing.value
 )
 
-watch(
-    () => [props.sensorCorrection, props.denoise, props.previewResolution, props.streamingResolution] as const,
-    ([sensorCorrection, denoise, previewResolution, streamingResolution]) => {
-      Object.assign(local.sensor_correction, sensorCorrection)
-      Object.assign(local.denoise, denoise)
-      local.preview_resolution = previewResolution
-      local.streaming_resolution = streamingResolution
-    },
-    {deep: true}
-)
-
-function apply(key: Group) {
-  emit('apply', ...applyArgs(local, key, (group) => ({...group})))
+function applySensor(field: keyof SensorCorrectionSettings) {
+  emit('apply', 'sensor_correction', {[field]: local.sensor_correction[field]})
 }
 
-/** For the settings that are a bare value rather than a group. */
-function applyValue(key: Choice, value: Resolution) {
-  local[key] = value
-  emit('apply', ...applyArgs(local, key))
+function applyDenoise(field: keyof DenoiseSettings) {
+  emit('apply', 'denoise', {[field]: local.denoise[field]})
 }
 </script>
 
@@ -133,7 +115,7 @@ function applyValue(key: Choice, value: Resolution) {
           :step="HOT_PIXEL_SIGMA_LIMITS.step"
           :format-value="formatSigma"
           :help="HELP.hot_pixel_sigma"
-          @change="apply('sensor_correction')"
+          @change="applySensor('hot_pixel_sigma')"
       />
     </div>
 
@@ -143,7 +125,7 @@ function applyValue(key: Choice, value: Resolution) {
           label="Row/Column Pattern Removal"
           :help="HELP.fpn_removal"
           :disabled="focusMode"
-          @update:model-value="apply('sensor_correction')"
+          @update:model-value="applySensor('fpn_removal')"
       />
     </div>
 
@@ -152,7 +134,7 @@ function applyValue(key: Choice, value: Resolution) {
           v-model="local.sensor_correction.superpixel_debayer"
           label="Superpixel Debayer"
           :help="HELP.superpixel_debayer"
-          @update:model-value="apply('sensor_correction')"
+          @update:model-value="applySensor('superpixel_debayer')"
       />
     </div>
   </div>
@@ -168,7 +150,7 @@ function applyValue(key: Choice, value: Resolution) {
           label="Processing Resolution"
           :help="HELP.preview_resolution"
           :options="PREVIEW_RESOLUTION_OPTIONS"
-          @change="applyValue('preview_resolution', $event)"
+          @change="emit('apply', 'preview_resolution', $event)"
       />
     </div>
 
@@ -179,7 +161,7 @@ function applyValue(key: Choice, value: Resolution) {
           label="Streaming Resolution"
           :help="HELP.streaming_resolution"
           :options="STREAMING_RESOLUTION_OPTIONS"
-          @change="applyValue('streaming_resolution', $event)"
+          @change="emit('apply', 'streaming_resolution', $event)"
       />
     </div>
   </div>
@@ -202,7 +184,7 @@ function applyValue(key: Choice, value: Resolution) {
           label="Denoise"
           :help="HELP.denoise_enabled"
           :disabled="!denoiseAvailable"
-          @update:model-value="apply('denoise')"
+          @update:model-value="applyDenoise('enabled')"
       />
     </div>
 
@@ -217,7 +199,7 @@ function applyValue(key: Choice, value: Resolution) {
           :format-value="formatPercent"
           :help="HELP.denoise_background_grain"
           :disabled="filtersLocked"
-          @change="apply('denoise')"
+          @change="applyDenoise('background_grain')"
       />
       <span v-if="aiReplacing" class="hint">
         Above 50% it also smooths the larger mottle AI denoising does not reach.
@@ -235,7 +217,7 @@ function applyValue(key: Choice, value: Resolution) {
           :format-value="formatPercent"
           :help="HELP.denoise_luma_strength"
           :disabled="filtersLocked || focusMode || aiReplacing"
-          @change="apply('denoise')"
+          @change="applyDenoise('luma_strength')"
       />
     </div>
 
@@ -250,7 +232,7 @@ function applyValue(key: Choice, value: Resolution) {
           :format-value="formatPercent"
           :help="HELP.denoise_detail"
           :disabled="detailLocked"
-          @change="apply('denoise')"
+          @change="applyDenoise('detail')"
       />
     </div>
 

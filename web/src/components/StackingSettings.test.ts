@@ -2,15 +2,12 @@ import {describe, it, expect, vi, beforeEach, afterEach} from 'vitest'
 import {mount} from '@vue/test-utils'
 import type {ComponentMountingOptions, VueWrapper} from '@vue/test-utils'
 import StackingSettings from './StackingSettings.vue'
+import {settings} from '../test/fixtures'
 import {findSliderByLabel} from '../test/settingsPanel'
 import type {SettingApply} from '../utils/settings'
 
 const PROPS = {
-    weightingPreset: 'balanced',
-    rejectionMethod: 'SigmaClip',
-    rejectionSigma: 3.0,
-    planetaryAutoTracking: true,
-    planetaryMultiPointAlignment: false,
+    settings: settings({rejection_method: 'SigmaClip', rejection_sigma: 3.0}),
     advancedRejectionAvailable: true,
 } satisfies ComponentMountingOptions<typeof StackingSettings>['props']
 
