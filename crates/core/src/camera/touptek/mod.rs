@@ -3,6 +3,8 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
+use tracing::debug;
+
 pub mod ffi_types;
 pub mod sdk;
 pub mod shim;
@@ -10,7 +12,7 @@ pub mod shim;
 use crate::ffi_safety::catch_ffi_panic;
 use shim::{enumerate_devices, parse_fourcc_bayer, TouptekHandle};
 
-use super::device_lost::tolerate_unsupported;
+use super::device_lost::{is_marked, tolerate_unsupported};
 use super::error::{CameraError, CameraResult};
 use super::exposure::{Acquisition, ExposureLoop, Poll, Progress, SdkExposure, WaitError};
 use super::traits::{Camera, CameraProvider};
@@ -265,10 +267,14 @@ impl SdkExposure for TouptekExposure<'_> {
             .map_err(CameraError::from)?
             .map_err(|e| sdk_error("gain", e))?;
 
-        if config.bin > 1 {
-            catch_ffi_panic("ToupTek::set_bin", || self.handle.set_binning(config.bin))
-                .map_err(CameraError::from)?
-                .map_err(|e| sdk_error("binning", e))?;
+        // 1x1 too, or the camera stays at the last capture's binning. A model that refuses
+        // the option altogether is at 1x1 already.
+        match catch_ffi_panic("ToupTek::set_bin", || self.handle.set_binning(config.bin))
+            .map_err(CameraError::from)?
+        {
+            Err(e) if config.bin > 1 || is_marked(&e) => return Err(sdk_error("binning", e)),
+            Err(e) => debug!(camera = %self.info.name, error = %e, "ToupTek binning option refused at 1x1"),
+            Ok(()) => {}
         }
 
         match config.roi {
@@ -292,17 +298,16 @@ impl SdkExposure for TouptekExposure<'_> {
             self.handle.set_target_temperature_c(temp_c)
         })
         .map_err(CameraError::from)?
-        .map_err(CameraError::CoolingFailed)?;
-        *self.cooler_on = true;
-        Ok(())
+        .map_err(CameraError::CoolingFailed)
     }
 
     fn set_cooler(&mut self, enabled: bool) -> CameraResult<()> {
         if !self.info.has_cooler {
             return Err(CameraError::ParameterNotSupported("cooler".to_string()));
         }
-        // ToupTek TEC is controlled implicitly via put_Temperature, but we track
-        // the intended state so the UI reflects it.
+        catch_ffi_panic("ToupTek::set_cooler", || self.handle.set_cooler(enabled))
+            .map_err(CameraError::from)?
+            .map_err(CameraError::CoolingFailed)?;
         *self.cooler_on = enabled;
         Ok(())
     }
