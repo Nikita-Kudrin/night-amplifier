@@ -447,4 +447,27 @@ mod tests {
             Err(CameraError::NoCamerasFound)
         ));
     }
+
+    /// Names are what saved camera ids start with, so a vendor keeps its own whether or not
+    /// this build has its SDK. Without one it is passed over, and refuses to open.
+    #[test]
+    fn every_vendor_is_registered_under_its_name_with_or_without_its_sdk() {
+        let mut registry = CameraRegistry::new();
+        registry.register_defaults();
+        for (name, built) in [
+            ("PlayerOne", cfg!(feature = "playerone")),
+            ("ZWO", cfg!(feature = "zwo")),
+            ("SVBony", cfg!(feature = "svbony")),
+            ("QHY", cfg!(feature = "qhy")),
+            ("ToupTek", cfg!(feature = "touptek")),
+        ] {
+            let provider = registry.get_provider(name).unwrap_or_else(|| panic!("{name} is not registered"));
+            assert_eq!(provider.name(), name);
+            if !built {
+                assert!(!provider.is_available(), "{name}");
+                assert_eq!(provider.camera_count(), Err(CameraError::SdkNotAvailable(name.to_string())));
+                assert!(matches!(provider.open(0), Err(CameraError::SdkNotAvailable(_))), "{name}");
+            }
+        }
+    }
 }

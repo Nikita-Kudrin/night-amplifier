@@ -92,12 +92,6 @@ impl ZwoCamera {
         (exposure, ZwoExposure { camera, info })
     }
 
-    /// Get the number of connected ZWO cameras
-    pub fn camera_count() -> CameraResult<usize> {
-        let count = catch_ffi_panic("ZWO::num_cameras", num_cameras).map_err(CameraError::from)?;
-        Ok(count.max(0) as usize)
-    }
-
     /// List all connected cameras, one entry per position [`Self::open`] indexes.
     ///
     /// The capabilities need an open handle, but a device some handle still holds is
@@ -160,35 +154,6 @@ impl ZwoCamera {
             info,
             exposure: ExposureLoop::new(),
         })
-    }
-
-    /// Open a camera by name
-    pub fn open_by_name(name: &str) -> CameraResult<Self> {
-        let ids = catch_ffi_panic("ZWO::get_camera_ids", get_camera_ids)
-            .map_err(CameraError::from)?
-            .ok_or(CameraError::NoCamerasFound)?;
-
-        for (id, cam_name) in &ids {
-            if cam_name.contains(name) {
-                let (camera, camera_info_handle) =
-                    catch_ffi_panic("ZWO::open_camera", || ZwoShimCamera::open(*id))
-                        .map_err(CameraError::from)?
-                        .map_err(CameraError::OpenFailed)?;
-
-                let info = build_camera_info(&camera, &camera_info_handle, *id);
-
-                return Ok(Self {
-                    camera,
-                    info,
-                    exposure: ExposureLoop::new(),
-                });
-            }
-        }
-
-        Err(CameraError::OpenFailed(format!(
-            "Camera '{}' not found",
-            name
-        )))
     }
 }
 

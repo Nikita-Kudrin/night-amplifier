@@ -89,8 +89,8 @@ pub use statistics::{
 // Camera support (re-export all public types)
 pub use camera::{
     Camera, CameraEntry, CameraError, CameraInfo, CameraProvider, CameraRegistry, CameraResult,
-    CameraStatus, CaptureConfig, DualSamplingMode, GainPresets, ImageFormat, PlayerOneCamera,
-    PlayerOneProvider, SensorMode, SensorType, ZwoCamera, ZwoProvider,
+    CameraStatus, CaptureConfig, DualSamplingMode, GainPresets, ImageFormat, PlayerOneProvider,
+    SensorMode, SensorType, ZwoProvider,
 };
 
 // Logging support

@@ -193,22 +193,6 @@ impl QhyCamera {
 
         Ok(slf)
     }
-
-    pub fn open_by_name(name: &str) -> CameraResult<Self> {
-        let ids = catch_ffi_panic("QHY::scan_cameras", scan_cameras)
-            .map_err(CameraError::from)?
-            .unwrap_or_default();
-
-        for (i, id) in ids.iter().enumerate() {
-            if id.contains(name) {
-                return Self::open(i);
-            }
-        }
-        Err(CameraError::OpenFailed(format!(
-            "Camera '{}' not found",
-            name
-        )))
-    }
 }
 
 impl Camera for QhyCamera {
