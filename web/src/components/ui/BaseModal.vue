@@ -73,7 +73,7 @@ onUnmounted(() => {
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
   width: 100%;
-  max-height: 90vh;
+  max-height: calc(var(--viewport-height) * 0.9);
   display: flex;
   flex-direction: column;
   box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5), 0 10px 10px -5px rgba(0, 0, 0, 0.3);
@@ -140,7 +140,7 @@ onUnmounted(() => {
 /* Mobile */
 @media (max-width: 768px) {
   .base-modal-panel {
-    max-height: 95vh;
+    max-height: calc(var(--viewport-height) * 0.95);
   }
   
   .base-modal-body {
