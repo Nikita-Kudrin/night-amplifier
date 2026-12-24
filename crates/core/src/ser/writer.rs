@@ -70,18 +70,7 @@ impl SerWriter {
             "Encoding and writing SER frame"
         );
         let bytes = encode_frame(frame, &self.header);
-
-        self.writer.write_all(&bytes).map_err(|e| {
-            StackError::InvalidConfiguration(format!("Failed to write frame: {}", e))
-        })?;
-
-        self.frames_written += 1;
-        self.record_timestamp(timestamp);
-        if self.frames_written.is_multiple_of(COUNT_REFRESH_FRAMES) {
-            self.write_count()?;
-        }
-
-        Ok(())
+        self.append(&bytes, timestamp)
     }
 
     /// Writes raw bytes directly (for passthrough from capture).
@@ -93,9 +82,13 @@ impl SerWriter {
             });
         }
 
-        self.writer.write_all(bytes).map_err(|e| {
-            StackError::InvalidConfiguration(format!("Failed to write frame: {}", e))
-        })?;
+        self.append(bytes, timestamp)
+    }
+
+    fn append(&mut self, frame: &[u8], timestamp: Option<u64>) -> Result<()> {
+        self.writer
+            .write_all(frame)
+            .map_err(|e| StackError::InvalidConfiguration(format!("Failed to write frame: {e}")))?;
 
         self.frames_written += 1;
         self.record_timestamp(timestamp);

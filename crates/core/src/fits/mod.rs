@@ -23,7 +23,7 @@ pub use reader::read_frame;
 ///
 /// The two 3-channel forms are genuinely different memory layouts, and the axis
 /// order is the only thing that distinguishes them — so a reader that collapses
-/// them into one path is wrong for one of the two. `write_rgb_fits` emits
+/// them into one path is wrong for one of the two. `write_f32_image` emits
 /// [`FitsColourLayout::Planar`] (NAXIS3 = 3), which is also the convention for
 /// astronomical colour FITS.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -80,7 +80,17 @@ pub fn interpret_shape(shape: &[usize]) -> Option<FitsShape> {
     }
 }
 
-use writers::{write_fits_raw, write_fits_u16_primary, write_mono_fits, write_rgb_fits};
+use writers::{write_f32_image, write_fits_raw, write_fits_u16_primary};
+
+/// cfitsio refuses to create over a file, and the writers replace one.
+fn remove_existing(path: &Path) -> Result<()> {
+    match std::fs::remove_file(path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(StackError::ArithmeticError {
+            message: format!("Failed to remove existing file: {e}"),
+        }),
+        _ => Ok(()),
+    }
+}
 
 /// Write a Frame to a FITS file
 #[instrument(skip(frame, metadata), fields(
@@ -95,11 +105,7 @@ pub fn write_fits(
 ) -> Result<()> {
     let path = path.as_ref();
 
-    if path.exists() {
-        std::fs::remove_file(path).map_err(|e| StackError::ArithmeticError {
-            message: format!("Failed to remove existing file: {}", e),
-        })?;
-    }
+    remove_existing(path)?;
 
     debug!(path = ?path, width = frame.width(), height = frame.height(), channels = frame.channels(), "Writing FITS file");
 
@@ -113,13 +119,7 @@ pub fn write_fits(
             }
         })?;
 
-    if frame.channels() == 1 {
-        write_mono_fits(&mut fptr, frame, metadata)?;
-    } else {
-        write_rgb_fits(&mut fptr, frame, metadata)?;
-    }
-
-    Ok(())
+    write_f32_image(&mut fptr, frame, metadata)
 }
 
 /// Write a Frame to a 16-bit FITS file
@@ -135,11 +135,7 @@ pub fn write_fits_u16(
 ) -> Result<()> {
     let path = path.as_ref();
 
-    if path.exists() {
-        std::fs::remove_file(path).map_err(|e| StackError::ArithmeticError {
-            message: format!("Failed to remove existing file: {}", e),
-        })?;
-    }
+    remove_existing(path)?;
 
     debug!(path = ?path, "Writing 16-bit FITS file to primary HDU");
 
@@ -169,11 +165,7 @@ pub fn write_fits_from_raw(
 ) -> Result<()> {
     let path = path.as_ref();
 
-    if path.exists() {
-        std::fs::remove_file(path).map_err(|e| StackError::ArithmeticError {
-            message: format!("Failed to remove existing file: {}", e),
-        })?;
-    }
+    remove_existing(path)?;
 
     debug!(path = ?path, "Writing FITS file from raw buffer");
     write_fits_raw(frame, path, metadata)

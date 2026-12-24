@@ -9,81 +9,30 @@ use fitsio::FitsFile;
 use std::io::Write;
 use std::path::Path;
 
-/// Write a monochrome frame to FITS
-pub(crate) fn write_mono_fits(
-    fptr: &mut FitsFile,
-    frame: &Frame,
-    metadata: Option<&FitsMetadata>,
-) -> Result<()> {
-    let width = frame.width();
-    let height = frame.height();
-
+/// Write a frame's f32 samples as an image extension, colour as three planes
+pub(crate) fn write_f32_image(fptr: &mut FitsFile, frame: &Frame, metadata: Option<&FitsMetadata>) -> Result<()> {
+    let planes = [frame.channels(), frame.height(), frame.width()];
+    let mono = frame.channels() == 1;
     let description = ImageDescription {
         data_type: ImageType::Float,
-        dimensions: &[height, width],
+        dimensions: if mono { &planes[1..] } else { &planes },
+    };
+    let failed = |what: &str, e: fitsio::errors::Error| StackError::ArithmeticError {
+        message: format!("Failed to {what}: {e}"),
     };
 
-    let hdu = catch_ffi_panic("cfitsio::create_image", || {
-        fptr.create_image("".to_string(), &description)
-    })
-    .map_err(StackError::from)?
-    .map_err(|e| StackError::ArithmeticError {
-        message: format!("Failed to create FITS image HDU: {}", e),
-    })?;
-
-    let data = frame.data();
-    catch_ffi_panic("cfitsio::write_image", || hdu.write_image(fptr, data))
+    let hdu = catch_ffi_panic("cfitsio::create_image", || fptr.create_image("".to_string(), &description))
         .map_err(StackError::from)?
-        .map_err(|e| StackError::ArithmeticError {
-            message: format!("Failed to write FITS image data: {}", e),
-        })?;
-
-    write_fits_headers(fptr, &hdu, metadata);
-
-    Ok(())
-}
-
-/// Write an RGB frame to FITS
-pub(crate) fn write_rgb_fits(
-    fptr: &mut FitsFile,
-    frame: &Frame,
-    metadata: Option<&FitsMetadata>,
-) -> Result<()> {
-    let width = frame.width();
-    let height = frame.height();
-    let channels = frame.channels();
-
-    let description = ImageDescription {
-        data_type: ImageType::Float,
-        dimensions: &[channels, height, width],
-    };
-
-    let hdu = catch_ffi_panic("cfitsio::create_image", || {
-        fptr.create_image("".to_string(), &description)
-    })
-    .map_err(StackError::from)?
-    .map_err(|e| StackError::ArithmeticError {
-        message: format!("Failed to create FITS image HDU: {}", e),
-    })?;
-
-    let data = frame.data();
-
-    catch_ffi_panic("cfitsio::write_image", || hdu.write_image(fptr, data))
+        .map_err(|e| failed("create FITS image HDU", e))?;
+    catch_ffi_panic("cfitsio::write_image", || hdu.write_image(fptr, frame.data()))
         .map_err(StackError::from)?
-        .map_err(|e| StackError::ArithmeticError {
-            message: format!("Failed to write FITS image data: {}", e),
-        })?;
-
+        .map_err(|e| failed("write FITS image data", e))?;
     write_fits_headers(fptr, &hdu, metadata);
-
-    catch_ffi_panic("cfitsio::write_key", || {
-        hdu.write_key(fptr, "CTYPE3", "RGB")
-    })
-    .map_err(StackError::from)?
-    .map_err(|e| StackError::ArithmeticError {
-        message: format!("Failed to write FITS header: {}", e),
-    })?;
-
+    if !mono {
+        catch_ffi_panic("cfitsio::write_key", || hdu.write_key(fptr, "CTYPE3", "RGB"))
+            .map_err(StackError::from)?
+            .map_err(|e| failed("write FITS header", e))?;
+    }
     Ok(())
 }
 
