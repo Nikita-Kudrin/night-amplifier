@@ -184,22 +184,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_fits_metadata_builder() {
-        let meta = FitsMetadata::new()
-            .with_exposure_us(1_000_000)
-            .with_gain(100)
-            .with_offset(10)
-            .with_camera("Test Camera")
-            .with_frame_number(1);
-
-        assert_eq!(meta.exposure_s, Some(1.0));
-        assert_eq!(meta.gain, Some(100));
-        assert_eq!(meta.offset, Some(10));
-        assert_eq!(meta.camera, Some("Test Camera".to_string()));
-        assert_eq!(meta.frame_number, Some(1));
-    }
-
-    #[test]
     fn test_write_mono_fits() {
         let frame = Frame::filled(100, 100, 1, 0.5).unwrap();
         let temp_dir = std::env::temp_dir();
@@ -242,27 +226,85 @@ mod tests {
         std::fs::remove_file(&path).ok();
     }
 
-    #[test]
-    fn test_fits_metadata_all_fields() {
-        let meta = FitsMetadata::new()
-            .with_exposure_us(2_000_000)
+    /// Everything the session knows about a picture.
+    fn full_metadata() -> FitsMetadata {
+        let mut metadata = FitsMetadata::new()
+            .with_exposure_us(2_500_000)
             .with_gain(150)
             .with_offset(20)
-            .with_camera("ASI294MC Pro")
+            .with_camera("Player One's Ares-C")
             .with_date_obs("2024-01-15T22:30:00.000")
             .with_frame_number(42)
             .with_stacked_frames(100)
-            .with_binning(2);
+            .with_cfa_pattern(crate::CfaPattern::Gbrg)
+            .with_binning(2)
+            .with_temperature(-9.5)
+            .with_set_temp(-10.0)
+            .with_subframe_origin(24, 8);
+        metadata.object = Some("M 31".into());
+        metadata
+    }
 
-        assert_eq!(meta.exposure_s, Some(2.0));
-        assert_eq!(meta.gain, Some(150));
-        assert_eq!(meta.offset, Some(20));
-        assert_eq!(meta.camera, Some("ASI294MC Pro".to_string()));
-        assert_eq!(meta.date_obs, Some("2024-01-15T22:30:00.000".to_string()));
-        assert_eq!(meta.frame_number, Some(42));
-        assert_eq!(meta.stacked_frames, Some(100));
-        assert_eq!(meta.binning, Some(2));
-        assert_eq!(meta.software, Some("Night Amplifier".to_string()));
+    /// Reads every card back as text, through cfitsio, from the HDU the image is in.
+    fn cards_in(path: &Path) -> Vec<(String, String)> {
+        let mut file = FitsFile::open(path).unwrap();
+        let index = file.num_hdus().unwrap() - 1;
+        let hdu = file.hdu(index).unwrap();
+        full_metadata()
+            .cards()
+            .iter()
+            .filter_map(|card| {
+                let value = match card.value {
+                    header::CardValue::Real(_) => hdu.read_key::<f64>(&mut file, card.keyword).ok()?.to_string(),
+                    header::CardValue::Int(_) => hdu.read_key::<i64>(&mut file, card.keyword).ok()?.to_string(),
+                    header::CardValue::Text(_) => hdu.read_key::<String>(&mut file, card.keyword).ok()?,
+                };
+                Some((card.keyword.to_string(), value))
+            })
+            .collect()
+    }
+
+    /// The three writers carry the same cards. The raw one, which every saved sub goes
+    /// through, once wrote exposure, gain, camera and software and nothing else.
+    #[test]
+    fn every_writer_carries_everything_the_session_knows() {
+        use crate::camera::{ImageFormat, RawFrame};
+        let dir = tempfile::tempdir().unwrap();
+        let metadata = full_metadata();
+        let frame = Frame::filled(16, 8, 1, 0.5).unwrap();
+        let raw = |format, samples: usize| RawFrame { data: vec![7u8; samples].into(), width: 16, height: 8, format };
+
+        let expected: Vec<(String, String)> = [
+            ("EXPTIME", "2.5"), ("EXPOSURE", "2.5"), ("GAIN", "150"), ("OFFSET", "20"),
+            ("INSTRUME", "Player One's Ares-C"), ("OBJECT", "M 31"), ("DATE-OBS", "2024-01-15T22:30:00.000"),
+            ("FRAMENUM", "42"), ("NCOMBINE", "100"), ("SOFTWARE", "Night Amplifier"), ("BAYERPAT", "GBRG"),
+            ("ROWORDER", "TOP-DOWN"), ("XBINNING", "2"), ("YBINNING", "2"), ("CCD-TEMP", "-9.5"),
+            ("SET-TEMP", "-10"), ("XORGSUBF", "24"), ("YORGSUBF", "8"),
+        ]
+        .map(|(keyword, value)| (keyword.to_string(), value.to_string()))
+        .into();
+
+        let path = |name: &str| dir.path().join(name);
+        write_fits(&frame, path("stack.fits"), Some(&metadata)).unwrap();
+        write_fits_u16(&frame, path("u16.fits"), Some(&metadata)).unwrap();
+        write_fits_from_raw(&raw(ImageFormat::Raw16, 256), path("raw16.fits"), Some(&metadata)).unwrap();
+        write_fits_from_raw(&raw(ImageFormat::Raw8, 128), path("raw8.fits"), Some(&metadata)).unwrap();
+        for name in ["stack.fits", "u16.fits", "raw16.fits", "raw8.fits"] {
+            assert_eq!(cards_in(&path(name)), expected, "{name}");
+        }
+
+        write_fits_from_raw(&raw(ImageFormat::Rgb24, 384), path("rgb.fits"), Some(&metadata)).unwrap();
+        let colour = cards_in(&path("rgb.fits"));
+        assert!(!colour.iter().any(|(k, _)| k == "BAYERPAT" || k == "ROWORDER"), "no mosaic left: {colour:?}");
+        assert_eq!(colour.len(), expected.len() - 2);
+    }
+
+    /// What was not measured is left out, never written as a zero a reader would believe.
+    #[test]
+    fn unknown_metadata_leaves_no_card() {
+        let keywords: Vec<_> = FitsMetadata::new().cards().iter().map(|card| card.keyword).collect();
+        assert_eq!(keywords, ["SOFTWARE"]);
+        assert!(FitsMetadata::default().cards().is_empty());
     }
 
     /// A cropped stack says where it came from; an uncropped one carries no origin at all,
@@ -289,48 +331,5 @@ mod tests {
         write_fits(&frame, &whole, Some(&FitsMetadata::new())).unwrap();
         assert_eq!(read(&whole), (None, None));
         std::fs::remove_dir_all(&dir).ok();
-    }
-
-    #[test]
-    fn test_fits_metadata_default() {
-        let meta = FitsMetadata::default();
-        assert!(meta.exposure_s.is_none());
-    }
-
-    #[test]
-    fn test_fits_metadata_new_sets_software() {
-        let meta = FitsMetadata::new();
-        assert_eq!(meta.software, Some("Night Amplifier".to_string()));
-    }
-
-    #[test]
-    fn test_fits_metadata_with_temperature_and_set_temp() {
-        let meta = FitsMetadata::new()
-            .with_temperature(-9.5)
-            .with_set_temp(-10.0);
-        assert_eq!(meta.temperature, Some(-9.5));
-        assert_eq!(meta.set_temp_c, Some(-10.0));
-    }
-
-    #[test]
-    fn test_write_fits_with_set_temp_succeeds() {
-        let frame = Frame::filled(50, 50, 1, 0.5).unwrap();
-        let temp_dir = std::env::temp_dir();
-        let path = temp_dir.join("test_set_temp.fits");
-
-        let meta = FitsMetadata::new()
-            .with_exposure_us(1_000_000)
-            .with_temperature(-8.7)
-            .with_set_temp(-10.0);
-
-        let result = write_fits(&frame, &path, Some(&meta));
-        assert!(
-            result.is_ok(),
-            "Failed to write FITS with SET-TEMP: {:?}",
-            result
-        );
-        assert!(path.exists());
-
-        std::fs::remove_file(&path).ok();
     }
 }
