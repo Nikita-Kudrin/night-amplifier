@@ -53,7 +53,6 @@ mime_guess = "2.0.5"
 opentelemetry = "0.32.0"
 opentelemetry-otlp = { version = "0.32.0", features = ["grpc-tonic"] }
 opentelemetry_sdk = { version = "0.32.1", features = ["rt-tokio"] }
-opentelemetry-semantic-conventions = "0.32.1"
 png = "0.18.1"
 process-wrap = { version = "9.1.0", features = ["std", "tokio1"] }
 quick-xml = { version = "0.41.0", features = ["serialize"] }
@@ -77,7 +76,6 @@ wide = "1.6.1"
 zune-png = "0.5.2"
 # Test-only
 criterion = "0.8.2"
-insta = "1.48.0"
 proptest = "1.11.0"
 regex = "1.13.1"
 reqwest = { version = "0.13.4", default-features = false, features = ["stream", "cookies", "rustls"] }
@@ -149,15 +147,13 @@ tiff = { workspace = true }        # TIFF file reading
 fitsio = { workspace = true }      # FITS file reading (astronomy format)
 tempfile = { workspace = true }    # For creating temporary test outputs
 image = { version = "0.25.10" }    # General image handling for test output (all formats)
-lz4_flex = { workspace = true }
+lz4_flex = { workspace = true }    # The codec comparison in `encoding_benchmark`
 png = { workspace = true }
 turbojpeg = { workspace = true }
 tower = { workspace = true }       # For server endpoint testing (ServiceExt::oneshot)
 tokio-tungstenite = { workspace = true } # WebSocket client for end-to-end stream tests; axum's version, so no second copy
 sha2 = { workspace = true }        # Content hashes for the in-source frontend-bundle test fixture
 serial_test = { workspace = true } # Run integration tests sequentially
-proptest = { workspace = true }
-insta = { workspace = true }
 # Real-data fixtures download on demand (`tests/integration/common.rs`)
 reqwest = { workspace = true }
 zip = { workspace = true }

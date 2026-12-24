@@ -46,7 +46,6 @@ socket2 = { workspace = true, optional = true } # TCP keepalive and user timeout
 opentelemetry = { workspace = true, optional = true }
 opentelemetry_sdk = { workspace = true, optional = true }
 opentelemetry-otlp = { workspace = true, optional = true }
-opentelemetry-semantic-conventions = { workspace = true, optional = true }
 tracing-opentelemetry = { workspace = true, optional = true }
 
 # JSON Schema of the wire types (`api-schema`)
@@ -67,10 +66,9 @@ indi = ["dep:quick-xml", "dep:base64", "dep:socket2"]
 bundled-cfitsio = ["fitsio/fitsio-src"]
 test-support = []
 api-schema = ["dep:schemars"]
-telemetry = ["opentelemetry", "opentelemetry_sdk", "opentelemetry-otlp", "opentelemetry-semantic-conventions", "tracing-opentelemetry"]
+telemetry = ["opentelemetry", "opentelemetry_sdk", "opentelemetry-otlp", "tracing-opentelemetry"]
 
 [dev-dependencies]
 image = { version = "0.25.10" }
-lz4_flex = { workspace = true }
 proptest = { workspace = true }
 tempfile = { workspace = true }
