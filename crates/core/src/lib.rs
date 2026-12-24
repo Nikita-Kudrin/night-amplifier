@@ -112,10 +112,7 @@ pub use ffi_safety::{
 };
 
 // Planetary stacking support
-pub use planetary::{
-    compute_quality, stack_planetary, AlignmentRoi, PlanetaryConfig,
-    PlanetaryStackMethod, PlanetaryStackStats, PlanetaryStacker, QualityMetric, ScoredFrame,
-};
+pub use planetary::{best_frames, compute_quality, AlignmentRoi, QualityMetric};
 
 // SER video file support
 pub use ser::{write_ser, SerColorId, SerHeader, SerReader, SerWriter};

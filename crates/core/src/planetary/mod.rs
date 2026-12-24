@@ -1,31 +1,20 @@
-//! Planetary Stacking Module. Differs from DSO imaging throughout: correlation-based
-//! registration (surface features, not star triangles), quality-based frame selection
-//! (best 10-30%, not all frames), percentile stacking (not sigma-clipped mean),
-//! translation-only alignment, and much higher frame rates (30-300fps vs seconds).
+//! What the live planetary stack is built from. It differs from deep sky throughout:
+//! correlation-based registration (surface features, not star triangles), translation-only
+//! alignment, and much higher frame rates (30-300 fps against seconds).
 //!
-//! Pipeline: score each frame by sharpness/contrast -> select best N% -> align via
-//! cross-correlation -> combine via percentile stacking.
-//!
-//! ```ignore
-//! let mut stacker = PlanetaryStacker::new(PlanetaryConfig::default())?;
-//! for frame in frames { stacker.add_frame(&frame)?; }
-//! let result = stacker.stack()?;
-//! ```
+//! The stack itself is `PlanetaryStackingContext` in the session crate, on `MasterStack`.
 
 mod alignment;
-mod config;
+mod plugin;
 mod quality;
-mod stacker;
+mod roi;
+mod selection;
 
 #[cfg(test)]
 mod tests;
 
-// Re-export public types
 pub use alignment::{align, compute_centroid, Alignment, AlignmentReference, Fit, LuminancePyramid, Search};
-pub use config::{
-    AlignmentRoi, PlanetaryConfig, PlanetaryStackMethod, PlanetaryStackStats, QualityMetric,
-};
-pub use quality::{compute_quality, frame_to_luminance};
-pub use stacker::{
-    stack_planetary, BilinearTap, PlanetaryStacker, PlanetaryStackerPlugin, ScoredFrame,
-};
+pub use plugin::PlanetaryStackerPlugin;
+pub use quality::{compute_quality, frame_to_luminance, QualityMetric};
+pub use roi::AlignmentRoi;
+pub use selection::best_frames;

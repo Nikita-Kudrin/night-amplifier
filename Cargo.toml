@@ -220,10 +220,6 @@ name = "scale_lut_benchmark"
 harness = false
 
 [[bench]]
-name = "planetary_benchmark"
-harness = false
-
-[[bench]]
 name = "planetary_moon_benchmark"
 harness = false
 
