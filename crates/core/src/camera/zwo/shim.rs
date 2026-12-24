@@ -137,6 +137,8 @@ impl Camera {
         if err != ASI_ERROR_CODE_ASI_SUCCESS {
             return Err(asi_err("ASIOpenCamera", err));
         }
+        // Open from here on: a failure below drops `camera`, which closes it through its lease.
+        let camera = Self { api, camera_id, lease: DeviceLease::acquire(PROVIDER, camera_id) };
         // SAFETY: plain-value arguments to an SDK function bound with this signature.
         let err = unsafe { api.ASIInitCamera(camera_id) };
         if err != ASI_ERROR_CODE_ASI_SUCCESS {
@@ -150,14 +152,7 @@ impl Camera {
             .remove(&camera_id)
             .ok_or_else(|| format!("ASIGetCameraProperty: camera id {camera_id} is not listed"))?;
 
-        Ok((
-            Self {
-                api,
-                camera_id,
-                lease: DeviceLease::acquire(PROVIDER, camera_id),
-            },
-            info_asi,
-        ))
+        Ok((camera, info_asi))
     }
 
     pub fn close(&self) -> Result<(), String> {
