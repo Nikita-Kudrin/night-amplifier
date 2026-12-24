@@ -503,7 +503,7 @@ async fn the_loop_publishes_its_own_status_samples() {
         "the guide loop never read the sensor"
     );
     let status = state
-        .get_camera_status("Mock Guide Camera")
+        .get_camera_status(CameraRole::Guide, "Mock Guide Camera")
         .expect("no status was broadcast for the guide camera");
     assert_eq!(status.temperature_c, 20.0);
 }

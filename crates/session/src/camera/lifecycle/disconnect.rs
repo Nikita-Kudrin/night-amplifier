@@ -161,7 +161,7 @@ async fn disconnect_to_the_end(
     // important because the monitor may not have polled yet on fresh connects.
     let cooler_enabled_in_settings = state.settings.snapshot().profile_for(role).cooler_enabled;
     let cooler_reported_on = state
-        .get_camera_status(&camera_name)
+        .get_camera_status(role, &camera_name)
         .map(|s| s.cooler_on)
         .unwrap_or(false);
     if !(cooler_enabled_in_settings || cooler_reported_on) {

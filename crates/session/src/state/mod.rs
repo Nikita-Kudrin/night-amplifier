@@ -609,6 +609,7 @@ impl AppState {
     /// Cache the latest camera status sample and broadcast a status event.
     pub fn update_camera_status(
         &self,
+        role: CameraRole,
         camera_name: &str,
         status: CameraStatus,
         target_temp_c: Option<f64>,
@@ -619,7 +620,7 @@ impl AppState {
             debug!(camera_name, temperature_c = status.temperature_c, "Ignoring an implausible sensor temperature");
             return;
         }
-        self.roster.record_status(camera_name, status.clone());
+        self.roster.record_status(role, camera_name, status.clone());
         let _ = self.events.send(ServerEvent::camera_status_updated(
             camera_name,
             status.temperature_c,
@@ -630,9 +631,9 @@ impl AppState {
         ));
     }
 
-    /// Get the latest cached camera status for the given camera name.
-    pub fn get_camera_status(&self, camera_name: &str) -> Option<CameraStatus> {
-        self.roster.status(camera_name)
+    /// The latest status sample of the camera of that name in `role`.
+    pub fn get_camera_status(&self, role: CameraRole, camera_name: &str) -> Option<CameraStatus> {
+        self.roster.status(role, camera_name)
     }
 
     /// Set the lifecycle phase of `role`'s camera and broadcast `CameraPhaseChanged`,

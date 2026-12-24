@@ -105,7 +105,7 @@ pub(crate) fn poll_camera_status_bounded(
             }
             match result {
                 Ok(status) => {
-                    state.update_camera_status(&camera_name, status, target_temp_c);
+                    state.update_camera_status(role, &camera_name, status, target_temp_c);
                 }
                 Err(e) => debug!(error = %e, "Failed to read camera status"),
             }

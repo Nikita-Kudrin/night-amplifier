@@ -6,7 +6,7 @@ use std::time::Duration;
 use tracing::debug;
 
 use crate::camera::ramp::RampState;
-use crate::state::{AppState, CameraCaptureProfile, ConnectedCameraInfo};
+use crate::state::{AppState, CameraCaptureProfile, CameraRole, ConnectedCameraInfo};
 use night_amplifier_core::camera::{Camera, CameraStatus};
 
 /// How often the loop reads the sensor and broadcasts a status sample.
@@ -57,7 +57,7 @@ impl SensorReadout {
         if status.has_plausible_temperature() {
             self.temperature_c = Some(status.temperature_c);
         }
-        state.update_camera_status(&camera_info.info.name, status, profile.target_temp_c);
+        state.update_camera_status(CameraRole::Guide, &camera_info.info.name, status, profile.target_temp_c);
     }
 }
 
