@@ -10,6 +10,7 @@
 
 pub mod analysis;
 pub(crate) mod capture_thread;
+mod cfa_stage;
 pub mod field_solve;
 pub mod channel;
 mod context;

@@ -2,10 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tracing::{debug, info};
 
-use night_amplifier_core::cfa::CfaPipeline;
-use night_amplifier_core::cfa::SensorCorrectionSettings;
-use night_amplifier_core::debayer::DebayerAlgorithm;
-use night_amplifier_core::camera::{CameraInfo, CameraResult, RawFrame};
+use night_amplifier_core::camera::{CameraInfo, RawFrame};
 use night_amplifier_core::frame::{Frame, NoiseField};
 use crate::state::{AppState, CameraRole, CaptureSettings, ShownStack, StackingType, SubVerdict};
 use night_amplifier_core::telemetry::metrics as telemetry_metrics;
@@ -13,6 +10,7 @@ use night_amplifier_core::telemetry::metrics as telemetry_metrics;
 use super::channel::{CapturedFrame, DepthReceiver, DepthSender, Offered, StackedFrame};
 use super::field_solve::{self, FieldSolve};
 use super::frame_gate::{RejectionReason, Restacked};
+use super::cfa_stage::CfaStage;
 use super::context::{LiveStackError, LiveStacker, StackingCarryover};
 use super::stack_crop::{self, StackCrop};
 use super::stop_drain::{StopDrain, STOP_DRAIN};
@@ -73,7 +71,7 @@ pub fn run_stacking_task(
 
         // Decode, correct on the mosaic, then debayer — all in the stacking task
         // so the camera thread stays free to start the next exposure.
-        let Some(frame) = cfa_stage.converted(&state, &raw_frame, &settings, &camera_info.info) else {
+        let Some(frame) = converted(&mut cfa_stage, &state, &raw_frame, &settings, &camera_info.info) else {
             continue;
         };
 
@@ -327,56 +325,23 @@ impl FrameStep {
     }
 }
 
-/// The raw-CFA stage, rebuilt only when what it is derived from moves: a stage may own
-/// precomputed state, so it must not be reconstructed per frame. The key carries
-/// `stacking_type` as well as the correction settings because the FPN stage is gated on
-/// it — switching to Planetary has to drop that stage even though no sensor setting changed.
-struct CfaStage {
-    key: Option<(SensorCorrectionSettings, StackingType)>,
-    pipeline: CfaPipeline,
-    debayer: DebayerAlgorithm,
-}
-
-impl Default for CfaStage {
-    fn default() -> Self {
-        Self { key: None, pipeline: CfaPipeline::new(), debayer: DebayerAlgorithm::Bilinear }
-    }
-}
-
-impl CfaStage {
-    fn for_settings(&mut self, settings: &CaptureSettings) -> &Self {
-        let key = (settings.sensor_correction.clone(), settings.stacking_type);
-        if self.key.as_ref() == Some(&key) {
-            return self;
-        }
-        self.key = Some(key);
-        self.pipeline = pipeline::build_cfa_pipeline(settings);
-        self.debayer = pipeline::debayer_algorithm(settings);
-        info!(
-            stages = ?self.pipeline.stage_names(),
-            debayer = ?self.debayer,
-            stacking_type = ?settings.stacking_type,
-            "Raw-CFA stage configured"
-        );
-        self
-    }
-
-    fn convert(&self, raw: &RawFrame, info: &CameraInfo) -> CameraResult<Frame> {
-        pipeline::convert_captured_frame(raw, info, &self.pipeline, self.debayer)
-    }
-
-    /// `raw` converted for `settings`; one that will not convert is reported as rejected.
-    fn converted(&mut self, state: &AppState, raw: &RawFrame, settings: &CaptureSettings, info: &CameraInfo) -> Option<Arc<Frame>> {
-        let _span = tracing::info_span!("frame_conversion").entered();
-        self.for_settings(settings)
-            .convert(raw, info)
-            .inspect_err(|e| {
-                tracing::warn!(error = %e, "Frame conversion failed");
-                state.frame_rejected(settings.stacking, format!("Conversion failed: {}", e));
-            })
-            .ok()
-            .map(Arc::new)
-    }
+/// `raw` as the stack takes it; one that will not convert is reported as rejected.
+fn converted(
+    cfa_stage: &mut CfaStage,
+    state: &AppState,
+    raw: &RawFrame,
+    settings: &CaptureSettings,
+    info: &CameraInfo,
+) -> Option<Arc<Frame>> {
+    let _span = tracing::info_span!("frame_conversion").entered();
+    cfa_stage
+        .convert(raw, settings, info)
+        .inspect_err(|e| {
+            tracing::warn!(error = %e, "Frame conversion failed");
+            state.frame_rejected(settings.stacking, format!("Conversion failed: {}", e));
+        })
+        .ok()
+        .map(Arc::new)
 }
 
 /// Hands this iteration's display frame to the plate solves that want it. `showing_stack`
