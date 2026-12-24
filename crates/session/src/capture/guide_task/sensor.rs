@@ -109,10 +109,7 @@ impl GuideCooler {
             let start = sensor_temp_c.unwrap_or(target);
             RampState::new_from_current(start, target, now)
         });
-        ramp.step(now);
-        // The rounded value, not the logical one: a fractional setpoint that moves every
-        // frame would make the backend re-issue `set_target_temperature` every frame,
-        // which is exactly what `commanded_i64` exists to avoid.
-        Some(ramp.commanded_i64() as f64)
+        // Every frame's config carries it; the camera's exposure loop sends it only once.
+        Some(ramp.setpoint(now))
     }
 }

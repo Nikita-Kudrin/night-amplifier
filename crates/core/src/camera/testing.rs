@@ -55,6 +55,8 @@ pub struct CameraControls {
     /// While set, the temperature `status()` reports, over [`FakeCamera::reporting_temperature`]:
     /// a camera that stops answering mid-session reads -300 °C.
     pub temperature_c: Mutex<Option<f64>>,
+    /// The next this-many `set_target_temperature()` calls fail, the camera still there.
+    pub target_failures: AtomicUsize,
     /// How long `end_stream()` takes.
     pub end_stream_delay_ms: AtomicU64,
     /// Runs inside the next `set_dew_heater` call, the last step of installing a camera.
@@ -67,6 +69,8 @@ pub struct CameraControls {
     pub status_reads: AtomicUsize,
     /// The cooler setpoint each exposure was asked to hold.
     pub setpoints: Mutex<Vec<Option<f64>>>,
+    /// Every setpoint `set_target_temperature` accepted.
+    pub cooler_targets: Mutex<Vec<f64>>,
     /// Every `(enabled, power)` the dew heater was driven with.
     pub dew_heater: Mutex<Vec<(bool, i32)>>,
 }
@@ -324,8 +328,13 @@ impl Camera for FakeCamera {
         })
     }
 
-    fn set_target_temperature(&mut self, _temp_c: f64) -> CameraResult<()> {
-        self.controls.check_alive()
+    fn set_target_temperature(&mut self, temp_c: f64) -> CameraResult<()> {
+        self.controls.check_alive()?;
+        if take_one(&self.controls.target_failures) {
+            return Err(CameraError::CoolingFailed("scripted failure".to_string()));
+        }
+        self.controls.cooler_targets.lock().unwrap().push(temp_c);
+        Ok(())
     }
 
     fn set_cooler(&mut self, _enabled: bool) -> CameraResult<()> {
