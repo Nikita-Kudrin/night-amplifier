@@ -6,4 +6,3 @@ use crate::frame::Frame;
 mod alignment;
 mod common;
 mod quality;
-mod stacker;

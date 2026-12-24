@@ -142,3 +142,17 @@ fn test_mono_frame_quality() {
     let quality = compute_quality(&frame, QualityMetric::Laplacian);
     assert!(quality > 0.0);
 }
+
+/// Both gradient metrics on a ramp of slope 0.01 a pixel, whose Sobel response is 8 times
+/// that everywhere: the root for Sobel, the square for Tenengrad.
+#[test]
+fn both_gradient_metrics_read_one_gradient() {
+    let mut ramp = Frame::zeros(32, 32, 1).unwrap();
+    for y in 0..32 {
+        for x in 0..32 {
+            ramp.set_pixel(x, y, 0, 0.1 + 0.01 * x as f32);
+        }
+    }
+    assert!((compute_quality(&ramp, QualityMetric::Sobel) - 0.08).abs() < 1e-5);
+    assert!((compute_quality(&ramp, QualityMetric::Tenengrad) - 0.0064).abs() < 1e-6);
+}
