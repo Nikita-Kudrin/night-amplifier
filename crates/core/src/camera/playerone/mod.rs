@@ -11,7 +11,7 @@ use std::sync::Arc;
 use super::device_lost::tolerate_unsupported;
 use super::error::{CameraError, CameraResult};
 use super::traits::{Camera, CameraProvider};
-use super::exposure::ExposureLoop;
+use super::exposure::{ExposureLoop, SdkExposure};
 use super::types::{CameraInfo, CameraStatus, CaptureConfig, GainPresets, RawFrame};
 use crate::ffi_safety::catch_ffi_panic;
 
@@ -19,6 +19,7 @@ mod capture;
 mod properties;
 mod sensor_mode;
 
+use capture::PlayerOneExposure;
 pub use properties::camera_info_from_description;
 
 /// Apply the `USB_BANDWIDTH_ENV` field switch, then read the limit back. The read-back is
@@ -118,6 +119,12 @@ pub struct PlayerOneCamera {
 }
 
 impl PlayerOneCamera {
+    /// The exposure loop and the SDK calls it drives, borrowed from this camera at once.
+    fn adapter(&mut self) -> (&mut ExposureLoop, PlayerOneExposure<'_>) {
+        let Self { camera, info, exposure } = self;
+        (exposure, PlayerOneExposure { camera, info })
+    }
+
     pub fn open(index: usize) -> CameraResult<Self> {
         let descriptions = catch_ffi_panic("PlayerOne::open::all_cameras", POACamera::all_cameras)
             .map_err(CameraError::from)?;
@@ -243,23 +250,11 @@ impl Camera for PlayerOneCamera {
     }
 
     fn set_target_temperature(&mut self, temp_c: f64) -> CameraResult<()> {
-        if !self.info.has_cooler {
-            return Err(CameraError::ParameterNotSupported("cooler".to_string()));
-        }
-        catch_ffi_panic("PlayerOne::set_target_temperature", || {
-            self.camera.set_target_temperature(temp_c as i64)
-        })
-        .map_err(CameraError::from)?
-        .map_err(|e| CameraError::CoolingFailed(format!("{:?}", e)))
+        self.adapter().1.set_target_temperature(temp_c)
     }
 
     fn set_cooler(&mut self, enabled: bool) -> CameraResult<()> {
-        if !self.info.has_cooler {
-            return Err(CameraError::ParameterNotSupported("cooler".to_string()));
-        }
-        catch_ffi_panic("PlayerOne::set_cooler", || self.camera.set_cooler(enabled))
-            .map_err(CameraError::from)?
-            .map_err(|e| CameraError::CoolingFailed(format!("{:?}", e)))
+        self.adapter().1.set_cooler(enabled)
     }
 
     fn set_dew_heater(&mut self, enabled: bool, power: i32) -> CameraResult<()> {
@@ -275,8 +270,8 @@ impl Camera for PlayerOneCamera {
     }
 
     fn capture(&mut self, config: &CaptureConfig) -> CameraResult<RawFrame> {
-        let Self { camera, info, exposure } = self;
-        exposure.capture(&mut capture::PlayerOneExposure { camera, info }, config)
+        let (exposure, mut sdk) = self.adapter();
+        exposure.capture(&mut sdk, config)
     }
 
     fn invalidate_config_cache(&mut self) {
@@ -284,8 +279,8 @@ impl Camera for PlayerOneCamera {
     }
 
     fn end_stream(&mut self) {
-        let Self { camera, info, exposure } = self;
-        exposure.end_stream(&mut capture::PlayerOneExposure { camera, info });
+        let (exposure, mut sdk) = self.adapter();
+        exposure.end_stream(&mut sdk);
     }
 
     fn cancel(&self) {

@@ -255,15 +255,15 @@ fn should_reapply_false_when_identical() {
 }
 
 #[test]
-fn should_reapply_true_on_any_field_change() {
+fn should_reapply_true_on_any_change_but_the_cooler() {
     let cached = CaptureConfig::default();
     assert!(cached
         .clone()
         .with_gain(cached.gain + 1)
         .should_reapply(Some(&cached)));
-    assert!(cached
+    assert!(!cached
         .clone()
-        .with_cooler(!cached.cooler_enabled)
+        .with_target_temp(-10.0)
         .should_reapply(Some(&cached)));
     assert!(cached
         .clone()

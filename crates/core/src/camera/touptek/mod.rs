@@ -72,6 +72,12 @@ pub struct TouptekCamera {
 }
 
 impl TouptekCamera {
+    /// The exposure loop and the SDK calls it drives, borrowed from this camera at once.
+    fn adapter(&mut self) -> (&mut ExposureLoop, TouptekExposure<'_>) {
+        let Self { handle, info, cooler_on, exposure } = self;
+        (exposure, TouptekExposure { handle, info, cooler_on })
+    }
+
     pub fn open(index: usize) -> CameraResult<Self> {
         let devices = catch_ffi_panic("ToupTek::enumerate", enumerate_devices)
             .map_err(CameraError::from)?
@@ -186,26 +192,11 @@ impl Camera for TouptekCamera {
     }
 
     fn set_target_temperature(&mut self, temp_c: f64) -> CameraResult<()> {
-        if !self.info.has_cooler {
-            return Err(CameraError::ParameterNotSupported("cooler".to_string()));
-        }
-        catch_ffi_panic("ToupTek::set_temp", || {
-            self.handle.set_target_temperature_c(temp_c)
-        })
-        .map_err(CameraError::from)?
-        .map_err(CameraError::CoolingFailed)?;
-        self.cooler_on = true;
-        Ok(())
+        self.adapter().1.set_target_temperature(temp_c)
     }
 
     fn set_cooler(&mut self, enabled: bool) -> CameraResult<()> {
-        if !self.info.has_cooler {
-            return Err(CameraError::ParameterNotSupported("cooler".to_string()));
-        }
-        // ToupTek TEC is controlled implicitly via put_Temperature, but we track
-        // the intended state so the UI reflects it.
-        self.cooler_on = enabled;
-        Ok(())
+        self.adapter().1.set_cooler(enabled)
     }
 
     fn set_dew_heater(&mut self, _enabled: bool, _power: i32) -> CameraResult<()> {
@@ -213,8 +204,8 @@ impl Camera for TouptekCamera {
     }
 
     fn capture(&mut self, config: &CaptureConfig) -> CameraResult<RawFrame> {
-        let Self { handle, info, exposure, .. } = self;
-        exposure.capture(&mut TouptekExposure { handle, info }, config)
+        let (exposure, mut sdk) = self.adapter();
+        exposure.capture(&mut sdk, config)
     }
 
     fn invalidate_config_cache(&mut self) {
@@ -222,8 +213,8 @@ impl Camera for TouptekCamera {
     }
 
     fn end_stream(&mut self) {
-        let Self { handle, info, exposure, .. } = self;
-        exposure.end_stream(&mut TouptekExposure { handle, info });
+        let (exposure, mut sdk) = self.adapter();
+        exposure.end_stream(&mut sdk);
     }
 
     fn cancel(&self) {
@@ -250,6 +241,7 @@ impl Camera for TouptekCamera {
 struct TouptekExposure<'a> {
     handle: &'a TouptekHandle,
     info: &'a CameraInfo,
+    cooler_on: &'a mut bool,
 }
 
 impl SdkExposure for TouptekExposure<'_> {
@@ -290,6 +282,29 @@ impl SdkExposure for TouptekExposure<'_> {
                 .map_err(CameraError::from)?
                 .map_err(|e| sdk_error("resolution", e)),
         }
+    }
+
+    fn set_target_temperature(&mut self, temp_c: f64) -> CameraResult<()> {
+        if !self.info.has_cooler {
+            return Err(CameraError::ParameterNotSupported("cooler".to_string()));
+        }
+        catch_ffi_panic("ToupTek::set_temp", || {
+            self.handle.set_target_temperature_c(temp_c)
+        })
+        .map_err(CameraError::from)?
+        .map_err(CameraError::CoolingFailed)?;
+        *self.cooler_on = true;
+        Ok(())
+    }
+
+    fn set_cooler(&mut self, enabled: bool) -> CameraResult<()> {
+        if !self.info.has_cooler {
+            return Err(CameraError::ParameterNotSupported("cooler".to_string()));
+        }
+        // ToupTek TEC is controlled implicitly via put_Temperature, but we track
+        // the intended state so the UI reflects it.
+        *self.cooler_on = enabled;
+        Ok(())
     }
 
     fn start(&mut self, _acquisition: Acquisition) -> CameraResult<()> {

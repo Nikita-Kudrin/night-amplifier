@@ -585,6 +585,15 @@ fn a_new_target_restarts_the_ramp_at_the_sensor() {
     );
 }
 
+/// Between a Stop and a Start the monitor drives the parked camera's cooler: a loop that
+/// trusted what the last one applied would leave it at the monitor's setpoint.
+#[tokio::test]
+async fn a_loop_starts_knowing_nothing_of_what_the_camera_holds() {
+    let state = Arc::new(AppState::new_for_testing().0);
+    let log = drive_and_log(&state, 1).await;
+    assert_eq!(log.config_resets.load(Ordering::SeqCst), 1);
+}
+
 /// Nothing to ramp: the config's own target stands.
 #[test]
 fn a_cooler_with_nothing_to_ramp_leaves_the_config_alone() {

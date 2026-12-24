@@ -338,8 +338,8 @@ fn apply_profile_to_role(
 /// handle. Called by the settings API when those fields change while connected but
 /// not capturing — otherwise slider moves are only persisted, never reaching the
 /// TEC. Skips if: no camera in the role; camera has no cooling; the handle is held by
-/// the capture thread (its per-frame `apply_cooler_config` will pick up the change
-/// next frame); or the camera is `WarmingUp` (the monitor intentionally disabled the
+/// a capture or guide loop (whose next frame's config carries the change, applied by
+/// `ExposureLoop`); or the camera is `WarmingUp` (the monitor intentionally disabled the
 /// cooler, waiting for the sensor to thaw).
 pub async fn apply_cooler_settings(state: &Arc<AppState>, role: CameraRole) {
     let Some(connected) = state.camera_in_role(role) else {

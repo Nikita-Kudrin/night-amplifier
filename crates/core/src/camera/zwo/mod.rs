@@ -86,6 +86,12 @@ pub struct ZwoCamera {
 }
 
 impl ZwoCamera {
+    /// The exposure loop and the SDK calls it drives, borrowed from this camera at once.
+    fn adapter(&mut self) -> (&mut ExposureLoop, ZwoExposure<'_>) {
+        let Self { camera, info, exposure } = self;
+        (exposure, ZwoExposure { camera, info })
+    }
+
     /// Get the number of connected ZWO cameras
     pub fn camera_count() -> CameraResult<usize> {
         let count = catch_ffi_panic("ZWO::num_cameras", num_cameras).map_err(CameraError::from)?;
@@ -267,24 +273,11 @@ impl Camera for ZwoCamera {
     }
 
     fn set_target_temperature(&mut self, temp_c: f64) -> CameraResult<()> {
-        if !self.info.has_cooler {
-            return Err(CameraError::ParameterNotSupported("cooler".to_string()));
-        }
-        catch_ffi_panic("ZWO::set_temperature", || {
-            self.camera.set_temperature(temp_c as f32)
-        })
-        .map_err(CameraError::from)?
-        .map_err(CameraError::CoolingFailed)?;
-        Ok(())
+        self.adapter().1.set_target_temperature(temp_c)
     }
 
     fn set_cooler(&mut self, enabled: bool) -> CameraResult<()> {
-        if !self.info.has_cooler {
-            return Err(CameraError::ParameterNotSupported("cooler".to_string()));
-        }
-        catch_ffi_panic("ZWO::set_cooler", || self.camera.set_cooler(enabled))
-            .map_err(CameraError::from)?
-            .map_err(CameraError::CoolingFailed)
+        self.adapter().1.set_cooler(enabled)
     }
 
     fn set_dew_heater(&mut self, enabled: bool, _power: i32) -> CameraResult<()> {
@@ -299,8 +292,8 @@ impl Camera for ZwoCamera {
     }
 
     fn capture(&mut self, config: &CaptureConfig) -> CameraResult<RawFrame> {
-        let Self { camera, info, exposure } = self;
-        exposure.capture(&mut ZwoExposure { camera, info }, config)
+        let (exposure, mut sdk) = self.adapter();
+        exposure.capture(&mut sdk, config)
     }
 
     fn invalidate_config_cache(&mut self) {
@@ -308,8 +301,8 @@ impl Camera for ZwoCamera {
     }
 
     fn end_stream(&mut self) {
-        let Self { camera, info, exposure } = self;
-        exposure.end_stream(&mut ZwoExposure { camera, info });
+        let (exposure, mut sdk) = self.adapter();
+        exposure.end_stream(&mut sdk);
     }
 
     fn cancel(&self) {
@@ -386,34 +379,27 @@ impl SdkExposure for ZwoExposure<'_> {
             message: format!("Failed to set ROI: {}", e),
         })?;
 
-        if self.info.has_cooler {
-            if config.cooler_enabled {
-                if let Some(temp) = config.target_temp_c {
-                    let result = catch_ffi_panic("ZWO::set_temperature", || {
-                        self.camera.set_temperature(temp as f32)
-                    });
-                    match result {
-                        Ok(Ok(_)) => {}
-                        Ok(Err(e)) => {
-                            tracing::warn!(error = ?e, target_temp_c = temp, "Failed to set target temperature")
-                        }
-                        Err(e) => tracing::warn!(error = %e, "Panic setting target temperature"),
-                    }
-                }
-            }
-            let result = catch_ffi_panic("ZWO::set_cooler", || {
-                self.camera.set_cooler(config.cooler_enabled)
-            });
-            match result {
-                Ok(Ok(_)) => {}
-                Ok(Err(e)) => {
-                    tracing::warn!(error = ?e, enabled = config.cooler_enabled, "Failed to set cooler state")
-                }
-                Err(e) => tracing::warn!(error = %e, "Panic setting cooler state"),
-            }
-        }
-
         Ok(())
+    }
+
+    fn set_target_temperature(&mut self, temp_c: f64) -> CameraResult<()> {
+        if !self.info.has_cooler {
+            return Err(CameraError::ParameterNotSupported("cooler".to_string()));
+        }
+        catch_ffi_panic("ZWO::set_temperature", || {
+            self.camera.set_temperature(temp_c as f32)
+        })
+        .map_err(CameraError::from)?
+        .map_err(CameraError::CoolingFailed)
+    }
+
+    fn set_cooler(&mut self, enabled: bool) -> CameraResult<()> {
+        if !self.info.has_cooler {
+            return Err(CameraError::ParameterNotSupported("cooler".to_string()));
+        }
+        catch_ffi_panic("ZWO::set_cooler", || self.camera.set_cooler(enabled))
+            .map_err(CameraError::from)?
+            .map_err(CameraError::CoolingFailed)
     }
 
     fn start(&mut self, acquisition: Acquisition) -> CameraResult<()> {

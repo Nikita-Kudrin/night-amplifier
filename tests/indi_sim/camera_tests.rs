@@ -272,6 +272,26 @@ async fn cooling_reaches_the_driver_and_is_reported_as_it_says() {
     watcher.wait_for(CCD, "not cooling", READY_WITHIN, cooler_is(false)).await;
 }
 
+/// A capture owns the handle, so a ramp's setpoints reach the driver through its config.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "needs indiserver (indi-bin)"]
+async fn a_camera_cools_while_it_captures() {
+    let sim = IndiSim::with(&[Driver::Ccd]).await;
+    let mut camera = opened(&sim).await;
+    let started_at = camera.status().unwrap().temperature_c;
+
+    let deadline = Instant::now() + Duration::from_secs(20);
+    for step in 1.. {
+        let setpoint = started_at - f64::from(step.min(4));
+        camera.capture(&snap(100_000).with_target_temp(setpoint)).unwrap();
+        let temperature_c = camera.status().unwrap().temperature_c;
+        if (temperature_c - (started_at - 4.0)).abs() < 0.01 {
+            break;
+        }
+        assert!(Instant::now() < deadline, "at {temperature_c} °C, from {started_at}");
+    }
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "needs indiserver (indi-bin)"]
 async fn thirty_short_exposures_in_a_row() {
