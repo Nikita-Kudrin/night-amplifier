@@ -372,6 +372,9 @@ the server sends no display text the UI does not show.
 - **Vendor SDKs are dlopen'd, never linked or shipped**: an unused `#[link]` breaks every build without that SDK,
   and QHY grants no redistribution. QHY/ToupTek/SVBony bind eagerly, since a lazy unresolved symbol kills the
   process at first call. C `long` is 32-bit on Windows, widen with `i64::from`.
+  Calls go through `sdk_call`, `sdk_setting` or `sdk_reading`; "no frame yet" is told by code (`WaitError`), never by
+  text. ZWO's and ToupTek's handles take their function table, so a test scripts one (`sdk::fake`) and reads what it
+  was sent (`call_log`).
 - **Guide camera is one thread, not the pipeline**: nothing stacked/queued, started by `connect` so solving/preview
   work *while* framing. Post-processing runs only while `guide_stream.has_viewers()`; solving/raw saving sit above
   both early exits. Raw saving is a debug-mode diagnostic (`saves_guide_raw_frames(state.debug_mode())`): outside
