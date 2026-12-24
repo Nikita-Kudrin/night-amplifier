@@ -65,7 +65,7 @@ A few rejected frames are normal. The first six are judged again together: the b
 
 ## Saving raw frames
 
-**Settings → Storage → Save Raw Frames**, per mode (all off): keeps every sub, to stack again in other software. Deep Sky/Comet: one 16-bit FITS per sub. Planetary: one SER per session.
+**Settings → Storage → Save Raw Frames**, per mode (all off): keeps every sub, to stack again in other software. Deep Sky/Comet: one 16-bit FITS per sub, whose header names a colour camera's Bayer pattern so other software debayers it right. Planetary: one SER per session.
 
 Saved to `captures/raw/<time>-<mode>/`. Live view at short exposures creates many files fast; frames are dropped rather than slowing capture.
 
