@@ -464,12 +464,7 @@ impl Camera for SimulatedCamera {
         }
 
         let area = frame.width() * frame.height();
-        let required_len = area
-            * match config.format {
-                ImageFormat::Rgb24 => 3,
-                ImageFormat::Raw16 => 2,
-                ImageFormat::Raw8 => 1,
-            };
+        let required_len = area * config.format.bytes_per_pixel();
         let mut buffer = self.buffer_pool.get(required_len);
 
         // `Frame` is planar; every format below is interleaved or single-channel, so a
@@ -550,6 +545,7 @@ pub fn create_camera_info(
         is_usb3: true,
         bit_depth: 16,
         supported_bins: vec![1],
+        frame_step: (1, 1),
         supported_formats: vec![ImageFormat::Raw16],
         min_exposure_us: 1,
         max_exposure_us: 3_600_000_000,

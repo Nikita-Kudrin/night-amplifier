@@ -362,16 +362,9 @@ impl SdkExposure for ZwoExposure<'_> {
                 message: format!("Failed to set image format: {}", e),
             })?;
 
-        let (x, y, w, h) = if let Some((x, y, w, h)) = config.roi {
-            (x as i32, y as i32, w as i32, h as i32)
-        } else {
-            let width = (self.info.max_width / config.bin as u32) as i32;
-            let height = (self.info.max_height / config.bin as u32) as i32;
-            (0, 0, width, height)
-        };
-
+        let (x, y, w, h) = config.frame_window(self.info);
         catch_ffi_panic("ZWO::set_roi", || {
-            self.camera.set_roi(x, y, w, h, config.bin as i32)
+            self.camera.set_roi(x as i32, y as i32, w as i32, h as i32, config.bin as i32)
         })
         .map_err(CameraError::from)?
         .map_err(|e| CameraError::SdkError {
@@ -428,13 +421,7 @@ impl SdkExposure for ZwoExposure<'_> {
     }
 
     fn frame_len(&mut self, config: &CaptureConfig) -> CameraResult<usize> {
-        let (width, height) = config.frame_dimensions(self.info);
-        let (channels, bytes_per_channel) = match config.format {
-            ImageFormat::Raw8 => (1, 1),
-            ImageFormat::Raw16 => (1, 2),
-            ImageFormat::Rgb24 => (3, 1),
-        };
-        Ok((width * height * channels * bytes_per_channel) as usize)
+        Ok(config.frame_bytes(self.info))
     }
 
     fn poll(&mut self, progress: &Progress, buffer: &mut [u8]) -> Poll {

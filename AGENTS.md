@@ -392,7 +392,8 @@ the server sends no display text the UI does not show.
   (apply, start, abort, poll, plus its quirks) and the loop owns re-apply, stream/single switching, cancel and stall.
   It sends a config's cooler setting apart from the rest, the stream left running, and retries a refused one every
   2 s: a capture or guide loop holds the handle, so its config is the only way a ramp step reaches the camera, and
-  four of six backends once left it out.
+  four of six backends once left it out. A frame's size comes from `CaptureConfig::frame_dimensions` alone, cut to
+  the SDK's `CameraInfo::frame_step`: half of an ASI2600's 6248 is 3124, which ZWO refuses.
   The stall clock starts on entering `capture`, re-apply included (`CaptureConfig::stall_budget` says why). A stream
   is always stopped *before* a config is applied — SVBony's header demands it for the ROI, ToupTek's for the
   resolution — and when a loop hands its handle back (`Camera::end_stream`, bounded in

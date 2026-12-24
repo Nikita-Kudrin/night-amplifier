@@ -76,36 +76,14 @@ pub fn apply_config(
         message: format!("Failed to set image format: {:?}", e),
     })?;
 
-    // Set ROI or full frame
-    if let Some((x, y, w, h)) = config.roi {
-        let roi = Roi {
-            start_x: x,
-            start_y: y,
-            width: w,
-            height: h,
-        };
-        catch_ffi_panic("PlayerOne::set_roi", || camera.set_roi(&roi))
-            .map_err(CameraError::from)?
-            .map_err(|e| CameraError::SdkError {
-                code: -1,
-                message: format!("Failed to set ROI: {:?}", e),
-            })?;
-    } else {
-        let width = info.max_width / config.bin as u32;
-        let height = info.max_height / config.bin as u32;
-        let roi = Roi {
-            start_x: 0,
-            start_y: 0,
-            width,
-            height,
-        };
-        catch_ffi_panic("PlayerOne::set_roi", || camera.set_roi(&roi))
-            .map_err(CameraError::from)?
-            .map_err(|e| CameraError::SdkError {
-                code: -1,
-                message: format!("Failed to set image size: {:?}", e),
-            })?;
-    }
+    let (start_x, start_y, width, height) = config.frame_window(info);
+    let roi = Roi { start_x, start_y, width, height };
+    catch_ffi_panic("PlayerOne::set_roi", || camera.set_roi(&roi))
+        .map_err(CameraError::from)?
+        .map_err(|e| CameraError::SdkError {
+            code: -1,
+            message: format!("Failed to set ROI: {:?}", e),
+        })?;
 
     if !info.sensor_modes.is_empty() {
         apply_sensor_mode(camera, config, info);
@@ -224,15 +202,7 @@ impl SdkExposure for PlayerOneExposure<'_> {
     }
 
     fn frame_len(&mut self, config: &CaptureConfig) -> CameraResult<usize> {
-        let (width, height) = config.frame_dimensions(self.info);
-        let bytes_per_pixel = match config.format {
-            ImageFormat::Raw8 => 1,
-            ImageFormat::Raw16 => 2,
-            ImageFormat::Rgb24 => 3,
-        };
-        Ok((width as usize)
-            .saturating_mul(height as usize)
-            .saturating_mul(bytes_per_pixel))
+        Ok(config.frame_bytes(self.info))
     }
 
     fn poll(&mut self, progress: &Progress, buffer: &mut [u8]) -> Poll {

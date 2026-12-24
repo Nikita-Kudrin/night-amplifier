@@ -334,12 +334,7 @@ impl SdkExposure for TouptekExposure<'_> {
                 code: -1,
                 message: format!("Failed to get resolution: {}", e),
             })?;
-        let bytes_per_pixel = match config.format {
-            ImageFormat::Raw16 => 2usize,
-            ImageFormat::Raw8 => 1,
-            ImageFormat::Rgb24 => 3,
-        };
-        Ok((w as u32 as usize) * (h as u32 as usize) * bytes_per_pixel)
+        Ok((w as u32 as usize) * (h as u32 as usize) * config.format.bytes_per_pixel())
     }
 
     fn poll(&mut self, progress: &Progress, buffer: &mut [u8]) -> Poll {
@@ -483,6 +478,7 @@ fn build_camera_info_from_device(dev: &ToupcamDeviceV2, id: i32) -> Option<Camer
         is_usb3: (flag & TOUPCAM_FLAG_USB30 as u64) != 0,
         bit_depth,
         supported_bins,
+        frame_step: (1, 1), // the size is the SDK's own, read back before each frame
         supported_formats,
         min_exposure_us: 1,
         max_exposure_us: 2_000_000_000,

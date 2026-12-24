@@ -389,14 +389,6 @@ fn apply_capture_config(
     Ok(())
 }
 
-/// The sensor window `config` reads out: its ROI, or the whole binned sensor.
-fn frame_window(config: &CaptureConfig, info: &CameraInfo) -> (u32, u32, u32, u32) {
-    let bin = config.bin as u32;
-    config
-        .roi
-        .unwrap_or((0, 0, info.max_width / bin, info.max_height / bin))
-}
-
 fn bit_depth(config: &CaptureConfig) -> u32 {
     match config.format {
         ImageFormat::Raw8 | ImageFormat::Rgb24 => 8,
@@ -416,7 +408,7 @@ impl SdkExposure for QhyExposure<'_> {
     }
 
     fn apply(&mut self, config: &CaptureConfig) -> CameraResult<()> {
-        apply_capture_config(self.camera, config, frame_window(config, self.info))
+        apply_capture_config(self.camera, config, config.frame_window(self.info))
     }
 
     fn set_target_temperature(&mut self, temp_c: f64) -> CameraResult<()> {
@@ -479,12 +471,7 @@ impl SdkExposure for QhyExposure<'_> {
     }
 
     fn frame_len(&mut self, config: &CaptureConfig) -> CameraResult<usize> {
-        let (_, _, w, h) = frame_window(config, self.info);
-        let mut len = (w * h * (bit_depth(config) / 8)) as usize;
-        if self.info.sensor_type == SensorType::Color && config.format == ImageFormat::Rgb24 {
-            len *= 3;
-        }
-        Ok(len)
+        Ok(config.frame_bytes(self.info))
     }
 
     fn poll(&mut self, progress: &Progress, buffer: &mut [u8]) -> Poll {
