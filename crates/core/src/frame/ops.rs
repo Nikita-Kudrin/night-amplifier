@@ -77,6 +77,25 @@ impl Frame {
         }
     }
 
+    /// One value per pixel out of its three channels. In parallel: every star detection starts
+    /// with one of these, and on one core it was 24.9 ms of a 137 ms stacking iteration on a
+    /// 3008x3008 frame.
+    pub fn project_rgb(&self, weigh: impl Fn(f32, f32, f32) -> f32 + Sync) -> Vec<f32> {
+        let (r, g, b) = self.planes();
+        let chunk = crate::parallel::balanced_chunk_len(self.pixel_count());
+        let mut out = vec![0.0f32; self.pixel_count()];
+        out.par_chunks_mut(chunk)
+            .zip(r.par_chunks(chunk))
+            .zip(g.par_chunks(chunk))
+            .zip(b.par_chunks(chunk))
+            .for_each(|(((out, r), g), b)| {
+                for (((out, &r), &g), &b) in out.iter_mut().zip(r).zip(g).zip(b) {
+                    *out = weigh(r, g, b);
+                }
+            });
+        out
+    }
+
     /// Converts the frame to 8-bit output using Rayon parallelism.
     ///
     /// `Frame` is planar; this output is **interleaved** for 3-channel frames, which

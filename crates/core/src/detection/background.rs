@@ -1,4 +1,4 @@
-use crate::statistics::MAD_TO_SIGMA;
+use crate::statistics::{fast_median, MAD_TO_SIGMA};
 
 /// Background statistics for the image
 #[derive(Debug, Clone, Copy)]
@@ -21,10 +21,9 @@ impl BackgroundStats {
         let step = data.len() / sample_size;
 
         let mut sample: Vec<f32> = data.iter().step_by(step.max(1)).copied().collect();
-        sample.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-
-        let median = compute_median(&sample);
-        let sigma = compute_mad_sigma(&sample, median);
+        let median = fast_median(&mut sample);
+        sample.iter_mut().for_each(|v| *v = (*v - median).abs());
+        let sigma = (fast_median(&mut sample) * MAD_TO_SIGMA).max(1e-6);
         let threshold = median + sigma_threshold * sigma;
 
         Self {
@@ -33,23 +32,6 @@ impl BackgroundStats {
             threshold,
         }
     }
-}
-
-fn compute_median(sorted_sample: &[f32]) -> f32 {
-    let len = sorted_sample.len();
-    if len.is_multiple_of(2) {
-        (sorted_sample[len / 2 - 1] + sorted_sample[len / 2]) / 2.0
-    } else {
-        sorted_sample[len / 2]
-    }
-}
-
-fn compute_mad_sigma(sorted_sample: &[f32], median: f32) -> f32 {
-    let mut deviations: Vec<f32> = sorted_sample.iter().map(|&v| (v - median).abs()).collect();
-    deviations.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-
-    let mad = compute_median(&deviations);
-    (mad * MAD_TO_SIGMA).max(1e-6)
 }
 
 #[cfg(test)]
@@ -63,5 +45,28 @@ mod tests {
 
         assert!((stats.median - 0.1).abs() < 0.01);
         assert!(stats.sigma < 0.01);
+    }
+
+    /// The median and the MAD of a full sort, bit for bit, for odd and even samples alike.
+    #[test]
+    fn the_selection_agrees_with_a_sort() {
+        let mut seed = 77u32;
+        for len in [1usize, 2, 5, 4095, 4096, 30_001] {
+            let data: Vec<f32> = (0..len)
+                .map(|_| {
+                    seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+                    (seed >> 8) as f32 / 16_777_216.0
+                })
+                .collect();
+            let middle = |mut v: Vec<f32>| {
+                v.sort_by(f32::total_cmp);
+                if v.len().is_multiple_of(2) { (v[v.len() / 2 - 1] + v[v.len() / 2]) / 2.0 } else { v[v.len() / 2] }
+            };
+            let median = middle(data.clone());
+            let spread = middle(data.iter().map(|v| (v - median).abs()).collect());
+            let stats = BackgroundStats::estimate(&data, 5.0);
+            assert_eq!(stats.median, median, "{len} samples");
+            assert_eq!(stats.sigma, (spread * MAD_TO_SIGMA).max(1e-6), "{len} samples");
+        }
     }
 }

@@ -29,26 +29,12 @@ pub fn compute_quality(frame: &Frame, metric: QualityMetric) -> f32 {
     }
 }
 
-/// Converts frame to luminance values
+/// Rec. 709 luminance per pixel; anything but a colour frame gives its first plane.
 pub fn frame_to_luminance(frame: &Frame) -> Vec<f32> {
-    let channels = frame.channels();
-    let pixels = frame.width() * frame.height();
-
-    if channels == 1 {
-        return frame.data()[..pixels].to_vec();
+    match frame.channels() {
+        3 => frame.project_rgb(luminance),
+        _ => frame.channel_data(0).to_vec(),
     }
-
-    if channels < 3 {
-        // Not a colour frame in any meaningful sense; use the first plane.
-        return frame.channel_data(0).to_vec();
-    }
-
-    // Rec. 709 luminance. Planar layout makes this three streaming reads and one
-    // write, instead of the strided gather the interleaved version needed.
-    let (r, g, b) = frame.planes();
-    (0..pixels)
-        .map(|i| luminance(r[i], g[i], b[i]))
-        .collect()
 }
 
 /// Computes Laplacian variance (sharpness metric)

@@ -123,14 +123,9 @@ pub(crate) fn compute_mad_in_place_simd(values: &mut [f32], median: f32) {
     });
 }
 
-/// The `n`-th smallest value, by selection, reordering `values`.
-///
-/// The counterpart to [`fast_median`] for per-frame estimators wanting one order
-/// statistic. [`fast_median`] `par_sort_unstable`s anything from 4096 elements up; a
-/// render stage calling it a dozen times a frame pays for a dozen full sorts — measured
-/// at 65 536 samples, 0.30 ms vs 0.075 ms here (0.010 ms at 16 384). `denoise::wavelet`
-/// and `render::black_point` are that shape: wavelet's 1440² pass is 14.2 ms with
-/// `fast_median` vs 10.6 ms with this. Returns `0.0` for an empty slice, clamps `n`.
+/// The `n`-th smallest value, by selection, reordering `values`: an order statistic never
+/// needs the sort, which cost a render stage 0.30 ms against 0.075 at 65 536 samples.
+/// Returns `0.0` for an empty slice, clamps `n`.
 #[inline]
 pub fn select_nth(values: &mut [f32], n: usize) -> f32 {
     if values.is_empty() {
@@ -143,20 +138,16 @@ pub fn select_nth(values: &mut [f32], n: usize) -> f32 {
     values[n]
 }
 
-/// Median by selection, reordering `values`. See [`select_nth`] for why this exists
-/// beside [`fast_median`].
+/// The middle element by selection, the upper of the two for an even length: what the
+/// wavelet and black point estimators have always used. [`fast_median`] averages the two.
 #[inline]
 pub fn select_median(values: &mut [f32]) -> f32 {
     select_nth(values, values.len() / 2)
 }
 
-/// [`fast_median`]'s value — the middle element, or the mean of the two middle elements
-/// for an even length — by selection rather than a sort.
-///
-/// For a per-frame estimator that has always reported [`fast_median`]'s definition, where
-/// [`select_median`]'s upper middle would move its output: the two agree bit for bit.
-/// `compute_image_stats` is that caller — it runs on every rendered frame.
-pub(crate) fn median_by_selection(values: &mut [f32]) -> f32 {
+/// The middle element, or the mean of the two middle ones for an even length, by selection,
+/// reordering `values`. `0.0` for an empty slice.
+pub fn fast_median(values: &mut [f32]) -> f32 {
     let len = values.len();
     if len == 0 {
         return 0.0;
@@ -170,33 +161,10 @@ pub(crate) fn median_by_selection(values: &mut [f32]) -> f32 {
     (lower + upper) / 2.0
 }
 
-/// Fast median computation using partial sort or parallel full sort
-///
-/// Uses `select_nth_unstable` for small arrays and Rayon's `par_sort_unstable_by`
-/// for large arrays to utilize multiple cores.
-#[inline]
-pub fn fast_median(values: &mut [f32]) -> f32 {
-    let len = values.len();
-    if len < 4096 {
-        return median_by_selection(values);
-    }
-
-    let mid = len / 2;
-    let compare = |a: &f32, b: &f32| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Greater);
-    // Parallel full sort for large arrays
-    values.par_sort_unstable_by(compare);
-    if len % 2 == 1 {
-        values[mid]
-    } else {
-        (values[mid - 1] + values[mid]) / 2.0
-    }
-}
-
 /// Median of a mutable slice by O(N) selection, the mean of the two middle elements for
 /// an even length.
 ///
-/// Distinct from [`fast_median`], which orders NaN differently and switches to a sort above
-/// 4096 elements. The background model's node sampling (Pro) and Push-To's settling have
+/// Distinct from [`fast_median`], which orders NaN differently. The background model's node sampling (Pro) and Push-To's settling have
 /// always used this one; the two are not interchangeable.
 pub fn median(values: &mut [f32]) -> f32 {
     if values.is_empty() {

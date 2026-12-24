@@ -3,67 +3,25 @@
 //! both edited identically during the planar migration — the point at which
 //! duplication stops being harmless.
 //!
-//! Distinct from `planetary::quality::frame_to_luminance` (Rec. 709 weights): star
+//! Distinct from `planetary::frame_to_luminance` (Rec. 709 weights): star
 //! detection wants a flat channel average so a red-heavy field isn't down-weighted
 //! relative to a green-heavy one.
 
 use crate::error::Result;
 use crate::frame::Frame;
-use rayon::prelude::*;
 
-/// Mean of all channels per pixel. Planar layout makes this one pass (`channels`
-/// streaming reads, one write) vs. interleaved's strided gather or the first planar
-/// version's read-modify-write passes.
-///
-/// Parallel: every `StarDetector::detect` starts here, and a plain `.map().collect()`
-/// measured **24.9ms** of a 137ms `stacking_iteration` on a 3008x3008 frame (one core
-/// streaming 108MB, nineteen idle) — the largest serial section in the stacking
-/// thread. Allocated once, written via `par_chunks_mut` not `collect`ed; `pub` since the Pro plate solver must match this projection before ASTAP (Rec. 709 would down-weight red-heavy fields).
+/// Mean of all channels per pixel. `pub` since the Pro plate solver must match this projection
+/// before ASTAP (Rec. 709 would down-weight red-heavy fields).
 pub fn mean_luminance(frame: &Frame) -> Vec<f32> {
-    let pixel_count = frame.pixel_count();
     let channels = frame.channels();
-    let data = frame.data();
-
-    // Already contiguous: `to_vec` is a memcpy, and rayon cannot beat one.
-    if channels == 1 {
-        return data[..pixel_count].to_vec();
-    }
-
     let inv_channels = 1.0 / channels as f32;
-    let chunk = crate::parallel::balanced_chunk_len(pixel_count);
-    let mut out = vec![0.0f32; pixel_count];
-
-    if channels == 3 {
-        let (r, g, b) = frame.planes();
-        out.par_chunks_mut(chunk)
-            .enumerate()
-            .for_each(|(block, dest)| {
-                let base = block * chunk;
-                let (r, g, b) = (
-                    &r[base..base + dest.len()],
-                    &g[base..base + dest.len()],
-                    &b[base..base + dest.len()],
-                );
-                for (i, slot) in dest.iter_mut().enumerate() {
-                    *slot = (r[i] + g[i] + b[i]) * inv_channels;
-                }
-            });
-        return out;
+    match channels {
+        1 => frame.data().to_vec(),
+        3 => frame.project_rgb(|r, g, b| (r + g + b) * inv_channels),
+        _ => (0..frame.pixel_count())
+            .map(|i| (0..channels).map(|c| frame.channel_data(c)[i]).sum::<f32>() * inv_channels)
+            .collect(),
     }
-
-    out.par_chunks_mut(chunk)
-        .enumerate()
-        .for_each(|(block, dest)| {
-            let base = block * chunk;
-            for (i, slot) in dest.iter_mut().enumerate() {
-                let mut sum = 0.0;
-                for c in 0..channels {
-                    sum += data[c * pixel_count + base + i];
-                }
-                *slot = sum * inv_channels;
-            }
-        });
-    out
 }
 
 /// A single-channel `Frame` holding [`mean_luminance`].
@@ -140,8 +98,7 @@ mod tests {
 
     /// Sizes chosen so the chunking cannot divide evenly: `balanced_chunk_len` has a
     /// 8192 floor, so anything under that is one chunk, and the larger sizes straddle it
-    /// with a short trailing chunk. Channel counts hit all three arms — the mono memcpy,
-    /// the fused RGB arm, and the general ladder.
+    /// with a short trailing chunk. Channel counts hit all three arms.
     #[test]
     fn parallel_matches_the_sequential_projection() {
         let mut seed = 0x9E37_79B9u32;
