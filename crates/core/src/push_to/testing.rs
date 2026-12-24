@@ -1,9 +1,25 @@
 //! A Push-To plugin tests script: every frame it is offered solves to the position the test
-//! set, unless it was told to be quiet.
+//! set, unless it was told to be quiet. And a port that keeps what a plugin reports.
 
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use super::*;
+
+/// Every event a plugin emits, in order.
+#[derive(Default)]
+pub struct RecordedEvents(Mutex<Vec<PushToEvent>>);
+
+impl RecordedEvents {
+    pub fn all(&self) -> Vec<PushToEvent> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+}
+
+impl PushToEvents for RecordedEvents {
+    fn emit(&self, event: PushToEvent) {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).push(event);
+    }
+}
 
 #[derive(Default)]
 struct Inner {
@@ -101,14 +117,6 @@ impl PushToSolverPlugin for FakePushTo {
         Ok(())
     }
 
-    async fn get_direction(&self) -> Option<PushToDirectionResponse> {
-        None
-    }
-
-    async fn set_fov(&self, _: f32) -> PushToResult<()> {
-        Ok(())
-    }
-
     async fn set_telescope_settings(&self, _: TelescopeSettings) -> PushToResult<()> {
         Ok(())
     }
@@ -136,10 +144,6 @@ fn entry(position: (f64, f64)) -> CatalogEntryResponse {
 impl PushToCatalogPlugin for FakePushTo {
     async fn search_catalog(&self, _: &str, _: usize) -> Vec<CatalogEntryResponse> {
         vec![entry((10.68, 41.27))]
-    }
-
-    async fn get_catalog_by_type(&self, _: &str) -> Vec<CatalogEntryResponse> {
-        Vec::new()
     }
 
     async fn set_target_by_name(&self, name: &str) -> PushToResult<CatalogEntryResponse> {

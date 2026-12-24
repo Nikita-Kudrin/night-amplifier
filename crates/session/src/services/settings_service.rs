@@ -294,10 +294,7 @@ pub(crate) fn apply(
     set_present!(request => settings; comet_roi, planetary_roi, last_camera_name);
 
     let profile = profile.sanitized();
-    match target.role {
-        CameraRole::Main => profile.apply_to(settings),
-        CameraRole::Guide => settings.guide_camera = profile.clone(),
-    }
+    settings.set_profile(target.role, &profile);
     // Remembered against the camera itself, so reconnecting restores what the user set.
     if let Some(key) = &target.profile_key {
         settings.camera_profiles.insert(key.clone(), profile);

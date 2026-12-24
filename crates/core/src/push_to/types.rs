@@ -84,6 +84,10 @@ pub struct PushToDirectionResponse {
     pub solved_camera: Option<String>,
 }
 
+/// Nearer to the target than this is on it: where Push-To's arrow gives way to "On Target"
+/// ([`DirectionHint::OnTarget`]) and a GoTo stops correcting.
+pub const ON_TARGET_DEG: f64 = 0.1;
+
 /// A push direction's compass label, in the celestial frame; the wire spells it `N`…`NW`,
 /// and `OK` when on target.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

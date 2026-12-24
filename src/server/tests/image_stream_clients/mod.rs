@@ -39,7 +39,7 @@ pub(super) struct TestServer {
     pub addr: SocketAddr,
 }
 
-/// The real WebSocket routes and the real settings endpoint, over loopback.
+/// The real WebSocket and API routes, over loopback.
 ///
 /// Both families start at 1440p rather than the Native default: against a 3008² frame
 /// that is a size of its own, so a family left at it is told apart from one resized to
@@ -52,20 +52,7 @@ pub(super) async fn start_server() -> TestServer {
     });
     let app = axum::Router::new()
         .nest("/ws", crate::server::ws::routes())
-        .route(
-            "/api/settings",
-            axum::routing::get(crate::server::api::settings::get_settings)
-                .post(crate::server::api::settings::update_settings),
-        )
-        .route(
-            "/api/view/camera",
-            axum::routing::put(crate::server::api::cameras::select_viewed_camera),
-        )
-        .route(
-            "/api/streams/viewers",
-            axum::routing::get(crate::server::api::streams::get_stream_viewers),
-        )
-
+        .nest("/api", crate::server::api::create_router())
         .with_state(Arc::clone(&state));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();

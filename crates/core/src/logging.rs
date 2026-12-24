@@ -20,9 +20,7 @@ use tracing_subscriber::util::SubscriberInitExt;
 use tracing_subscriber::{fmt, EnvFilter};
 
 #[cfg(feature = "telemetry")]
-use crate::telemetry::{create_telemetry_layer, TelemetryConfig};
-#[cfg(feature = "telemetry")]
-use opentelemetry_sdk::trace::SdkTracerProvider;
+use crate::telemetry::{TelemetryConfig, TelemetryGuard};
 
 /// Logging configuration
 #[derive(Debug, Clone)]
@@ -158,18 +156,7 @@ impl LogConfig {
 pub struct LogGuard {
     _guards: Vec<WorkerGuard>,
     #[cfg(feature = "telemetry")]
-    telemetry_provider: Option<SdkTracerProvider>,
-}
-
-#[cfg(feature = "telemetry")]
-impl Drop for LogGuard {
-    fn drop(&mut self) {
-        if let Some(provider) = self.telemetry_provider.take() {
-            if let Err(e) = provider.shutdown() {
-                eprintln!("Error shutting down telemetry provider: {:?}", e);
-            }
-        }
-    }
+    _telemetry: Option<TelemetryGuard>,
 }
 
 /// Span fields for the log file.
@@ -284,20 +271,16 @@ pub fn init_logging(config: LogConfig) -> Result<LogGuard, LoggingError> {
 
     // OpenTelemetry layer (when feature is enabled)
     #[cfg(feature = "telemetry")]
-    let (telemetry_layer, telemetry_provider) = {
-        if let Some(ref telemetry_config) = config.telemetry {
-            match create_telemetry_layer(telemetry_config) {
-                Ok(Some((layer, provider))) => (Some(layer), Some(provider)),
-                Ok(None) => (None, None),
-                Err(e) => {
-                    eprintln!("Warning: Failed to initialize telemetry: {}", e);
-                    (None, None)
-                }
-            }
-        } else {
-            (None, None)
-        }
-    };
+    let (telemetry_layer, telemetry_guard) = config
+        .telemetry
+        .as_ref()
+        .and_then(|telemetry| {
+            crate::telemetry::start(telemetry).unwrap_or_else(|e| {
+                eprintln!("Warning: Failed to initialize telemetry: {}", e);
+                None
+            })
+        })
+        .unzip();
 
     // Initialize the subscriber with all layers
     #[cfg(feature = "telemetry")]
@@ -326,7 +309,7 @@ pub fn init_logging(config: LogConfig) -> Result<LogGuard, LoggingError> {
     Ok(LogGuard {
         _guards: guards,
         #[cfg(feature = "telemetry")]
-        telemetry_provider,
+        _telemetry: telemetry_guard,
     })
 }
 

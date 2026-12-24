@@ -20,11 +20,9 @@ fn auto_crop(server: &TestServer, on: bool) {
 /// test holding the process-wide slot.
 async fn snapshot_size(server: &TestServer) -> (u32, u32) {
     use tower::ServiceExt;
-    let router = axum::Router::new()
-        .route("/snapshot", axum::routing::get(crate::server::api::eyepiece::get_snapshot))
-        .with_state(Arc::clone(&server.state));
+    let router = super::super::helpers::create_test_router(Arc::clone(&server.state));
     for _ in 0..100 {
-        let request = axum::http::Request::get("/snapshot").body(axum::body::Body::empty()).unwrap();
+        let request = axum::http::Request::get("/api/eyepiece/snapshot").body(axum::body::Body::empty()).unwrap();
         let response = router.clone().oneshot(request).await.unwrap();
         if response.status() == axum::http::StatusCode::SERVICE_UNAVAILABLE {
             tokio::time::sleep(Duration::from_millis(20)).await;

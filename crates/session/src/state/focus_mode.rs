@@ -128,10 +128,7 @@ impl super::AppState {
             .settings
             .update(|settings| leave_if_conflicting(settings, capture_state, &self.plugins));
         if left {
-            self.save_settings();
-            let _ = self
-                .events
-                .send(crate::events::ServerEvent::SettingsUpdated);
+            self.publish_settings();
         }
         left
     }

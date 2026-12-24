@@ -400,6 +400,14 @@ impl CaptureSettings {
         }
     }
 
+    /// Write `profile` into the live fields that belong to `role`.
+    pub fn set_profile(&mut self, role: super::CameraRole, profile: &CameraCaptureProfile) {
+        match role {
+            super::CameraRole::Main => profile.apply_to(self),
+            super::CameraRole::Guide => self.guide_camera = profile.clone(),
+        }
+    }
+
     /// Build a capture config from one camera's hardware profile plus the
     /// session-wide fields (simulator preload) both cameras share.
     pub fn to_capture_config_with(

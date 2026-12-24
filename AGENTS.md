@@ -88,7 +88,8 @@ When designing new features or refactoring, adhere to the following architectura
   `render::denoise::DenoiseSettings` — and the session maps them to `ServerEvent`. Pro never imports `server`, and
   `session` only in tests.
 - Errors at a boundary are typed: plugin traits return `StackError`/`PushToError`, `LiveStacker` a `LiveStackError`,
-  use cases an `ApiError` (Push-To's a `PushToError`), and the server maps each to HTTP once (`HttpStatus`). Routes used to pick
+  use cases an `ApiError` (Push-To's a `PushToError`), and the server maps each to HTTP once
+  (`HttpStatus`; a handler answers `ApiReply` and hands errors on with `?`). Routes used to pick
   their own status, so a missing Push-To plugin was a 404 on one route and a 500 on the next; it is 403 everywhere.
 - `AppState` is aggregates that keep their locks private (`CameraRoster`, `CaptureControl`, `SessionStats`,
   `SettingsStore`, `CaptureResume`, `PushToState`): std locks never held across an `await`, so capture threads read
@@ -253,7 +254,7 @@ Routes (`server/api/mod.rs` is the source of truth; 🔒 = needs the Pro plugin,
 | INDI / sim   | `indi/test`·`detect` POST, `simulator/configure` POST, `simulator/config`, `simulator/{index}` DELETE |
 | Capture      | `capture/start`·`stop` POST, `capture/status`, `eyepiece/snapshot`, `streams/viewers`             |
 | Settings     | `settings` GET/POST, `settings/reset` POST, `settings/stacking-types`                             |
-| Push-To 🔒   | `push-to/status`·`direction`, `push-to/target` POST/DELETE, `push-to/cancel`·`config` POST, `push-to/catalog/{search,messier,ngc,ic}` |
+| Push-To 🔒   | `push-to/status`, `push-to/target` POST/DELETE, `push-to/cancel`·`config` POST, `push-to/catalog/search` |
 | Mount 🔒     | `mount/status`·`devices`, `mount/connect`·`disconnect`·`stop`·`unpark`·`site` POST; a GoTo is `push-to/target` |
 | Installs 🔒  | `astap/status`·`databases`, `astap/install` POST, `catalog/status`, `catalog/install` POST         |
 

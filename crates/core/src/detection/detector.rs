@@ -33,7 +33,8 @@ impl StarDetector {
         resolution = %format!("{}x{}", frame.width(), frame.height()),
         channels = frame.channels(),
         sigma_threshold = self.config.sigma_threshold,
-        max_stars = ?self.config.max_stars
+        max_stars = ?self.config.max_stars,
+        stars_detected = tracing::field::Empty
     ))]
     pub fn detect(&self, frame: &Frame) -> Result<Vec<Star>> {
         let luminance = {
@@ -387,6 +388,23 @@ impl StarDetector {
 mod tests {
     use super::*;
     use crate::detection::tests::*;
+
+    /// A field the span does not declare is dropped when recorded, without a word.
+    #[test]
+    fn the_detection_span_says_how_many_stars_it_found() {
+        use tracing_subscriber::fmt::format::FmtSpan;
+
+        let log = tempfile::NamedTempFile::new().unwrap();
+        let writer = std::sync::Arc::new(log.reopen().unwrap());
+        let subscriber =
+            tracing_subscriber::fmt().with_writer(writer).with_ansi(false).with_span_events(FmtSpan::CLOSE).finish();
+        let stars = tracing::subscriber::with_default(subscriber, || {
+            StarDetector::new(DetectionConfig::default()).detect(&create_test_frame_with_stars()).unwrap()
+        });
+
+        let log = std::fs::read_to_string(log.path()).unwrap();
+        assert!(log.contains(&format!("stars_detected={}", stars.len())), "{log}");
+    }
 
     #[test]
     fn test_detect_synthetic_stars() {

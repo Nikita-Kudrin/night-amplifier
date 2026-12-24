@@ -8,6 +8,7 @@ use tokio::sync::broadcast;
 use tokio::time::Instant;
 
 use super::*;
+use crate::events::ServerEvent;
 use crate::services::{SettingsService, UpdateSettingsRequest};
 use crate::settings_persistence::SettingsPersistence;
 use crate::state::IndiDetectionConfig;

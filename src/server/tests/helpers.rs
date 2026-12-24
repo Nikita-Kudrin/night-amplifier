@@ -9,7 +9,6 @@ use std::sync::Arc;
 use tower::ServiceExt;
 
 use crate::camera::{CameraInfo, ImageFormat, SensorType};
-use crate::server::api::{cameras::*, capabilities::*, capture::*, settings::*};
 use crate::session::state::*;
 use crate::CfaPattern;
 
@@ -30,27 +29,10 @@ pub fn create_test_state_with_background() -> Arc<AppState> {
     Arc::new(state)
 }
 
-/// Create a test router with the given state
+/// The production API routes over `state`, at the paths clients use.
 pub fn create_test_router(state: Arc<AppState>) -> axum::Router {
-    use axum::routing::{get, post};
-
     axum::Router::new()
-        .route("/api/capabilities", get(get_capabilities))
-        .route("/api/capture/start", post(start_capture))
-        .route("/api/capture/stop", post(stop_capture))
-        .route("/api/capture/status", get(get_capture_status))
-        .route("/api/settings", get(get_settings))
-        .route("/api/settings", post(update_settings))
-        .route("/api/settings/reset", post(reset_settings))
-        .route("/api/cameras", get(list_cameras))
-        .route("/api/cameras/{camera_id}", get(get_camera_info))
-        .route("/api/cameras/{camera_id}/connect", post(connect_camera))
-        .route(
-            "/api/cameras/{camera_id}/disconnect",
-            post(disconnect_camera),
-        )
-        .route("/api/indi/test", post(crate::server::api::indi::test_connection))
-        .route("/api/indi/detect", post(crate::server::api::indi::detect))
+        .nest("/api", crate::server::api::create_router())
         .with_state(state)
 }
 

@@ -15,7 +15,7 @@ use night_amplifier::detection::StarDetector;
 use night_amplifier::frame::Frame;
 use night_amplifier::plugins::Plugins;
 use night_amplifier::push_to::{
-    CatalogEntryResponse, FrameOutcome, PushToDirectionResponse, PushToResult, PushToSolverPlugin,
+    CatalogEntryResponse, FrameOutcome, PushToResult, PushToSolverPlugin,
     PushToStatusResponse, TelescopeSettings,
 };
 use night_amplifier::session::capture::solving::{offer_plate_solve, SolveSource, Taken};
@@ -96,14 +96,6 @@ impl PushToSolverPlugin for BlockingPlugin {
     }
 
     async fn restart_solve(&self) -> PushToResult<()> {
-        Ok(())
-    }
-
-    async fn get_direction(&self) -> Option<PushToDirectionResponse> {
-        None
-    }
-
-    async fn set_fov(&self, _fov: f32) -> PushToResult<()> {
         Ok(())
     }
 

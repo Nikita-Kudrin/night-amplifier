@@ -2,14 +2,15 @@ use std::sync::Arc;
 
 use axum::extract::State;
 use axum::http::StatusCode;
-use axum::response::IntoResponse;
+use axum::Json;
 
+use super::{ApiFailure, ApiReply};
 use crate::license::{LicenseStatus, LICENSE_UPDATER, PRO_LICENSE_DATA};
 use crate::server::dto::{ApiResponse, CoreLicense, CreditsResponse, SoftwareLicensesResponse, UpdateLicenseRequest};
 use crate::session::state::AppState;
 
 /// GET /api/about/license
-pub async fn get_license() -> impl IntoResponse {
+pub async fn get_license() -> Json<ApiResponse<LicenseStatus>> {
     let active = crate::license::is_pro_active();
     let details = if active {
         if let Some(lock) = PRO_LICENSE_DATA.get() {
@@ -25,41 +26,24 @@ pub async fn get_license() -> impl IntoResponse {
         None
     };
 
-    (
-        StatusCode::OK,
-        ApiResponse::ok(LicenseStatus { active, details }),
-    )
+    ApiResponse::ok(LicenseStatus { active, details })
 }
 
 /// POST /api/about/license
 pub async fn update_license(
     State(state): State<Arc<AppState>>,
-    axum::extract::Json(payload): axum::extract::Json<UpdateLicenseRequest>,
-) -> impl IntoResponse {
-    if let Some(updater) = LICENSE_UPDATER.get() {
-        match updater(payload.token) {
-            Ok(details) => {
-                // A licence activated after startup: the benchmark did not run then. Under a
-                // running capture it waits for the capture's end (`end_capture_state`).
-                if !super::ai_compute::capture_running(state.capture_state()) {
-                    crate::render::denoise::ai::start_benchmark(&state.plugins);
-                }
-                (
-                    StatusCode::OK,
-                    ApiResponse::ok(LicenseStatus {
-                        active: true,
-                        details: Some(details),
-                    }),
-                )
-            }
-            Err(e) => (StatusCode::BAD_REQUEST, ApiResponse::<()>::err(&e)),
-        }
-    } else {
-        (
-            StatusCode::NOT_IMPLEMENTED,
-            ApiResponse::<()>::err("License updater not registered (Community Version)"),
-        )
+    Json(payload): Json<UpdateLicenseRequest>,
+) -> ApiReply<LicenseStatus> {
+    let updater = LICENSE_UPDATER.get().ok_or_else(|| {
+        ApiFailure::new(StatusCode::NOT_IMPLEMENTED, "License updater not registered (Community Version)")
+    })?;
+    let details = updater(payload.token).map_err(|e| ApiFailure::new(StatusCode::BAD_REQUEST, e))?;
+    // A licence activated after startup: the benchmark did not run then. Under a
+    // running capture it waits for the capture's end (`end_capture_state`).
+    if !state.capture_state().in_session() {
+        crate::render::denoise::ai::start_benchmark(&state.plugins);
     }
+    Ok(ApiResponse::ok(LicenseStatus { active: true, details: Some(details) }))
 }
 
 /// The build's version and the installed core licence.
@@ -73,16 +57,16 @@ fn core_license() -> CoreLicense {
 }
 
 /// GET /api/about/software-licenses: the EULA gate shows the notice whole.
-pub async fn get_software_licenses() -> impl IntoResponse {
+pub async fn get_software_licenses() -> Json<ApiResponse<SoftwareLicensesResponse>> {
     let third_party_licenses = crate::license_texts::license_texts().third_party.to_owned();
-    (StatusCode::OK, ApiResponse::ok(SoftwareLicensesResponse { core: core_license(), third_party_licenses }))
+    ApiResponse::ok(SoftwareLicensesResponse { core: core_license(), third_party_licenses })
 }
 
 /// GET /api/about/credits: About reads the notice by component (~1 ms of parsing, not cached).
-pub async fn get_credits() -> impl IntoResponse {
+pub async fn get_credits() -> Json<ApiResponse<CreditsResponse>> {
     let texts = crate::license_texts::license_texts();
     let third_party = crate::notice::third_party(texts.third_party, &crate::credits::credits_for(texts.credits));
-    (StatusCode::OK, ApiResponse::ok(CreditsResponse { core: core_license(), third_party }))
+    ApiResponse::ok(CreditsResponse { core: core_license(), third_party })
 }
 
 #[cfg(test)]
