@@ -164,8 +164,9 @@ pub fn fast_median(values: &mut [f32]) -> f32 {
 /// Median of a mutable slice by O(N) selection, the mean of the two middle elements for
 /// an even length.
 ///
-/// Distinct from [`fast_median`], which orders NaN differently. The background model's node sampling (Pro) and Push-To's settling have
-/// always used this one; the two are not interchangeable.
+/// Distinct from [`fast_median`], which orders NaN differently. The background model's node
+/// sampling (Pro) and Push-To's settling have always used this one; the two are not
+/// interchangeable.
 pub fn median(values: &mut [f32]) -> f32 {
     if values.is_empty() {
         return 0.0;

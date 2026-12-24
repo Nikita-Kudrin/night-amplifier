@@ -167,7 +167,7 @@ pub trait CfaStage: Send + Sync {
 /// The ordered set of pre-debayer corrections for one capture session.
 ///
 /// Built once when settings change rather than per frame, because a stage may
-/// own precomputed state (a master dark, eventually).
+/// own precomputed state.
 #[derive(Default)]
 pub struct CfaPipeline {
     stages: Vec<Box<dyn CfaStage>>,

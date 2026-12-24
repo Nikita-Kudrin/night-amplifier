@@ -239,7 +239,7 @@ have answered mid-test.
 | `server/`          | Axum REST + WebSocket adapter over `session` (api, ws, dto, assets)            |
 | `app.rs` / `parallel.rs` | Shared `app::run()`; `balanced_chunk_len` rayon partitioning, both shared with Pro |
 | `ffi_safety.rs` / `native_library.rs` | `catch_ffi_panic`; eager dlopen of vendor libraries             |
-| `logging.rs` / `telemetry.rs` | `tracing` + optional OpenTelemetry (OTLP)                           |
+| `logging.rs` / `telemetry/`   | `tracing` + optional OpenTelemetry (OTLP)                           |
 
 ### Server & Web Frontend (src/server/, web/)
 
