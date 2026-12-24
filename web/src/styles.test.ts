@@ -16,7 +16,7 @@ function defined() {
     const names = new Set<string>()
     for (const text of Object.values(sources)) {
         for (const [, name] of text.matchAll(/(--[a-z0-9-]+)\s*:/g)) names.add(name)
-        // Set from a template binding: `:style="{'--chip-fg': …}"`.
+        // Set from a template binding: `:style="{'--tone-fg': …}"`.
         for (const [, name] of text.matchAll(/['"](--[a-z0-9-]+)['"]/g)) names.add(name)
     }
     return names
