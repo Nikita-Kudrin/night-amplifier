@@ -46,7 +46,7 @@ export const BINNING_OPTIONS = [
     {value: 4, label: '4x4'},
 ] satisfies readonly Option<number>[]
 
-/** Gain, before the camera reports its own range. */
+/** Gain, where the camera reports no range of its own. */
 export const GAIN_LIMITS = {
     min: 0,
     max: 500,

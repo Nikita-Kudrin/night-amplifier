@@ -2,6 +2,7 @@ import {beforeEach, describe, expect, it, vi} from 'vitest'
 import {flushPromises} from '@vue/test-utils'
 import {mountWithDefaults} from '../test/mount'
 import {settings} from '../test/fixtures'
+import type {SettingsOverrides} from '../test/fixtures'
 import {NO_MOUNT} from '../composables/events/mountEvents'
 import type {MountStatus} from '../composables/api.types'
 import TelescopeSection from './TelescopeSection.vue'
@@ -27,9 +28,13 @@ import {
 
 const CONNECTED: MountStatus = {...NO_MOUNT, link: 'connected', device: 'EQMod Mount', can_slew: true}
 
-function section(mount: Partial<MountStatus> = {}, applySettings = vi.fn(async () => settings())) {
+function section(
+    mount: Partial<MountStatus> = {},
+    applySettings = vi.fn(async () => settings()),
+    overrides: SettingsOverrides = {},
+) {
     return mountWithDefaults(TelescopeSection, {
-        provide: {eventStream: {mount: {...NO_MOUNT, ...mount}}, settings: settings(), applySettings},
+        provide: {eventStream: {mount: {...NO_MOUNT, ...mount}}, settings: settings(overrides), applySettings},
     })
 }
 
@@ -139,5 +144,17 @@ describe('TelescopeSection', () => {
         await limit.setValue('')
         expect(applySettings).toHaveBeenCalledTimes(2)
         expect(limit.element.value).toBe('10')
+    })
+
+    // Nothing here changed when the server clamped 70 to the 60 already in force, so nothing
+    // redrew the field, and it went on showing a limit the telescope does not use.
+    it('shows the limit in force again when the server takes less than was typed', async () => {
+        const wrapper = section(CONNECTED, vi.fn(async () => settings()), {mount: {min_altitude_deg: 60}})
+        const limit = wrapper.get<HTMLInputElement>('.min-altitude input')
+
+        await limit.setValue('70')
+        await flushPromises()
+
+        expect(limit.element.value).toBe('60')
     })
 })

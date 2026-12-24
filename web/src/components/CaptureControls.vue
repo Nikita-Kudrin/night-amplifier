@@ -11,6 +11,7 @@ import {
   useCameras,
   useCapabilities,
   useMainCamera,
+  useSelectedCamera,
   useSelectedCameraId,
   useSelectedCameraRole,
   useSettings,
@@ -66,6 +67,12 @@ const cameraSettings = computed(() => hardwareBlock(settings.value, settingsRole
 /** The exposure as typed, in microseconds; Start sends it even if never blurred. */
 const exposureUs = ref(100000)
 const gain = ref(GAIN_LIMITS.default)
+
+const selectedEntry = useSelectedCamera()
+const gainRange = computed(() => {
+  const info = selectedEntry.value?.info
+  return info && info.max_gain > info.min_gain ? {min: info.min_gain, max: info.max_gain} : GAIN_LIMITS
+})
 
 const stackingTypes = ref<StackingTypeInfo[]>([])
 const selectedStackingType = ref<StackingType>(STACKING_TYPES.DEEP_SKY)
@@ -318,8 +325,8 @@ const HELP = HELP_TEXTS
           <BaseSlider
               :model-value="gain"
               label="Gain"
-              :min="GAIN_LIMITS.min"
-              :max="GAIN_LIMITS.max"
+              :min="gainRange.min"
+              :max="gainRange.max"
               :step="1"
               :disabled="showCometLock"
               :help="HELP.gain"

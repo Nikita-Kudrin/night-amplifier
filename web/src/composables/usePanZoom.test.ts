@@ -4,11 +4,11 @@ import type {PanZoomOptions, View} from './usePanZoom'
 
 // Mock ZOOM_LIMITS
 vi.mock('../constants', () => ({
+    MIN_PINCH_SPREAD_PX: 10,
     FIT_MARGIN: 0.95,
     ZOOM_LIMITS: {
         minOfFit: 0.5,
         max: 10,
-        minPinchSpreadPx: 10,
         wheelZoomIn: 1.1,
         wheelZoomOut: 0.9,
         zoomInFactor: 1.25,

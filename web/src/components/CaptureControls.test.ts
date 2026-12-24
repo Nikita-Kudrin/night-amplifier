@@ -37,6 +37,7 @@ describe('CaptureControls', () => {
         settings?: Partial<Settings>
         selectedCamera?: string | null
         selectedCameraRole?: CameraRole
+        cameras?: Camera[]
         mainCamera?: Camera | null
         guideCamera?: Camera | null
         cameraPhase?: ByCameraName<CameraPhase>
@@ -64,6 +65,7 @@ describe('CaptureControls', () => {
             mainCamera: ref(
                 'mainCamera' in overrides ? overrides.mainCamera ?? null : camera({id: 'cam1', role: 'main'}),
             ),
+            cameras: ref(overrides.cameras ?? []),
             guideCamera: ref(overrides.guideCamera ?? null),
             // Keyed by camera *name*: 'guiding' is the phase the backend stamps while
             // the guide loop owns the handle.
@@ -392,6 +394,28 @@ describe('CaptureControls', () => {
 
             const gainInput = wrapper.find<HTMLInputElement>('input[type="number"].input-sm')
             expect(gainInput.element.value).toBe('150')
+        })
+
+        // 0-500 whatever the camera reported: a ToupTek's higher gains were out of reach, and a
+        // smaller range let the slider ask for a gain the camera refuses.
+        it('runs over the selected camera\'s own gain range', async () => {
+            const main = camera({id: 'cam1', info: {min_gain: 100, max_gain: 1500}})
+            const guide = camera({id: 'cam2', name: 'Guide', role: 'guide', info: {min_gain: 0, max_gain: 100}})
+            const range = (selectedCamera: string) => {
+                const slider = mountCaptureControls({cameras: [main, guide], selectedCamera}).find('input[type="range"]')
+                return [slider.attributes('min'), slider.attributes('max')]
+            }
+
+            expect(range('cam1')).toEqual(['100', '1500'])
+            expect(range('cam2')).toEqual(['0', '100'])
+        })
+
+        it('runs 0-500 without a camera, or for one that reports no range', () => {
+            const silent = camera({id: 'cam1', info: {min_gain: 0, max_gain: 0}})
+            for (const cameras of [[], [silent]]) {
+                const slider = mountCaptureControls({cameras, selectedCamera: 'cam1'}).find('input[type="range"]')
+                expect([slider.attributes('min'), slider.attributes('max')]).toEqual(['0', '500'])
+            }
         })
 
         it('calls updateSettings when gain slider is changed', async () => {
