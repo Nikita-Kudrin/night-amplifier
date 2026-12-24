@@ -60,3 +60,27 @@ fn a_camera_that_opens_but_does_not_come_up_is_closed_again() {
     assert!(ZwoShimCamera::open_with(&fake::API, fake::CAMERA_ID).is_err());
     assert_eq!(take_calls(), up);
 }
+
+/// The order the SDK is told things in: the format before the size it is set with, the
+/// cooler after both, the stream last.
+#[test]
+fn a_config_reaches_the_sdk_in_order() {
+    let mut camera = camera();
+    let config = CaptureConfig { exposure_us: 500_000, gain: 120, bin: 2, ..Default::default() }.with_target_temp(-10.0);
+    camera.capture(&config).unwrap();
+    let raw16 = ffi_types::ASI_IMG_TYPE_ASI_IMG_RAW16;
+    let set = |control: u32, value: i32| format!("SetControlValue({control}, {value}, 0)");
+    assert_eq!(
+        take_calls(),
+        [
+            set(ffi_types::ASI_CONTROL_TYPE_ASI_EXPOSURE, 500_000),
+            set(ffi_types::ASI_CONTROL_TYPE_ASI_GAIN, 120),
+            format!("SetROIFormat(6248, 4176, 1, {raw16})"),
+            "SetStartPos(0, 0)".to_string(),
+            format!("SetROIFormat(3120, 2088, 2, {raw16})"),
+            set(ffi_types::ASI_CONTROL_TYPE_ASI_TARGET_TEMP, -10),
+            set(ffi_types::ASI_CONTROL_TYPE_ASI_COOLER_ON, 1),
+            "StartVideoCapture()".to_string(),
+        ]
+    );
+}

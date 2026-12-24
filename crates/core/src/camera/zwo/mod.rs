@@ -16,9 +16,9 @@ use shim::{
 };
 
 use super::device_lease::DeviceLease;
-use super::device_lost::tolerate_unsupported;
 use super::error::{CameraError, CameraResult};
 use super::exposure::{Acquisition, ExposureLoop, Poll, Progress, SdkExposure};
+use super::sdk_call::{sdk_call, sdk_reading, sdk_setting};
 use super::traits::{Camera, CameraProvider};
 use super::types::{CameraInfo, CameraStatus, CaptureConfig, GainPresets, ImageFormat, RawFrame};
 
@@ -51,7 +51,7 @@ impl CameraProvider for ZwoProvider {
     }
 
     fn camera_count(&self) -> CameraResult<usize> {
-        let count = catch_ffi_panic("ZWO::num_cameras", num_cameras).map_err(CameraError::from)?;
+        let count = catch_ffi_panic("ZWO::num_cameras", num_cameras)?;
         Ok(count.max(0) as usize)
     }
 
@@ -63,8 +63,7 @@ impl CameraProvider for ZwoProvider {
     /// take the lease of a camera the other role is exposing with. Sorted by camera id,
     /// the order `ZwoCamera::open` indexes. The SDK exposes no serial before open.
     fn identities(&self) -> CameraResult<Vec<crate::camera::DeviceIdentity>> {
-        let ids =
-            catch_ffi_panic("ZWO::get_camera_ids", get_camera_ids).map_err(CameraError::from)?;
+        let ids = catch_ffi_panic("ZWO::get_camera_ids", get_camera_ids)?;
         Ok(ids
             .unwrap_or_default()
             .into_iter()
@@ -100,9 +99,7 @@ impl ZwoCamera {
     /// fails to open is described the same way — dropping it shifted every later entry
     /// onto its neighbour's index.
     pub fn list_cameras() -> CameraResult<Vec<CameraInfo>> {
-        let properties = catch_ffi_panic("ZWO::get_camera_properties", get_camera_properties)
-            .map_err(CameraError::from)?
-            .unwrap_or_default();
+        let properties = catch_ffi_panic("ZWO::get_camera_properties", get_camera_properties)?.unwrap_or_default();
         Ok(properties
             .iter()
             .map(|(&id, properties)| Self::describe(id, properties))
@@ -121,9 +118,7 @@ impl ZwoCamera {
 
     /// Open a camera by index
     pub fn open(index: usize) -> CameraResult<Self> {
-        let ids = catch_ffi_panic("ZWO::get_camera_ids", get_camera_ids)
-            .map_err(CameraError::from)?
-            .ok_or(CameraError::NoCamerasFound)?;
+        let ids = catch_ffi_panic("ZWO::get_camera_ids", get_camera_ids)?.ok_or(CameraError::NoCamerasFound)?;
 
         if ids.is_empty() {
             return Err(CameraError::NoCamerasFound);
@@ -141,9 +136,7 @@ impl ZwoCamera {
 
         let camera_id = sorted_ids[index];
         let (camera, camera_info_handle) =
-            catch_ffi_panic("ZWO::open_camera", || ZwoShimCamera::open(camera_id))
-                .map_err(CameraError::from)?
-                .map_err(CameraError::OpenFailed)?;
+            sdk_call("ZWO::open_camera", CameraError::OpenFailed, || ZwoShimCamera::open(camera_id))?;
 
         let mut info = build_camera_info(&camera, &camera_info_handle, camera_id);
         info.has_dew_heater =
@@ -176,51 +169,22 @@ impl Camera for ZwoCamera {
     }
 
     fn status(&self) -> CameraResult<CameraStatus> {
-        // Every read goes through `tolerate_unsupported`: a parameter this
-        // model does not expose falls back, but a lost device propagates so the
-        // fault detector can see it. See `camera::device_lost`.
-        let temperature = tolerate_unsupported(
-            catch_ffi_panic("ZWO::get_temperature", || self.camera.get_temperature())
-                .map_err(CameraError::from)?,
-            0.0,
-        )? as f64;
+        let temperature = sdk_reading("ZWO::get_temperature", 0.0, || self.camera.get_temperature())? as f64;
 
-        let current_gain = tolerate_unsupported(
-            catch_ffi_panic("ZWO::get_gain_raw", || self.camera.get_gain_raw())
-                .map_err(CameraError::from)?,
-            0,
-        )? as i32;
+        let current_gain = sdk_reading("ZWO::get_gain_raw", 0, || self.camera.get_gain_raw())? as i32;
 
-        let current_offset = tolerate_unsupported(
-            catch_ffi_panic("ZWO::get_offset_raw", || self.camera.get_offset_raw())
-                .map_err(CameraError::from)?,
-            0,
-        )? as i32;
+        let current_offset = sdk_reading("ZWO::get_offset_raw", 0, || self.camera.get_offset_raw())? as i32;
 
-        let current_exposure_us = tolerate_unsupported(
-            catch_ffi_panic("ZWO::get_exposure", || self.camera.get_exposure())
-                .map_err(CameraError::from)?,
-            0,
-        )? as u64;
+        let current_exposure_us = sdk_reading("ZWO::get_exposure", 0, || self.camera.get_exposure())? as u64;
 
         let cooler_on = if self.info.has_cooler {
-            tolerate_unsupported(
-                catch_ffi_panic("ZWO::get_cooler", || self.camera.get_cooler())
-                    .map_err(CameraError::from)?,
-                false,
-            )?
+            sdk_reading("ZWO::get_cooler", false, || self.camera.get_cooler())?
         } else {
             false
         };
 
         let dew_heater_on = if self.info.has_dew_heater {
-            tolerate_unsupported(
-                catch_ffi_panic("ZWO::get_anti_dew_heater", || {
-                    self.camera.get_anti_dew_heater()
-                })
-                .map_err(CameraError::from)?,
-                false,
-            )?
+            sdk_reading("ZWO::get_anti_dew_heater", false, || self.camera.get_anti_dew_heater())?
         } else {
             false
         };
@@ -249,11 +213,9 @@ impl Camera for ZwoCamera {
         if !self.info.has_dew_heater {
             return Err(CameraError::ParameterNotSupported("dew_heater".to_string()));
         }
-        catch_ffi_panic("ZWO::set_anti_dew_heater", || {
+        sdk_call("ZWO::set_anti_dew_heater", CameraError::ParameterNotSupported, || {
             self.camera.set_anti_dew_heater(enabled)
         })
-        .map_err(CameraError::from)?
-        .map_err(|e| CameraError::ParameterNotSupported(format!("{:?}", e)))
     }
 
     fn capture(&mut self, config: &CaptureConfig) -> CameraResult<RawFrame> {
@@ -300,78 +262,47 @@ impl SdkExposure for ZwoExposure<'_> {
 
     fn apply(&mut self, config: &CaptureConfig) -> CameraResult<()> {
         let exposure = config.exposure_us as i64;
-        catch_ffi_panic("ZWO::set_exposure", || self.camera.set_exposure(exposure))
-            .map_err(CameraError::from)?
-            .map_err(|e| CameraError::SdkError {
-                code: -1,
-                message: format!("Failed to set exposure: {}", e),
-            })?;
+        sdk_setting("ZWO::set_exposure", "exposure", || self.camera.set_exposure(exposure))?;
 
         let gain = config.gain as i64;
-        catch_ffi_panic("ZWO::set_gain_raw", || self.camera.set_gain_raw(gain))
-            .map_err(CameraError::from)?
-            .map_err(|e| CameraError::SdkError {
-                code: -1,
-                message: format!("Failed to set gain: {}", e),
-            })?;
+        sdk_setting("ZWO::set_gain_raw", "gain", || self.camera.set_gain_raw(gain))?;
 
         let format = match config.format {
             ImageFormat::Raw8 => ffi_types::ASI_IMG_TYPE_ASI_IMG_RAW8,
             ImageFormat::Raw16 => ffi_types::ASI_IMG_TYPE_ASI_IMG_RAW16,
             ImageFormat::Rgb24 => ffi_types::ASI_IMG_TYPE_ASI_IMG_RGB24,
         };
-        catch_ffi_panic("ZWO::set_image_fmt", || self.camera.set_image_fmt(format))
-            .map_err(CameraError::from)?
-            .map_err(|e| CameraError::SdkError {
-                code: -1,
-                message: format!("Failed to set image format: {}", e),
-            })?;
+        sdk_setting("ZWO::set_image_fmt", "image format", || self.camera.set_image_fmt(format))?;
 
         let (x, y, w, h) = config.frame_window(self.info);
-        catch_ffi_panic("ZWO::set_roi", || {
+        sdk_setting("ZWO::set_roi", "ROI", || {
             self.camera.set_roi(x as i32, y as i32, w as i32, h as i32, config.bin as i32)
-        })
-        .map_err(CameraError::from)?
-        .map_err(|e| CameraError::SdkError {
-            code: -1,
-            message: format!("Failed to set ROI: {}", e),
         })?;
 
         Ok(())
     }
 
     fn set_target_temperature(&mut self, temp_c: f64) -> CameraResult<()> {
-        if !self.info.has_cooler {
-            return Err(CameraError::ParameterNotSupported("cooler".to_string()));
-        }
-        catch_ffi_panic("ZWO::set_temperature", || {
+        self.info.require_cooler()?;
+        sdk_call("ZWO::set_temperature", CameraError::CoolingFailed, || {
             self.camera.set_temperature(temp_c as f32)
         })
-        .map_err(CameraError::from)?
-        .map_err(CameraError::CoolingFailed)
     }
 
     fn set_cooler(&mut self, enabled: bool) -> CameraResult<()> {
-        if !self.info.has_cooler {
-            return Err(CameraError::ParameterNotSupported("cooler".to_string()));
-        }
-        catch_ffi_panic("ZWO::set_cooler", || self.camera.set_cooler(enabled))
-            .map_err(CameraError::from)?
-            .map_err(CameraError::CoolingFailed)
+        self.info.require_cooler()?;
+        sdk_call("ZWO::set_cooler", CameraError::CoolingFailed, || self.camera.set_cooler(enabled))
     }
 
     fn start(&mut self, acquisition: Acquisition) -> CameraResult<()> {
-        let started = match acquisition {
-            Acquisition::Stream => {
-                catch_ffi_panic("ZWO::start_video_capture", || self.camera.start_video_capture())
-            }
-            Acquisition::Single => {
-                catch_ffi_panic("ZWO::start_exposure", || self.camera.start_capture())
-            }
-        };
-        started
-            .map_err(CameraError::from)?
-            .map_err(CameraError::ExposureFailed)
+        match acquisition {
+            Acquisition::Stream => sdk_call("ZWO::start_video_capture", CameraError::ExposureFailed, || {
+                self.camera.start_video_capture()
+            }),
+            Acquisition::Single => sdk_call("ZWO::start_exposure", CameraError::ExposureFailed, || {
+                self.camera.start_capture()
+            }),
+        }
     }
 
     fn abort(&mut self, acquisition: Acquisition) {
