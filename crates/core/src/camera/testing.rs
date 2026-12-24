@@ -116,6 +116,7 @@ pub struct FakeCamera {
     frames_after_script: Option<usize>,
     when_spent: Option<Box<dyn Fn() + Send + Sync>>,
     close_blocks_until: Option<Arc<AtomicBool>>,
+    closed: bool,
     during_exposure: Option<Box<dyn FnMut() + Send>>,
     on_frame: Option<Box<dyn FnMut(usize) + Send>>,
 }
@@ -146,6 +147,7 @@ impl FakeCamera {
             frames_after_script: None,
             when_spent: None,
             close_blocks_until: None,
+            closed: false,
             during_exposure: None,
             on_frame: None,
         }
@@ -219,6 +221,8 @@ impl FakeCamera {
         self
     }
 
+    /// `close()` hangs until `release` is raised, and so does dropping the camera unclosed:
+    /// a vendor handle closes itself then.
     pub fn close_blocks_until(mut self, release: Arc<AtomicBool>) -> Self {
         self.close_blocks_until = Some(release);
         self
@@ -262,6 +266,15 @@ impl FakeCamera {
         Ok(())
     }
 
+    fn wait_out_close(&self) {
+        let Some(release) = &self.close_blocks_until else {
+            return;
+        };
+        while !release.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
     fn cancelled(&self) -> bool {
         self.cancellable && self.cancel_flag.load(Ordering::SeqCst)
     }
@@ -300,6 +313,9 @@ impl FakeCamera {
 
 impl Drop for FakeCamera {
     fn drop(&mut self) {
+        if !self.closed {
+            self.wait_out_close();
+        }
         self.controls.drops.fetch_add(1, Ordering::SeqCst);
     }
 }
@@ -395,11 +411,8 @@ impl Camera for FakeCamera {
 
     fn close(&mut self) -> CameraResult<()> {
         self.controls.closes.fetch_add(1, Ordering::SeqCst);
-        if let Some(release) = &self.close_blocks_until {
-            while !release.load(Ordering::SeqCst) {
-                std::thread::sleep(Duration::from_millis(5));
-            }
-        }
+        self.closed = true;
+        self.wait_out_close();
         Ok(())
     }
 

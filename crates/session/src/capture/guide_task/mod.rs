@@ -26,7 +26,9 @@ use super::solving::{self, SolveSource};
 use super::stage_config;
 use super::stall::{handle_stall, StallSite, StallTracker, StallVerdict};
 use super::stream_encoding::{ConversionCache, FailureReports};
-use super::watchdog::{capture_frame_bounded, capture_watchdog_timeout, CaptureOutcome};
+use super::watchdog::{
+    capture_frame_bounded, capture_watchdog_timeout, release_faulted_handle, CaptureOutcome,
+};
 use night_amplifier_core::camera::Camera;
 use crate::camera::health as camera_health;
 use crate::error::ApiError;
@@ -226,7 +228,7 @@ pub async fn stop(state: &Arc<AppState>) {
     debug!("Guide loop did not return its handle within the stop budget");
 }
 
-/// The loop body. Returns the handle unless a watchdog abandoned it.
+/// The loop body. Returns the handle unless a watchdog abandoned it or the camera faulted.
 pub(super) fn run(
     state: &Arc<AppState>,
     camera_info: &ConnectedCameraInfo,
@@ -317,6 +319,7 @@ pub(super) fn run(
                 }
                 if e.is_sdk_disconnected() {
                     error!(error = %e, "Guide camera disconnected during capture");
+                    release_faulted_handle(camera, state, CameraRole::Guide);
                     return faulted(delivered);
                 }
                 if let night_amplifier_core::camera::CameraError::ExposureTimeout(budget) = e {
@@ -324,6 +327,7 @@ pub(super) fn run(
                     if let StallVerdict::Escalate(_) =
                         handle_stall(&mut stalls, StallSite::Guide, state, name, budget)
                     {
+                        release_faulted_handle(camera, state, CameraRole::Guide);
                         return faulted(delivered);
                     }
                     continue;
