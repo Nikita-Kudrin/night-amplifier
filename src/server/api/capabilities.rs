@@ -5,8 +5,7 @@
 use std::sync::Arc;
 
 use axum::extract::State;
-use axum::http::StatusCode;
-use axum::response::IntoResponse;
+use axum::Json;
 
 use crate::server::dto::{
     ApiResponse, CapabilitiesResponse, CometCapabilities, DeepSkyCapabilities,
@@ -17,7 +16,7 @@ use crate::session::state::AppState;
 /// GET /api/capabilities
 ///
 /// What the server's plugins offer while the licence is active.
-pub async fn get_capabilities(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+pub async fn get_capabilities(State(state): State<Arc<AppState>>) -> Json<ApiResponse<CapabilitiesResponse>> {
     let plugins = &state.plugins;
     let has_rejection = plugins.rejection().is_some();
     let has_background = plugins.background().is_some();
@@ -57,5 +56,5 @@ pub async fn get_capabilities(State(state): State<Arc<AppState>>) -> impl IntoRe
         debug_logging: state.debug_mode(),
     };
 
-    (StatusCode::OK, ApiResponse::ok(response))
+    ApiResponse::ok(response)
 }

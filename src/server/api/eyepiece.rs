@@ -15,6 +15,7 @@ use serde::Deserialize;
 use std::sync::Arc;
 use tokio::sync::Semaphore;
 
+use super::ApiFailure;
 use crate::render::display::encode_rgb8_png;
 use crate::render::display::frame_to_rgb8_downsampled;
 use crate::render::display::RenderReadyFrame;
@@ -61,34 +62,17 @@ pub async fn get_snapshot(
     // that until a capture produces a frame. The client says so and stops.
     // The viewed camera's, so a viewer saves the picture they are looking at.
     let Some(frame) = state.stream(state.viewed_camera.get()).get_latest_raw_frame() else {
-        return (
-            StatusCode::NOT_FOUND,
-            ApiResponse::err::<()>("No rendered frame available yet"),
-        )
-            .into_response();
+        return ApiFailure::new(StatusCode::NOT_FOUND, "No rendered frame available yet").into_response();
     };
 
     let circular = query.circular.unwrap_or(false);
     // Off the async runtime: a full-sensor conversion plus a PNG encode is tens of
     // milliseconds of pure CPU, and it must not sit on a worker serving the streams.
     let encoded = tokio::task::spawn_blocking(move || render_snapshot_png(&frame, circular)).await;
-
     let png = match encoded {
         Ok(Ok(png)) => png,
-        Ok(Err(e)) => {
-            return (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                ApiResponse::err::<()>(&format!("Snapshot encoding failed: {}", e)),
-            )
-                .into_response()
-        }
-        Err(e) => {
-            return (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                ApiResponse::err::<()>(&format!("Snapshot task failed: {}", e)),
-            )
-                .into_response()
-        }
+        Ok(Err(e)) => return snapshot_failed("encoding", e),
+        Err(e) => return snapshot_failed("task", e),
     };
 
     (
@@ -104,6 +88,10 @@ pub async fn get_snapshot(
         png,
     )
         .into_response()
+}
+
+fn snapshot_failed(step: &str, e: impl std::fmt::Display) -> Response {
+    ApiFailure::new(StatusCode::INTERNAL_SERVER_ERROR, format!("Snapshot {step} failed: {e}")).into_response()
 }
 
 /// Name the download carries.
