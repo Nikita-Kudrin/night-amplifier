@@ -49,6 +49,10 @@ jobs:
       # `indi` for `indi_stream_benchmark` (`required-features`), skipped unnoticed without it
       - name: Build benchmarks
         run: cargo bench --no-run --no-default-features --features indi
+      # Its own step: the test archive is built without the feature. While this only
+      # compiled it, `--telemetry` exported no metric
+      - name: Test the telemetry export
+        run: cargo test --no-default-features --features telemetry --test telemetry_export
       # web/src/composables/api.{types,settings,events}.ts are written from the Rust wire types; fails when stale
       - name: Check generated API types are current
         run: cargo test --no-default-features --features api-schema --test api_types
