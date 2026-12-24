@@ -1,12 +1,13 @@
 import {ref, computed} from 'vue'
-import {FIT_MARGIN, ZOOM_LIMITS} from '../constants'
+import {FIT_MARGIN, MIN_PINCH_SPREAD_PX, ZOOM_LIMITS} from '../constants'
 import {useFullscreen} from './useFullscreen'
 import type {FullscreenOptions} from './useFullscreen'
-import {clamp, fitScale, touchCenter, touchDistance} from '../utils/viewGeometry'
-import type {Point} from '../utils/viewGeometry'
+import {createPinch} from '../utils/pinch'
+import {clamp, fitScale} from '../utils/viewGeometry'
+import type {Point, Touches} from '../utils/viewGeometry'
 
 /** What a gesture reads of an event's touches: `TouchList`, or a test's stand-in. */
-export type GestureTouches = Parameters<typeof touchDistance>[0]
+export type GestureTouches = Touches
 
 /** What a pan or pinch reads of a touch event. */
 export interface TouchGesture {
@@ -43,9 +44,11 @@ export function usePanZoom(options: PanZoomOptions = {}) {
     const dragStart = ref({x: 0, y: 0})
     const {isFullscreen, toggleFullscreen, handleFullscreenChange} = useFullscreen(options)
 
-    // The pinch in progress: where it started, the view it started from, and where the
-    // untranslated canvas centre was then.
-    let pinch: {distance: number; centre: Point; view: View; viewCentre: Point | null} | null = null
+    // Anchored on the view it started from, and where the untranslated canvas centre was then.
+    const pinch = createPinch(MIN_PINCH_SPREAD_PX, () => ({
+        view: currentView(),
+        viewCentre: options.viewCentre?.() ?? null,
+    }))
 
     const canvasStyle = computed(() => ({
         transform: `translate(${position.value.x}px, ${position.value.y}px) scale(${scale.value})`,
@@ -113,13 +116,9 @@ export function usePanZoom(options: PanZoomOptions = {}) {
         isDragging.value = false
     }
 
-    /** Anchors a pinch on `touches`, once they are far enough apart to be measured against. */
     function startPinch(touches: GestureTouches) {
         isDragging.value = false
-        const distance = touchDistance(touches)
-        pinch = distance >= ZOOM_LIMITS.minPinchSpreadPx
-            ? {distance, centre: touchCenter(touches), view: currentView(), viewCentre: options.viewCentre?.() ?? null}
-            : null
+        pinch.start(touches)
     }
 
     function handleTouchStart(e: TouchGesture) {
@@ -132,11 +131,11 @@ export function usePanZoom(options: PanZoomOptions = {}) {
 
     function handleTouchMove(e: TouchGesture) {
         if (e.touches.length === 2) {
-            // Not yet anchored (fingers landed together), or a fit dropped the anchor.
-            if (!pinch) startPinch(e.touches)
-            if (!pinch) return
-            const next = clampScale(pinch.view.scale * (touchDistance(e.touches) / pinch.distance), pinch.view.scale)
-            zoomAbout(next, pinch.centre, touchCenter(e.touches), pinch.view, pinch.viewCentre)
+            isDragging.value = false
+            const move = pinch.move(e.touches)
+            if (!move) return
+            const {view, viewCentre} = move.view
+            zoomAbout(clampScale(view.scale * move.ratio, view.scale), move.from, move.to, view, viewCentre)
         } else if (e.touches.length === 1 && isDragging.value) {
             position.value = {
                 x: e.touches[0].clientX - dragStart.value.x,
@@ -147,7 +146,7 @@ export function usePanZoom(options: PanZoomOptions = {}) {
 
     /** `e.touches` are the fingers still down: a pinch losing one carries on as a pan from here. */
     function handleTouchEnd(e: TouchGesture) {
-        pinch = null
+        pinch.end()
         isDragging.value = false
         if (e.touches.length === 2) {
             startPinch(e.touches)
@@ -157,7 +156,7 @@ export function usePanZoom(options: PanZoomOptions = {}) {
     }
 
     function handleTouchCancel() {
-        pinch = null
+        pinch.end()
         isDragging.value = false
     }
 
@@ -177,7 +176,7 @@ export function usePanZoom(options: PanZoomOptions = {}) {
     }
 
     function resetView() {
-        pinch = null
+        pinch.end()
         scale.value = 1
         position.value = {x: 0, y: 0}
     }
@@ -190,7 +189,7 @@ export function usePanZoom(options: PanZoomOptions = {}) {
         if (!containerRect || !canvasWidth || !canvasHeight) return
 
         // A pinch under way re-anchors on its next move rather than undoing the fit.
-        pinch = null
+        pinch.end()
         scale.value = fitScale(containerRect, canvasWidth, canvasHeight, FIT_MARGIN)
         position.value = {x: 0, y: 0}
     }

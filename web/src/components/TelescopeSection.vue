@@ -17,7 +17,7 @@ import type {MountDevice, MountPort} from '../composables/api.types'
 import {useApplySettings, useEventStreamContext, useSettings} from '../composables/appContext'
 import {HELP_TEXTS, MIN_ALTITUDE_LIMITS} from '../constants'
 import {parseHostPort} from '../utils/hostPort'
-import {BaseAlert, BaseInfoIcon, BaseSpinner, BaseToggle} from './ui'
+import {BaseAlert, BaseInfoIcon, BaseSpinner, BaseToggle, NumberField} from './ui'
 
 const eventStream = useEventStreamContext()
 if (!eventStream) throw new Error('TelescopeSection needs the provided event stream')
@@ -103,13 +103,7 @@ function saveSync(on: boolean) {
   return withErrorHandling(() => applySettings({mount_sync: on}))
 }
 
-function saveMinAltitude(event: Event) {
-  const input = event.target as HTMLInputElement
-  const value = input.valueAsNumber
-  if (Number.isNaN(value)) {
-    input.value = String(minAltitude.value)
-    return undefined
-  }
+function saveMinAltitude(value: number) {
   return withErrorHandling(() => applySettings({mount_min_altitude_deg: value}))
 }
 </script>
@@ -198,10 +192,9 @@ function saveMinAltitude(event: Event) {
         <label class="telescope-row">
           <span class="telescope-option">Lowest target <BaseInfoIcon :message="HELP_TEXTS.telescope_min_altitude"/></span>
           <span class="min-altitude">
-            <input
-                class="input input-dense" type="number" :min="MIN_ALTITUDE_LIMITS.min" :max="MIN_ALTITUDE_LIMITS.max"
-                :step="MIN_ALTITUDE_LIMITS.step"
-                :value="minAltitude" @change="saveMinAltitude"
+            <NumberField
+                class="input input-dense" :min="MIN_ALTITUDE_LIMITS.min" :max="MIN_ALTITUDE_LIMITS.max"
+                :step="MIN_ALTITUDE_LIMITS.step" :model-value="minAltitude" :commit="saveMinAltitude"
             />
             <span class="input-unit">°</span>
           </span>

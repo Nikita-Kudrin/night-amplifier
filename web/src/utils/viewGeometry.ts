@@ -14,7 +14,7 @@ export interface Point {
 type TouchPoint = Pick<Touch, 'clientX' | 'clientY'>
 
 /** The first touches of a gesture: `TouchList`, or an array of them. */
-interface Touches {
+export interface Touches {
     readonly length: number
     readonly [index: number]: TouchPoint
 }
