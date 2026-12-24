@@ -7,6 +7,7 @@ pub mod autostretch;
 mod black_point;
 pub mod denoise;
 pub mod display;
+pub mod linear;
 pub mod output;
 pub mod pipeline;
 pub mod planetary;

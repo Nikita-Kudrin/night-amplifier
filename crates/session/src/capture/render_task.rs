@@ -115,15 +115,11 @@ pub fn run_render_task(
         analysis.note_stack(stack_generation);
         // The stack's catalog footprints, carried onto the frame as cut and binned. Only
         // a stack is registered to the frame they were solved on, and only one its size.
+        let shown = (display_frame.width(), display_frame.height());
         analysis.set_protection(
             showing_stack
-                .then(|| state.field_solve.protection())
-                .flatten()
-                .and_then(|p| {
-                    let source = (source_width, source_height);
-                    p.mapped(source, crop.as_ref(), display_frame.width(), display_frame.height())
-                })
-                .map(Arc::new),
+                .then(|| state.field_solve.protection_on((source_width, source_height), crop.as_ref(), shown))
+                .flatten(),
         );
 
         // Process frame through unified render pipeline
@@ -159,17 +155,8 @@ pub fn run_render_task(
         // encoders changes it, so the map rides through untouched.
         let noise = noise.map(Arc::new);
 
-        let mut pipeline_config = rendered.pipeline_config;
-        pipeline_config.denoise.luma.star_sigma = star_sigma(star_fwhm, preview_bin);
-
-        let ready_frame = Arc::new(night_amplifier_core::render::display::RenderReadyFrame {
-            linear_frame: display_frame,
-            pipeline_config,
-            stretch_result: rendered.stretch_result,
-            noise,
-        });
-
-        let raw_frame = ready_frame;
+        let raw_frame =
+            Arc::new(rendered.into_ready(display_frame, noise, pipeline::star_sigma(star_fwhm, preview_bin)));
 
         // An async lock taken by `rt.block_on` from a thread that is not a tokio worker,
         // so the cost is a park/unpark round trip rather than a lock acquisition. This
@@ -258,13 +245,6 @@ pub(crate) fn track_daylight_balance(
     state.save_settings();
     let _ = state.events.send(crate::events::ServerEvent::SettingsUpdated);
     tracing::info!(red = next.red, green = next.green, blue = next.blue, "Daylight balance read off the Moon");
-}
-
-/// The session's typical star as a Gaussian sigma in the pixels of the frame the render
-/// pipeline ran on: binned by `bin`, never resized by a crop. The encoder takes it on to
-/// each stream's size.
-fn star_sigma(star_fwhm: Option<f32>, bin: usize) -> Option<f32> {
-    star_fwhm.map(|fwhm| fwhm / night_amplifier_core::detection::FWHM_PER_SIGMA / bin as f32)
 }
 
 /// The size of the `/ws/stream` payload `frame` is encoded at: what a crop change tells the
