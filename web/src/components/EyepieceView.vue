@@ -367,7 +367,7 @@ onUnmounted(() => {
 <style scoped>
 .eyepiece-view {
   width: 100vw;
-  height: 100vh;
+  height: var(--viewport-height);
   background: black;
   display: flex;
   align-items: center;
@@ -474,7 +474,7 @@ onUnmounted(() => {
 
 .focus-image {
   max-width: 80%;
-  max-height: 80vh;
+  max-height: calc(var(--viewport-height) * 0.8);
   object-fit: contain;
   opacity: 0.8;
 }

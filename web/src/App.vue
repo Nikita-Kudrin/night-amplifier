@@ -195,8 +195,7 @@ onMounted(() => {
 .app {
   display: flex;
   flex-direction: column;
-  height: 100vh;
-  height: 100dvh;
+  height: var(--viewport-height);
   overflow: hidden;
 }
 
@@ -325,13 +324,13 @@ onMounted(() => {
 
   .sidebar {
     width: 100%;
-    max-height: 40vh;
+    max-height: calc(var(--viewport-height) * 0.4);
     border-right: none;
     border-bottom: 1px solid var(--border);
   }
 
   .sidebar.expanded {
-    max-height: 60vh;
+    max-height: calc(var(--viewport-height) * 0.6);
   }
 
   .content {

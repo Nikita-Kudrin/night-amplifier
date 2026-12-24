@@ -123,6 +123,16 @@
        image); media queries cannot read a custom property, so it is repeated as a literal. */
     --sidebar-width: 320px;
     --sidebar-width-landscape: 280px;
+
+    /* The page's visible height: `100vh` alone is the height without a phone's address bar,
+       so what sat at the bottom was under the fold. Every height goes through it. */
+    --viewport-height: 100vh;
+}
+
+@supports (height: 100dvh) {
+    :root {
+        --viewport-height: 100dvh;
+    }
 }
 
 /* Base styles */
