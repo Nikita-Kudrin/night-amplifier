@@ -63,6 +63,7 @@ pub fn camera_info_from_properties(props: &POACameraProperties) -> CameraInfo {
             .take_while(|&&b| b != 0)
             .map(|&b| b as u8)
             .collect(),
+        frame_step: (4, 2), // `POASetImageSize`
         supported_formats,
         min_exposure_us: 1,
         max_exposure_us: 3_600_000_000,

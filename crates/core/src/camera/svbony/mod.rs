@@ -284,15 +284,15 @@ impl Camera for SvbonyCamera {
     }
 }
 
-/// The SDK's image type for `config`, and its bytes per pixel.
-fn image_type(config: &CaptureConfig, info: &CameraInfo) -> (c_int, usize) {
+/// The SDK's image type for `config`.
+fn image_type(config: &CaptureConfig, info: &CameraInfo) -> c_int {
     let is_color = info.sensor_type == SensorType::Color;
     match config.format {
-        ImageFormat::Raw8 if is_color => (SVB_IMG_RAW8, 1),
-        ImageFormat::Raw8 => (SVB_IMG_Y8, 1),
-        ImageFormat::Raw16 if is_color => (SVB_IMG_RAW16, 2),
-        ImageFormat::Raw16 => (SVB_IMG_Y16, 2),
-        ImageFormat::Rgb24 => (SVB_IMG_RGB24, 3),
+        ImageFormat::Raw8 if is_color => SVB_IMG_RAW8,
+        ImageFormat::Raw8 => SVB_IMG_Y8,
+        ImageFormat::Raw16 if is_color => SVB_IMG_RAW16,
+        ImageFormat::Raw16 => SVB_IMG_Y16,
+        ImageFormat::Rgb24 => SVB_IMG_RGB24,
     }
 }
 
@@ -326,7 +326,7 @@ impl SdkExposure for SvbonyExposure<'_> {
         .map_err(CameraError::from)?
         .map_err(sdk_error)?;
 
-        let (svb_image_type, _) = image_type(config, self.info);
+        let svb_image_type = image_type(config, self.info);
         catch_ffi_panic("SVBony::set_image_type", || {
             self.handle.set_output_image_type(svb_image_type)
         })
@@ -334,15 +334,8 @@ impl SdkExposure for SvbonyExposure<'_> {
         .map_err(sdk_error)?;
 
         let bin = config.bin as c_int;
-        let (x, y, w, h) = match config.roi {
-            Some((rx, ry, rw, rh)) => (rx as c_int, ry as c_int, rw as c_int, rh as c_int),
-            None => (
-                0,
-                0,
-                (self.info.max_width / bin as u32) as c_int,
-                (self.info.max_height / bin as u32) as c_int,
-            ),
-        };
+        let (x, y, w, h) = config.frame_window(self.info);
+        let (x, y, w, h) = (x as c_int, y as c_int, w as c_int, h as c_int);
         catch_ffi_panic("SVBony::set_roi", || {
             self.handle.set_roi_format(x, y, w, h, bin)
         })
@@ -409,8 +402,7 @@ impl SdkExposure for SvbonyExposure<'_> {
 
     fn frame_len(&mut self, config: &CaptureConfig) -> CameraResult<usize> {
         let (w, h) = self.frame_size();
-        let (_, bytes_per_pixel) = image_type(config, self.info);
-        Ok((w as usize) * (h as usize) * bytes_per_pixel)
+        Ok((w as usize) * (h as usize) * config.format.bytes_per_pixel())
     }
 
     fn poll(&mut self, progress: &Progress, buffer: &mut [u8]) -> Poll {
@@ -531,6 +523,7 @@ fn build_camera_info(dev: &SVB_CAMERA_INFO, index: i32) -> Option<CameraInfo> {
         is_usb3: true,
         bit_depth: prop.MaxBitDepth as u8,
         supported_bins,
+        frame_step: (8, 2), // `SVBSetROIFormat`
         supported_formats,
         min_exposure_us: 10,
         max_exposure_us: 1_800_000_000,
