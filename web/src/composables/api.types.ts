@@ -1274,8 +1274,6 @@ export interface SearchCatalogRequest {
 
 /** Push-To configuration request */
 export interface PushToConfigRequest {
-    /** Field of view hint in degrees */
-    fov_degrees?: number | null
     /** Path to solver database */
     database_path?: string | null
 }
@@ -1284,8 +1282,6 @@ export interface PushToConfigRequest {
 export interface AstapInstallRequest {
     /** Which databases to install (D80, G05, W08) */
     database_types?: string[]
-    /** Legacy single database field for backward compatibility */
-    database_type?: string | null
 }
 
 /** Catalog installation request */

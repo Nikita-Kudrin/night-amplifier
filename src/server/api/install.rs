@@ -208,7 +208,7 @@ mod tests {
     }
 
     async fn post_astap(state: &Arc<AppState>) -> Response {
-        let request = AstapInstallRequest { database_types: vec!["D80".into()], database_type: None };
+        let request = AstapInstallRequest { database_types: vec!["D80".into()] };
         install_astap(State(Arc::clone(state)), Json(request)).await.into_response()
     }
 

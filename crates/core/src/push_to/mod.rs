@@ -277,12 +277,6 @@ pub trait PushToSolverPlugin: Send + Sync {
         self.cancel_solve().await.map(|_| ())
     }
 
-    /// Get the current push direction to target
-    async fn get_direction(&self) -> Option<PushToDirectionResponse>;
-
-    /// Update the field-of-view hint for the solver
-    async fn set_fov(&self, fov: f32) -> PushToResult<()>;
-
     /// Update telescope settings for FOV calculation.
     /// The solver will compute the precise image-height FOV from these parameters.
     async fn set_telescope_settings(&self, settings: TelescopeSettings) -> PushToResult<()>;
@@ -335,9 +329,6 @@ pub trait FieldObjectsPlugin: Send + Sync {
 pub trait PushToCatalogPlugin: Send + Sync {
     /// Search the catalog for targets matching a query
     async fn search_catalog(&self, query: &str, limit: usize) -> Vec<CatalogEntryResponse>;
-
-    /// Get all catalog entries of a specific type (e.g. "Messier", "NGC", "IC")
-    async fn get_catalog_by_type(&self, catalog_type: &str) -> Vec<CatalogEntryResponse>;
 
     /// Set the current target by catalog name (e.g. "M31", "NGC 7000")
     async fn set_target_by_name(&self, name: &str) -> PushToResult<CatalogEntryResponse>;
@@ -428,14 +419,6 @@ mod set_rig_tests {
         }
 
         async fn restart_solve(&self) -> PushToResult<()> {
-            Ok(())
-        }
-
-        async fn get_direction(&self) -> Option<PushToDirectionResponse> {
-            None
-        }
-
-        async fn set_fov(&self, _fov: f32) -> PushToResult<()> {
             Ok(())
         }
 
