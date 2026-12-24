@@ -105,7 +105,7 @@ const hasMultipleDatabases = computed(() => props.installedDatabases.length > 1)
               :min="TELESCOPE_LIMITS.focalLength.min"
               :max="TELESCOPE_LIMITS.focalLength.max"
               placeholder="1000"
-              class="input input-dense telescope-input"
+              class="input input-dense"
           />
           <span class="input-unit">mm</span>
         </div>
@@ -122,7 +122,7 @@ const hasMultipleDatabases = computed(() => props.installedDatabases.length > 1)
               v-model="cameraSearchQuery"
               type="text"
               placeholder="Search..."
-              class="input input-dense telescope-input"
+              class="input input-dense"
               @focus="showCameraResults = true"
               @input="showCameraResults = true"
           />
@@ -187,7 +187,7 @@ const hasMultipleDatabases = computed(() => props.installedDatabases.length > 1)
                     :max="TELESCOPE_LIMITS.pixelSize.max"
                     :step="TELESCOPE_LIMITS.pixelSize.step"
                     placeholder="X"
-                    class="input input-dense telescope-input pixel-input"
+                    class="input input-dense pixel-input"
                     :disabled="!manualPixelSize"
                 />
                 <span class="input-unit">&micro;m</span>
@@ -201,7 +201,7 @@ const hasMultipleDatabases = computed(() => props.installedDatabases.length > 1)
                     :max="TELESCOPE_LIMITS.pixelSize.max"
                     :step="TELESCOPE_LIMITS.pixelSize.step"
                     placeholder="Y"
-                    class="input input-dense telescope-input pixel-input"
+                    class="input input-dense pixel-input"
                     :disabled="!manualPixelSize"
                 />
                 <span class="input-unit">&micro;m</span>
@@ -216,7 +216,7 @@ const hasMultipleDatabases = computed(() => props.installedDatabases.length > 1)
                   type="number"
                   min="1"
                   placeholder="W"
-                  class="input input-dense telescope-input pixel-input"
+                  class="input input-dense pixel-input"
                   :disabled="!manualPixelSize"
               />
               <span class="dual-sep">&times;</span>
@@ -225,7 +225,7 @@ const hasMultipleDatabases = computed(() => props.installedDatabases.length > 1)
                   type="number"
                   min="1"
                   placeholder="H"
-                  class="input input-dense telescope-input pixel-input"
+                  class="input input-dense pixel-input"
                   :disabled="!manualPixelSize"
               />
             </div>
@@ -247,7 +247,7 @@ const hasMultipleDatabases = computed(() => props.installedDatabases.length > 1)
               :max="TELESCOPE_LIMITS.barlow.max"
               :step="TELESCOPE_LIMITS.barlow.step"
               placeholder="1.0"
-              class="input input-dense telescope-input"
+              class="input input-dense"
           />
           <span class="input-unit">&times;</span>
         </div>
@@ -265,7 +265,7 @@ const hasMultipleDatabases = computed(() => props.installedDatabases.length > 1)
         <div class="eq-input-area">
           <select
               :value="activeDatabaseType"
-              class="input input-dense telescope-input"
+              class="select select-dense"
               @change="emit('database-select', ($event.target as HTMLSelectElement).value)"
           >
             <option v-for="db in installedDatabases" :key="db.id" :value="db.id">
@@ -334,31 +334,6 @@ const hasMultipleDatabases = computed(() => props.installedDatabases.length > 1)
 
 .eq-row-camera {
   position: relative;
-}
-
-.telescope-input {
-  padding: 0.3rem 0.375rem;
-}
-
-.input-with-unit {
-  display: flex;
-  align-items: center;
-  gap: 0;
-}
-
-.input-with-unit .telescope-input {
-  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
-  border-right: none;
-}
-
-.input-unit {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
-  padding: 0.3rem 0.375rem;
-  font-size: var(--fs-2xs);
-  color: var(--text-muted);
-  white-space: nowrap;
 }
 
 .eq-dual-input {

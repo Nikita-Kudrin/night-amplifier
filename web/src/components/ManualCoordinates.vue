@@ -98,7 +98,6 @@ async function setTarget() {
 }
 
 .coord-input {
-  padding: 0.375rem;
   font-family: monospace;
 }
 

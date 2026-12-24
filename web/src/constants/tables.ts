@@ -5,6 +5,9 @@ export interface Option<T> {
     value: T
     label: string
     pro?: boolean
+    /** A select lists it greyed out; `title` can say why. */
+    disabled?: boolean
+    title?: string
 }
 
 /** A wire enum by name: `byName(['warming_up'])` is `{WARMING_UP: 'warming_up'}`. */
