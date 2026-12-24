@@ -10,6 +10,7 @@
 import {useTemplateRef} from 'vue'
 import {useCatalogSearch, getCatalogClass, messierLabel} from '../composables/useCatalogSearch'
 import {useClickOutside} from '../composables/useClickOutside'
+import {useListbox} from '../composables/useListbox'
 import {BaseSpinner} from './ui'
 import type {CatalogEntry} from '../composables/api.types'
 
@@ -30,6 +31,13 @@ function select(entry: CatalogEntry) {
   emit('select', entry.designation)
 }
 
+const {listId, active, pick, handleKey, fieldAttrs, optionAttrs} = useListbox({
+  items: () => searchResults.value,
+  open: showResults,
+  keyOf: (entry) => entry.designation,
+  choose: select,
+})
+
 const containerRef = useTemplateRef<HTMLElement>('container')
 useClickOutside([containerRef], hideResults)
 </script>
@@ -41,8 +49,12 @@ useClickOutside([containerRef], hideResults)
         type="text"
         placeholder="Search Messier, NGC, Stars..."
         class="input search-input"
+        aria-label="Search the catalog"
+        v-bind="fieldAttrs"
         :disabled="busy"
         @focus="revealResults"
+        @keydown="handleKey"
+        @keydown.esc="hideResults"
     />
     <div v-if="searching || busy" class="search-spinner-wrapper">
       <BaseSpinner size="sm" />
@@ -56,12 +68,20 @@ useClickOutside([containerRef], hideResults)
       Cancel
     </button>
 
-    <div v-if="showResults && searchResults.length > 0" class="dropdown-menu search-results">
+    <div
+        v-if="showResults && searchResults.length > 0"
+        :id="listId"
+        class="dropdown-menu search-results"
+        role="listbox"
+        aria-label="Search results"
+    >
       <div
-          v-for="entry in searchResults"
+          v-for="(entry, index) in searchResults"
+          v-bind="optionAttrs(index)"
           :key="entry.designation"
           class="dropdown-item search-result-item"
-          @click="select(entry)"
+          :aria-selected="index === active"
+          @click="pick(index)"
       >
         <div class="result-main">
           <span v-if="messierLabel(entry)" class="pill catalog-badge badge-messier category-blue">

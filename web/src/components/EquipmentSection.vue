@@ -3,6 +3,7 @@ import {ref, computed, useTemplateRef, watch} from 'vue'
 import {useError} from '../composables/useError'
 import {useTelescopeSetup} from '../composables/useTelescopeSetup'
 import {useClickOutside} from '../composables/useClickOutside'
+import {useListbox} from '../composables/useListbox'
 import {formatFov, formatFovRange} from '../utils/format'
 import {CAMERA_DATABASE} from '../constants/cameras'
 import {TELESCOPE_LIMITS, HELP_TEXTS} from '../constants'
@@ -55,11 +56,20 @@ const filteredCameras = computed(() => {
   ).slice(0, 15)
 })
 
+const cameraKey = (entry: (typeof CAMERA_DATABASE)[number]) => `${entry.brand}-${entry.model}`
+
 function selectCameraEntry(entry: (typeof CAMERA_DATABASE)[number]) {
   selectCamera(entry)
   cameraSearchQuery.value = `${entry.brand} ${entry.model}`
   showCameraResults.value = false
 }
+
+const {listId, active, pick, handleKey, fieldAttrs, optionAttrs} = useListbox({
+  items: () => filteredCameras.value,
+  open: showCameraResults,
+  keyOf: cameraKey,
+  choose: selectCameraEntry,
+})
 
 function fillFromConnectedCamera() {
   if (props.connectedCameraInfo) {
@@ -123,15 +133,27 @@ const hasMultipleDatabases = computed(() => props.installedDatabases.length > 1)
               type="text"
               placeholder="Search..."
               class="input input-dense"
+              aria-label="Search cameras"
+              v-bind="fieldAttrs"
               @focus="showCameraResults = true"
               @input="showCameraResults = true"
+              @keydown="handleKey"
+              @keydown.esc="showCameraResults = false"
           />
-          <div v-if="showCameraResults && filteredCameras.length > 0" class="dropdown-menu camera-results">
+          <div
+              v-if="showCameraResults && filteredCameras.length > 0"
+              :id="listId"
+              class="dropdown-menu camera-results"
+              role="listbox"
+              aria-label="Cameras"
+          >
             <div
-                v-for="cam in filteredCameras"
-                :key="`${cam.brand}-${cam.model}`"
+                v-for="(cam, index) in filteredCameras"
+                v-bind="optionAttrs(index)"
+                :key="cameraKey(cam)"
                 class="dropdown-item camera-result-item"
-                @click="selectCameraEntry(cam)"
+                :aria-selected="index === active"
+                @click="pick(index)"
             >
               <div class="camera-result-main">
                 <span class="camera-brand">{{ cam.brand }}</span>
