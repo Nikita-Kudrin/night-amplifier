@@ -30,9 +30,9 @@ describe('StorageSettings', () => {
         expect(findToggleByLabel(mountSection({}, {hasGuideCamera: true}, true), 'Guide')).toBeTruthy()
     })
 
-    // The server ignores a guide switch outside debug mode rather than clearing it; the
-    // group is sent whole, so editing a shown switch must not clear the hidden one.
-    it('keeps a hidden guide switch when another raw-frame switch is sent', async () => {
+    // The server ignores a guide switch outside debug mode rather than clearing it, so
+    // editing a shown switch must not name the hidden one.
+    it('leaves a hidden guide switch alone when another raw-frame switch is sent', async () => {
         const wrapper = mountSection(
             {raw_frame_saving: {live_view: false, wanderer: false, stacking: false, guide: true}},
             {hasGuideCamera: true},
@@ -42,7 +42,7 @@ describe('StorageSettings', () => {
         await findToggleByLabel(wrapper, 'Stacking').setValue(true)
 
         expect(wrapper.emitted('apply')).toEqual([
-            ['raw_frame_saving', {live_view: false, wanderer: false, stacking: true, guide: true}],
+            ['raw_frame_saving', {stacking: true}],
         ])
     })
 
@@ -52,13 +52,13 @@ describe('StorageSettings', () => {
         expect(() => findToggleByLabel(mountSection({stacking: false}), 'Save Stacked Image')).toThrow()
     })
 
-    it('sends a raw-frame switch with the rest of its group', async () => {
+    it('sends only the raw-frame switch it changed; the panel adds the rest of the group', async () => {
         const wrapper = mountSection({raw_frame_saving: {live_view: true, wanderer: false, stacking: false, guide: false}})
 
         await findToggleByLabel(wrapper, 'Stacking').setValue(true)
 
         expect(wrapper.emitted('apply')).toEqual([
-            ['raw_frame_saving', {live_view: true, wanderer: false, stacking: true, guide: false}],
+            ['raw_frame_saving', {stacking: true}],
         ])
     })
 })
