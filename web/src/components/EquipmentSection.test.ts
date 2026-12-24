@@ -81,4 +81,28 @@ describe('EquipmentSection', () => {
         expect(manual.element.checked).toBe(false)
         expect(specs()).not.toContain('display: none')
     })
+
+    it('picks a camera from the search with the keyboard', async () => {
+        const wrapper = mountWithDefaults(EquipmentSection)
+        const field = wrapper.get<HTMLInputElement>('.camera-search-container input')
+
+        await field.setValue('533')
+        await field.trigger('keydown', {key: 'ArrowDown'})
+        expect(field.attributes('aria-activedescendant')).toBe(wrapper.get('.camera-result-item').attributes('id'))
+        await field.trigger('keydown', {key: 'Enter'})
+
+        expect(field.element.value).toContain('533')
+        expect(wrapper.find('.camera-results').exists()).toBe(false)
+        expect(wrapper.find('.sensor-info').text()).toContain('3008')
+    })
+
+    it('closes the camera list on Escape, leaving what was typed', async () => {
+        const wrapper = mountWithDefaults(EquipmentSection)
+        const field = wrapper.get<HTMLInputElement>('.camera-search-container input')
+        await field.setValue('533')
+        await field.trigger('keydown', {key: 'Escape'})
+
+        expect(wrapper.find('.camera-results').exists()).toBe(false)
+        expect(field.element.value).toBe('533')
+    })
 })

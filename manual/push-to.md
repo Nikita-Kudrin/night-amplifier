@@ -39,7 +39,7 @@ With a [guide camera](./camera-and-capture.md#guide-camera) connected, it does t
 
 ## Choosing a target
 
-- **Search**: Messier, NGC, Caldwell, common names and nicknames, other catalog IDs; stars with HYG.
+- **Search**: Messier, NGC, Caldwell, common names and nicknames, other catalog IDs; stars with HYG. Tap a result, or use the arrow keys and Enter.
 - **Manual Coordinates**: RA as `HH:MM:SS` or degrees, Dec as `DD:MM:SS` or degrees, then **Set Target**.
 
 The current target shows its name and RA/Dec; **×** clears it.
