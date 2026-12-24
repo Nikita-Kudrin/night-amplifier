@@ -20,13 +20,10 @@ import {
   useApplySettings,
   useCapabilities,
   useEventStreamContext,
-  useGuideCamera,
   useHasGuideCamera,
-  useMainCamera,
   useSettings,
 } from '../composables/appContext'
-import {useDisplayedFov, useDisplayedFrame, useOtherSolvedCamera} from '../composables/useDisplayedFov'
-import {useSolveIndicator} from '../composables/useSolveIndicator'
+import {useGuideOverlay} from '../composables/useGuideOverlay'
 import {setViewedCamera} from '../composables/api'
 import type {ScreenRect} from '../composables/useCometRoi'
 
@@ -43,8 +40,6 @@ const {debugLogging} = useCapabilities()
 /** Why the last thing asked for here was refused, over the image it was asked from. */
 const {message: refusal, show: showRefusal, clear: clearRefusal} = useTransientMessage()
 const hasGuideCamera = useHasGuideCamera()
-const guideCamera = useGuideCamera()
-const mainCamera = useMainCamera()
 
 /**
  * The operator's Guide toggle, held by the server rather than this tab: the eyepiece
@@ -79,21 +74,7 @@ const {connected, frameData, isJpeg, dimensions, fps, clearFrameData} = useImage
   endpoint: streamEndpoint,
 })
 
-/** The camera whose image is on screen right now. */
-const displayedCamera = computed(() =>
-    showGuide.value ? guideCamera.value : mainCamera.value
-)
-
-const pushDirection = computed(() => eventStream?.pushDirection.value ?? null)
-const displayedFovDeg = useDisplayedFov(displayedCamera, settings, pushDirection)
-const arrowCamera = useOtherSolvedCamera(displayedCamera, pushDirection, () => [mainCamera.value, guideCamera.value])
-const currentTarget = computed(() => eventStream?.currentTarget.value ?? null)
-const arrowFrame = useDisplayedFrame(dimensions, displayedCamera)
-const {solving, stage: solveStage} = useSolveIndicator(() => eventStream?.plateSolving.value ?? null)
-const gotoRun = computed(() => eventStream?.mount.value.run ?? null)
-// While a target's first solve or a slew runs there is no direction yet, only what goes on.
-const showGuideArrow = computed(() =>
-    currentTarget.value !== null && (pushDirection.value !== null || solving.value || gotoRun.value !== null))
+const {showArrow, arrowProps, troubleText} = useGuideOverlay({dimensions, showsGuide: showGuide})
 
 const containerRef = useTemplateRef<HTMLDivElement>('container')
 const canvasRef = useTemplateRef<HTMLCanvasElement>('canvas')
@@ -163,10 +144,6 @@ const {
 
 const isCapturing = computed(() => isCaptureRunning(eventStream?.captureState.value ?? CAPTURE_STATES.IDLE))
 const hasFrame = computed(() => frameData.value !== null && dimensions.value.width > 0)
-const waitingText = computed(() => {
-  const trouble = eventStream?.cameraTrouble.value
-  return trouble && trouble.role === (showGuide.value ? 'guide' : 'main') ? trouble.text : 'Waiting for frames...'
-})
 
 // A new frame size resizes the canvas, which the arrow and the comet ROI follow.
 const {label: backendLabel} = useFrameRenderer({
@@ -402,7 +379,7 @@ onUnmounted(() => {
       </svg>
       <p v-if="!connected">Connecting to stream...</p>
       <p v-else-if="!isCapturing">Start capture to see live view</p>
-      <p v-else>{{ waitingText }}</p>
+      <p v-else>{{ troubleText ?? 'Waiting for frames...' }}</p>
     </div>
 
     <!-- Canvas for rendering (used for both LZ4 and JPEG paths) -->
@@ -410,15 +387,9 @@ onUnmounted(() => {
 
     <!-- Guide arrow -->
     <GuideArrow
-        v-if="showGuideArrow"
-        :direction="pushDirection"
-        :frame="arrowFrame"
+        v-if="showArrow"
+        v-bind="arrowProps"
         :bounds="canvasBounds"
-        :fov-deg="displayedFovDeg"
-        :other-camera="arrowCamera"
-        :solving="solving"
-        :solve-stage="solveStage"
-        :goto="gotoRun"
     />
 
     <!-- Comet ROI Overlay -->
