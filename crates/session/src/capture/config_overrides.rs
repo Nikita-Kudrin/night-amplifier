@@ -1,9 +1,20 @@
 use tracing::{debug, warn};
 
+/// `config` as this camera can take it: the best raw format it has, and nothing asked of a
+/// cooler or a sensor mode it has not.
+pub(crate) fn fit_to_camera(
+    config: &mut night_amplifier_core::camera::CaptureConfig,
+    info: &night_amplifier_core::camera::CameraInfo,
+) {
+    apply_best_raw_format(config, info, &info.name);
+    apply_cooler_support_override(config, info, &info.name);
+    apply_sensor_mode_support_override(config, info);
+}
+
 /// Override the capture format with the best raw format advertised by the
 /// camera (`Raw16` preferred, `Raw8` as fallback). Leaves the config untouched
 /// if neither is advertised, letting the provider surface a clear SDK error.
-pub(crate) fn apply_best_raw_format(
+fn apply_best_raw_format(
     config: &mut night_amplifier_core::camera::CaptureConfig,
     info: &night_amplifier_core::camera::CameraInfo,
     camera_name: &str,
@@ -32,7 +43,7 @@ pub(crate) fn apply_best_raw_format(
 /// may carry `cooler_enabled = true` from a previous cooled camera; without
 /// this override `CaptureConfig::validate` would reject the config and
 /// capture would fail before the first frame.
-pub(crate) fn apply_cooler_support_override(
+fn apply_cooler_support_override(
     config: &mut night_amplifier_core::camera::CaptureConfig,
     info: &night_amplifier_core::camera::CameraInfo,
     camera_name: &str,
@@ -58,7 +69,7 @@ pub(crate) fn apply_cooler_support_override(
 ///
 /// Silent: a log line here fired before every guide exposure (5,363 lines, 17% of
 /// the 2026-09-07 field log) — the capability is already logged at connect time.
-pub(crate) fn apply_sensor_mode_support_override(
+fn apply_sensor_mode_support_override(
     config: &mut night_amplifier_core::camera::CaptureConfig,
     info: &night_amplifier_core::camera::CameraInfo,
 ) {
@@ -96,6 +107,30 @@ fn guide_acquisition(raw: Option<&str>) -> night_amplifier_core::camera::Acquisi
 mod tests {
     use super::*;
     use night_amplifier_core::camera::AcquisitionMode;
+
+    /// Settings saved with a cooled camera, on one with neither cooler nor sensor modes: its
+    /// driver would refuse the config, and the capture end before the first frame.
+    #[test]
+    fn a_config_asks_only_for_what_the_camera_has() {
+        use night_amplifier_core::camera::{CameraInfo, CaptureConfig, ImageFormat};
+        let saved = CaptureConfig {
+            cooler_enabled: true,
+            target_temp_c: Some(-10.0),
+            sensor_mode: Some(night_amplifier_core::camera::DualSamplingMode::LowReadoutNoise),
+            format: ImageFormat::Raw16,
+            ..Default::default()
+        };
+        let plain = CameraInfo { supported_formats: vec![ImageFormat::Raw8], ..Default::default() };
+        let mut config = saved.clone();
+        fit_to_camera(&mut config, &plain);
+        assert_eq!((config.cooler_enabled, config.target_temp_c), (false, None));
+        assert_eq!((config.sensor_mode, config.format), (None, ImageFormat::Raw8));
+
+        let cooled = CameraInfo { has_cooler: true, supported_formats: vec![ImageFormat::Raw16], ..Default::default() };
+        let mut config = saved.clone();
+        fit_to_camera(&mut config, &cooled);
+        assert_eq!((config.cooler_enabled, config.target_temp_c), (true, Some(-10.0)));
+    }
 
     #[test]
     fn the_guide_acquisition_switch_keeps_the_ordinary_rule_unless_set() {

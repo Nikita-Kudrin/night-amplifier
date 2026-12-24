@@ -21,9 +21,10 @@ use std::time::{Duration, Instant};
 use tracing::{debug, error, info, warn};
 
 use super::analysis::PreviewAnalysis;
+use super::capture_thread::CaptureFailure;
+use super::cfa_stage::CfaStage;
 use super::refusals::{back_off, ConfigRefusals, ERROR_BACKOFF, REJECTED_CONFIG_BACKOFF};
 use super::solving::{self, SolveSource};
-use super::stage_config;
 use super::stall::{handle_stall, StallSite, StallTracker, StallVerdict};
 use super::stream_encoding::{ConversionCache, FailureReports};
 use super::watchdog::{
@@ -247,8 +248,7 @@ pub(super) fn run(
     // Outlives the loop for the same reason the render task's does: the background
     // model and image statistics describe the sky, not the frame.
     let mut analysis = PreviewAnalysis::new();
-    let mut cfa_key = None;
-    let mut cfa_pipeline = None;
+    let mut cfa_stage = CfaStage::default();
     let mut disk = GuideDiskSession::new(resume);
     let mut frame_number: u64 = disk.first_frame_number() - 1;
     let mut refusals = ConfigRefusals::default();
@@ -282,17 +282,7 @@ pub(super) fn run(
         {
             config.target_temp_c = Some(setpoint);
         }
-        super::config_overrides::apply_best_raw_format(
-            &mut config,
-            &camera_info.info,
-            &camera_info.info.name,
-        );
-        super::config_overrides::apply_cooler_support_override(
-            &mut config,
-            &camera_info.info,
-            &camera_info.info.name,
-        );
-        super::config_overrides::apply_sensor_mode_support_override(&mut config, &camera_info.info);
+        super::config_overrides::fit_to_camera(&mut config, &camera_info.info);
         super::config_overrides::apply_guide_acquisition_override(&mut config);
 
         frame_number += 1;
@@ -316,32 +306,31 @@ pub(super) fn run(
         let raw_frame = match result {
             Ok(frame) => Arc::new(frame),
             Err(e) => {
-                if matches!(e, night_amplifier_core::camera::CameraError::Cancelled) {
-                    camera.cancel_token().store(false, Ordering::SeqCst);
-                    continue;
-                }
-                if e.is_sdk_disconnected() {
-                    error!(error = %e, "Guide camera disconnected during capture");
-                    release_faulted_handle(camera, state, CameraRole::Guide);
-                    return faulted(delivered);
-                }
-                if let night_amplifier_core::camera::CameraError::ExposureTimeout(budget) = e {
-                    let name = &camera_info.info.name;
-                    if let StallVerdict::Escalate(_) =
-                        handle_stall(&mut stalls, StallSite::Guide, state, name, budget)
-                    {
+                let name = &camera_info.info.name;
+                let stopped = || cancel.load(Ordering::SeqCst);
+                match CaptureFailure::of(&e) {
+                    CaptureFailure::Cancelled => camera.cancel_token().store(false, Ordering::SeqCst),
+                    CaptureFailure::DeviceLost => {
+                        error!(error = %e, "Guide camera disconnected during capture");
                         release_faulted_handle(camera, state, CameraRole::Guide);
                         return faulted(delivered);
                     }
-                    continue;
+                    CaptureFailure::Stalled(budget) => {
+                        let verdict = handle_stall(&mut stalls, StallSite::Guide, state, name, budget);
+                        if let StallVerdict::Escalate(_) = verdict {
+                            release_faulted_handle(camera, state, CameraRole::Guide);
+                            return faulted(delivered);
+                        }
+                    }
+                    CaptureFailure::ConfigRefused => {
+                        refusals.report(state, CameraRole::Guide, name, &e);
+                        back_off(REJECTED_CONFIG_BACKOFF, stopped);
+                    }
+                    CaptureFailure::Other => {
+                        warn!(error = %e, "Guide frame capture failed");
+                        back_off(ERROR_BACKOFF, stopped);
+                    }
                 }
-                if let night_amplifier_core::camera::CameraError::InvalidParameter { .. } = e {
-                    refusals.report(state, CameraRole::Guide, &camera_info.info.name, &e);
-                    back_off(REJECTED_CONFIG_BACKOFF, || cancel.load(Ordering::SeqCst));
-                    continue;
-                }
-                warn!(error = %e, "Guide frame capture failed");
-                back_off(ERROR_BACKOFF, || cancel.load(Ordering::SeqCst));
                 continue;
             }
         };
@@ -362,20 +351,7 @@ pub(super) fn run(
             continue;
         }
 
-        // Rebuilt only when the settings behind it change, exactly as the stacking task
-        // does — building a `CfaPipeline` per frame is pure waste.
-        let key = (settings.sensor_correction.clone(), settings.stacking_type);
-        if cfa_key.as_ref() != Some(&key) {
-            cfa_pipeline = Some(stage_config::build_cfa_pipeline(&settings));
-            cfa_key = Some(key);
-        }
-        let algorithm = stage_config::debayer_algorithm(&settings);
-        let frame = match stage_config::convert_captured_frame(
-            &raw_frame,
-            &camera_info.info,
-            cfa_pipeline.as_ref().expect("cfa pipeline built above"),
-            algorithm,
-        ) {
+        let frame = match cfa_stage.convert(&raw_frame, &settings, &camera_info.info) {
             Ok(frame) => Arc::new(frame),
             Err(e) => {
                 warn!(error = %e, "Guide frame conversion failed");
