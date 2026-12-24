@@ -88,7 +88,8 @@ When designing new features or refactoring, adhere to the following architectura
   `render::denoise::DenoiseSettings` — and the session maps them to `ServerEvent`. Pro never imports `server`, and
   `session` only in tests.
 - Errors at a boundary are typed: plugin traits return `StackError`/`PushToError`, `LiveStacker` a `LiveStackError`,
-  use cases an `ApiError` (Push-To's a `PushToError`), and the server maps each to HTTP once (`HttpStatus`). Routes used to pick
+  use cases an `ApiError` (Push-To's a `PushToError`), and the server maps each to HTTP once
+  (`HttpStatus`; a handler answers `ApiReply` and hands errors on with `?`). Routes used to pick
   their own status, so a missing Push-To plugin was a 404 on one route and a 500 on the next; it is 403 everywhere.
 - `AppState` is aggregates that keep their locks private (`CameraRoster`, `CaptureControl`, `SessionStats`,
   `SettingsStore`, `CaptureResume`, `PushToState`): std locks never held across an `await`, so capture threads read

@@ -15,9 +15,12 @@ pub mod install;
 pub mod optional_body;
 pub mod mount;
 pub mod push_to;
+mod reply;
 pub mod settings;
 pub mod simulator;
 pub mod streams;
+
+pub use reply::{ApiFailure, ApiReply};
 
 use crate::session::state::AppState;
 use axum::routing::{delete, get, post, put};

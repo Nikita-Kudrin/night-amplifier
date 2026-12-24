@@ -2,32 +2,32 @@
 //! for the "Benchmarking hardware…" overlay and the "AI compute" selector.
 //! `POST /api/ai-compute/benchmark`: Measure again.
 
-use crate::server::error::HttpStatus;
-use axum::{extract::State, http::StatusCode, response::IntoResponse};
+use axum::{extract::State, Json};
 use std::sync::Arc;
 
+use super::ApiReply;
 use crate::render::denoise::ai;
+use crate::render::denoise::ai_compute::AiComputeReport;
 use crate::server::dto::ApiResponse;
 use crate::session::error::ApiError;
 use crate::session::state::{AppState, CaptureState};
 
 /// Resolved for the saved "AI compute" choice, so `effective` and `notice` describe what the
 /// observer has actually selected.
-pub async fn get_ai_compute(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+pub async fn get_ai_compute(State(state): State<Arc<AppState>>) -> Json<ApiResponse<AiComputeReport>> {
     let preference = state.settings.snapshot().denoise.ai_compute;
-    (StatusCode::OK, ApiResponse::ok(ai::compute_report(&state.plugins, preference)))
+    ApiResponse::ok(ai::compute_report(&state.plugins, preference))
 }
 
 /// Measure again, refused while a capture runs. Answers with the report as it stands; the
 /// overlay follows the benchmark through `ai_compute_changed`.
-pub async fn remeasure(State(state): State<Arc<AppState>>) -> axum::response::Response {
+pub async fn remeasure(State(state): State<Arc<AppState>>) -> ApiReply<AiComputeReport> {
     if capture_running(state.capture_state()) {
-        let e = ApiError::BenchmarkDuringCapture;
-        return (e.status_code(), ApiResponse::err::<()>(e.to_string())).into_response();
+        return Err(ApiError::BenchmarkDuringCapture.into());
     }
     ai::remeasure(&state.plugins);
     let preference = state.settings.snapshot().denoise.ai_compute;
-    (StatusCode::OK, ApiResponse::ok(ai::compute_report(&state.plugins, preference))).into_response()
+    Ok(ApiResponse::ok(ai::compute_report(&state.plugins, preference)))
 }
 
 /// Whether a capture session is under way — paused for recovery included. The benchmark
