@@ -70,6 +70,14 @@ pub enum CaptureState {
     Recovering,
 }
 
+impl CaptureState {
+    /// Whether a capture is under way, from its start to its end: stopping, or paused for a
+    /// camera to be reopened, it still is.
+    pub fn in_session(self) -> bool {
+        !matches!(self, Self::Idle | Self::Error)
+    }
+}
+
 /// Lifecycle phase of a connected camera handle.
 ///
 /// Orthogonal to `CaptureState`: a camera can be `WarmingUp` while the
