@@ -12,7 +12,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde::de::DeserializeOwned;
 
-use super::super::dto::ApiResponse;
+use super::ApiFailure;
 
 pub struct OptionalBody<T>(pub T);
 
@@ -37,5 +37,5 @@ where
 }
 
 fn bad_request(message: String) -> Response {
-    (StatusCode::BAD_REQUEST, ApiResponse::err::<()>(message)).into_response()
+    ApiFailure::new(StatusCode::BAD_REQUEST, message).into_response()
 }

@@ -1,10 +1,10 @@
 //! Capture control API handlers
 
-use crate::server::error::HttpStatus;
 use axum::{
     extract::State,
-    http::{header, StatusCode},
-    response::IntoResponse,
+    http::header,
+    response::{IntoResponse, Response},
+    Json,
 };
 use std::sync::Arc;
 
@@ -15,6 +15,7 @@ use crate::session::error::ApiError;
 use crate::session::services::CaptureService;
 use crate::session::state::{AppState, CameraRole};
 use super::optional_body::OptionalBody;
+use super::ApiFailure;
 
 /// POST /api/capture/start
 ///
@@ -24,25 +25,22 @@ use super::optional_body::OptionalBody;
 pub async fn start_capture(
     State(state): State<Arc<AppState>>,
     OptionalBody(request): OptionalBody<StartCaptureRequest>,
-) -> impl IntoResponse {
+) -> Response {
     let role = request.role.unwrap_or(CameraRole::Main);
 
     match CaptureService::start(&state, request.camera_id, role).await {
-        Ok(camera_id) => (
-            StatusCode::OK,
-            ApiResponse::ok(MessageResponse {
-                message: match role {
-                    CameraRole::Main => "Capture started".to_string(),
-                    CameraRole::Guide => "Guide camera running".to_string(),
-                },
-                camera_id: Some(camera_id),
-            }),
-        )
-            .into_response(),
+        Ok(camera_id) => ApiResponse::ok(MessageResponse {
+            message: match role {
+                CameraRole::Main => "Capture started".to_string(),
+                CameraRole::Guide => "Guide camera running".to_string(),
+            },
+            camera_id: Some(camera_id),
+        })
+        .into_response(),
         Err(e) => {
             let retry_after = matches!(e, ApiError::HardwareBenchmarkRunning)
                 .then_some([(header::RETRY_AFTER, BENCHMARK_RETRY_AFTER_SECS)]);
-            (e.status_code(), retry_after, ApiResponse::err::<()>(e.to_string())).into_response()
+            (retry_after, ApiFailure::from(e)).into_response()
         }
     }
 }
@@ -56,7 +54,7 @@ const BENCHMARK_RETRY_AFTER_SECS: &str = "5";
 pub async fn stop_capture(
     State(state): State<Arc<AppState>>,
     OptionalBody(request): OptionalBody<StopCaptureRequest>,
-) -> impl IntoResponse {
+) -> Json<ApiResponse<MessageResponse>> {
     let role = request.role.unwrap_or(CameraRole::Main);
 
     let was_running = CaptureService::stop(&state, role).await;
@@ -68,21 +66,14 @@ pub async fn stop_capture(
         (CameraRole::Guide, false) => "The guide camera is not running",
     };
 
-    (
-        StatusCode::OK,
-        ApiResponse::ok(MessageResponse {
-            message: message.to_string(),
-            camera_id: None,
-        }),
-    )
+    ApiResponse::ok(MessageResponse { message: message.to_string(), camera_id: None })
 }
 
 /// GET /api/capture/status
 ///
 /// Get current capture status
-pub async fn get_capture_status(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+pub async fn get_capture_status(State(state): State<Arc<AppState>>) -> Json<ApiResponse<CaptureStatusResponse>> {
     let capture_state = state.capture_state();
     let settings = state.settings.snapshot();
-    let response = CaptureStatusResponse::new(capture_state, &state.stats, &settings);
-    (StatusCode::OK, ApiResponse::ok(response))
+    ApiResponse::ok(CaptureStatusResponse::new(capture_state, &state.stats, &settings))
 }
