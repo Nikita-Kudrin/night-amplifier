@@ -18,7 +18,7 @@ pub use events::{PushToEvent, PushToEvents};
 pub use types::{
     AstapStatusResponse, CatalogEntryResponse, CatalogStatusResponse, CoordinateResponse,
     DatabaseTypeResponse, DirectionHint, InstalledDatabaseInfo, PushToDirectionResponse, PushToPositionResponse,
-    PushToStatusResponse, TelescopeSettings,
+    PushToStatusResponse, TelescopeSettings, ON_TARGET_DEG,
 };
 
 use std::sync::Arc;
