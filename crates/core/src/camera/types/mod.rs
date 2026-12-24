@@ -141,6 +141,9 @@ pub struct CameraInfo {
     pub bit_depth: u8,
     /// Supported bin modes (e.g., [1, 2, 4])
     pub supported_bins: Vec<u8>,
+    /// What the SDK takes a frame's width and height in multiples of: a binned sensor rarely
+    /// divides evenly. Other sizes are refused (ZWO) or quietly cut (Player One).
+    pub frame_step: (u32, u32),
     /// Supported image formats
     pub supported_formats: Vec<ImageFormat>,
     /// Minimum exposure time in microseconds
@@ -200,6 +203,7 @@ impl Default for CameraInfo {
             is_usb3: false,
             bit_depth: 8,
             supported_bins: vec![1],
+            frame_step: (1, 1),
             supported_formats: vec![ImageFormat::Raw8],
             min_exposure_us: 1,
             max_exposure_us: 3_600_000_000,

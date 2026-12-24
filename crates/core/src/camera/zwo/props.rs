@@ -65,6 +65,7 @@ pub(crate) fn camera_info_from_properties(info: &CameraInfoASI, id: i32) -> Came
         is_usb3: info.is_usb3_camera,
         bit_depth: info.bit_depth as u8,
         supported_bins: info.supported_bins.iter().map(|&b| b as u8).collect(),
+        frame_step: (8, 2), // `ASISetROIFormat`
         supported_formats,
         min_exposure_us,
         max_exposure_us,

@@ -120,6 +120,7 @@ pub async fn add_mock_camera(state: &Arc<AppState>, camera_id: &str) {
         is_usb3: true,
         bit_depth: 12,
         supported_bins: vec![1, 2, 4],
+        frame_step: (1, 1),
         supported_formats: vec![ImageFormat::Raw8, ImageFormat::Raw16],
         min_exposure_us: 100,
         max_exposure_us: 3_600_000_000,
