@@ -7,18 +7,12 @@
 //! stale by the time it reached the plugin. `push_to_tasks` now hands a frame only to an
 //! idle consumer. One test, in its own binary, mirrors `push_to_runtime_isolation_test`.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
-use async_trait::async_trait;
-use night_amplifier::detection::StarDetector;
 use night_amplifier::frame::Frame;
 use night_amplifier::plugins::Plugins;
-use night_amplifier::push_to::{
-    CatalogEntryResponse, FrameOutcome, PushToResult, PushToSolverPlugin,
-    PushToStatusResponse, TelescopeSettings,
-};
+use night_amplifier::push_to::testing::FakePushTo;
 use night_amplifier::session::capture::solving::{
     offer_plate_solve, plate_solve_available, SolveSource, Taken,
 };
@@ -36,92 +30,24 @@ const RUN_FOR: Duration = Duration::from_secs(8);
 /// Offer times, indexed by the value every pixel of that offer's frame carries.
 type OfferTimes = Arc<Mutex<Vec<Instant>>>;
 
-struct BlockingPlugin {
-    offered_at: OfferTimes,
-    worst_age: Arc<Mutex<Duration>>,
-    watches: Arc<AtomicUsize>,
-}
-
-impl BlockingPlugin {
-    fn work(&self, frame: &Frame) -> PushToResult<FrameOutcome> {
-        let index = frame.data()[0] as usize;
-        let age = self.offered_at.lock().unwrap()[index].elapsed();
-        let mut worst = self.worst_age.lock().unwrap();
-        *worst = (*worst).max(age);
-        drop(worst);
-        std::thread::sleep(BLOCK);
-        Ok(FrameOutcome::idle())
-    }
-}
-
-#[async_trait]
-impl PushToSolverPlugin for BlockingPlugin {
-    async fn process_new_frame(&self, frame: &Frame, _: &StarDetector, _: bool) -> PushToResult<FrameOutcome> {
-        self.work(frame)
-    }
-    async fn observe_frame(&self, frame: &Frame, _: &StarDetector, _: bool) -> PushToResult<FrameOutcome> {
-        self.watches.fetch_add(1, Ordering::SeqCst);
-        self.work(frame)
-    }
-    async fn get_status(&self) -> PushToStatusResponse {
-        PushToStatusResponse {
-            solver_ready: true,
-            is_solving: false,
-            current_target: Some(CatalogEntryResponse {
-                designation: "Test Target".to_string(),
-                name: None,
-                catalog_type: String::new(),
-                ra_degrees: 10.0,
-                dec_degrees: 20.0,
-                ra_string: String::new(),
-                dec_string: String::new(),
-                object_type: String::new(),
-                magnitude: None,
-                constellation: String::new(),
-                messier: None,
-                matched_name: None,
-            }),
-            last_position: None,
-            direction: None,
-        }
-    }
-    async fn cancel_solve(&self) -> PushToResult<bool> {
-        Ok(false)
-    }
-    async fn restart_solve(&self) -> PushToResult<()> {
-        Ok(())
-    }
-    async fn set_telescope_settings(&self, _: TelescopeSettings) -> PushToResult<()> {
-        Ok(())
-    }
-}
-
-/// `AppState::new` reads `settings.json` and `./captures` from the working directory.
-fn isolate_cwd() {
-    let dir = std::env::temp_dir().join(format!(
-        "night_amplifier_push_to_offer_backlog_test-{}",
-        std::process::id()
-    ));
-    std::fs::create_dir_all(&dir).expect("create an isolated working directory");
-    std::env::set_current_dir(&dir).expect("switch into the isolated working directory");
-}
-
 /// The guide loop's offer, exactly: check availability, then offer a fresh frame.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn offers_never_queue_behind_busy_push_to_tasks() {
-    isolate_cwd();
-
     let offered_at: OfferTimes = Arc::default();
     let worst_age = Arc::new(Mutex::new(Duration::ZERO));
-    let watches = Arc::new(AtomicUsize::new(0));
-    let plugin = BlockingPlugin {
-        offered_at: Arc::clone(&offered_at),
-        worst_age: Arc::clone(&worst_age),
-        watches: Arc::clone(&watches),
-    };
+    let plugin = FakePushTo::default().with_target();
+    let (offers, worst) = (Arc::clone(&offered_at), Arc::clone(&worst_age));
+    plugin.on_frame(move |frame| {
+        let age = offers.lock().unwrap()[frame.data()[0] as usize].elapsed();
+        {
+            let mut worst = worst.lock().unwrap();
+            *worst = (*worst).max(age);
+        }
+        std::thread::sleep(BLOCK);
+    });
 
-    let (mut state, _disk_writer) = AppState::new();
-    state.plugins = Plugins::none().with_push_to_solver(Arc::new(plugin)).always_licensed();
+    let (mut state, _disk_writer) = AppState::new_for_testing();
+    state.plugins = plugin.installed_in(Plugins::none()).always_licensed();
     state.push_to = Some(PushToState::default());
     let state = Arc::new(state);
     state.set_push_to_has_target(true);
@@ -158,7 +84,7 @@ async fn offers_never_queue_behind_busy_push_to_tasks() {
         "the plugin was handed a frame {worst_age:?} after it was offered"
     );
     assert!(
-        watches.load(Ordering::SeqCst) >= 1,
+        plugin.watched() >= 1,
         "the movement watch never saw a frame while the solve held its task"
     );
 }

@@ -1,6 +1,6 @@
 //! `GET /api/ai-compute` and the capture gate, against a fake AI denoise plugin. The
-//! server is built by `Server::new`, which takes the process's installed plugins and
-//! licence flag, so this is its own binary and its tests run one at a time.
+//! plugin set and the licence flag are the process's, so this is its own binary and its tests
+//! run one at a time.
 
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Once};
@@ -15,7 +15,7 @@ use night_amplifier::render::{
     AiComputePreference, AiComputeReport, AiDenoiseConfig, AiDenoisePlugin, BenchmarkState,
     ComputeRung, DenoiseScratch, RungReport,
 };
-use night_amplifier::session::state::CaptureState;
+use night_amplifier::session::state::{AppState, CaptureState};
 use night_amplifier::server::{Server, ServerConfig};
 use serde_json::Value;
 use serial_test::serial;
@@ -68,22 +68,12 @@ impl AiDenoisePlugin for FakePlugin {
     }
 }
 
-/// `AppState::new_for_testing` is test-only in the library, so this binary runs from a
-/// fresh directory instead: no real `settings.json` or `./captures` is touched.
-fn isolate_cwd() {
-    let dir = std::env::temp_dir().join(format!("night_amplifier_ai_compute_api_test-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    std::env::set_current_dir(&dir).unwrap();
-}
-
-/// The fake plugin, a licence and the working directory, once per process.
-fn install() {
+/// A server over a test state, with the fake plugin installed and a licence.
+fn server() -> Server {
     static ONCE: Once = Once::new();
-    ONCE.call_once(|| {
-        isolate_cwd();
-        plugins::install(Plugins::none().with_ai_denoise(Arc::new(FakePlugin)));
-    });
+    ONCE.call_once(|| plugins::install(Plugins::none().with_ai_denoise(Arc::new(FakePlugin))));
     PRO_LICENSE_ACTIVE.store(true, Ordering::SeqCst);
+    Server::with_state(ServerConfig::new(), Arc::new(AppState::new_for_testing().0))
 }
 
 async fn call(app: &axum::Router, method: &str, uri: &str) -> (StatusCode, Option<String>, Value) {
@@ -111,11 +101,10 @@ async fn call_with(app: &axum::Router, method: &str, uri: &str, json: Option<Val
 #[tokio::test]
 #[serial]
 async fn the_report_and_the_capture_gate_follow_the_plugin() {
-    install();
     BENCHMARKING.store(true, Ordering::SeqCst);
     GENERATION.store(41, Ordering::SeqCst);
 
-    let server = Server::new(ServerConfig::new());
+    let server = server();
     server.state().settings.update(|s| s.denoise.ai_compute = AiComputePreference::IntegratedGpu);
     let app = server.build_router();
 
@@ -167,10 +156,9 @@ async fn the_report_and_the_capture_gate_follow_the_plugin() {
 #[tokio::test]
 #[serial]
 async fn a_capture_waits_while_the_hardware_is_still_being_checked() {
-    install();
     BENCHMARKING.store(false, Ordering::SeqCst);
     CHECKING.store(true, Ordering::SeqCst);
-    let app = Server::new(ServerConfig::new()).build_router();
+    let app = server().build_router();
 
     let (status, retry_after, _) = call(&app, "POST", "/api/capture/start").await;
     CHECKING.store(false, Ordering::SeqCst);
@@ -185,7 +173,6 @@ async fn a_capture_waits_while_the_hardware_is_still_being_checked() {
 #[tokio::test]
 #[serial]
 async fn activating_a_licence_during_a_capture_benchmarks_when_the_capture_ends() {
-    install();
     BENCHMARKING.store(false, Ordering::SeqCst);
     LICENSE_UPDATER
         .set(Box::new(|_| {
@@ -197,7 +184,7 @@ async fn activating_a_licence_during_a_capture_benchmarks_when_the_capture_ends(
             })
         }))
         .ok();
-    let server = Server::new(ServerConfig::new());
+    let server = server();
     server.state().set_capture_state(CaptureState::Capturing);
     let app = server.build_router();
 
@@ -220,9 +207,8 @@ async fn activating_a_licence_during_a_capture_benchmarks_when_the_capture_ends(
 #[tokio::test]
 #[serial]
 async fn measure_again_waits_for_the_capture_to_end() {
-    install();
     BENCHMARKING.store(false, Ordering::SeqCst);
-    let server = Server::new(ServerConfig::new());
+    let server = server();
     server.state().set_capture_state(CaptureState::Recovering);
     let app = server.build_router();
 

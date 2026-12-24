@@ -7,6 +7,7 @@ use serde_json::{json, Value};
 use tower::ServiceExt;
 
 use super::helpers::create_test_state;
+use crate::push_to::testing::FakePushTo;
 use crate::push_to::{DirectionHint, PushToDirectionResponse, TelescopeSettings};
 use crate::server::dto::UpdateSettingsRequest;
 use crate::session::services::PushToState;
@@ -456,54 +457,6 @@ async fn without_the_plugin_every_push_to_route_is_forbidden() {
 
 // ── Status ───────────────────────────────────────────────────────────────────
 
-/// A solver that reports one direction and does nothing else.
-struct PointingSolver;
-
-#[async_trait::async_trait]
-impl crate::push_to::PushToSolverPlugin for PointingSolver {
-    async fn process_new_frame(
-        &self,
-        _frame: &crate::frame::Frame,
-        _detector: &crate::detection::StarDetector,
-        _wanderer_mode: bool,
-    ) -> crate::push_to::PushToResult<crate::push_to::FrameOutcome> {
-        unreachable!("no frames in this test")
-    }
-
-    async fn observe_frame(
-        &self,
-        _frame: &crate::frame::Frame,
-        _detector: &crate::detection::StarDetector,
-        _wanderer_mode: bool,
-    ) -> crate::push_to::PushToResult<crate::push_to::FrameOutcome> {
-        unreachable!("no frames in this test")
-    }
-
-    async fn get_status(&self) -> crate::push_to::PushToStatusResponse {
-        crate::push_to::PushToStatusResponse {
-            solver_ready: true,
-            is_solving: false,
-            current_target: None,
-            last_position: None,
-            direction: Some(pointing()),
-        }
-    }
-
-    async fn cancel_solve(&self) -> crate::push_to::PushToResult<bool> {
-        Ok(false)
-    }
-
-    async fn restart_solve(&self) -> crate::push_to::PushToResult<()> {
-        Ok(())
-    }
-
-    async fn set_telescope_settings(&self, _settings: TelescopeSettings) -> crate::push_to::PushToResult<()> {
-        Ok(())
-    }
-
-    async fn set_active_camera(&self, _camera: Option<String>) {}
-}
-
 fn pointing() -> PushToDirectionResponse {
     PushToDirectionResponse {
         angle_deg: 37.0,
@@ -534,7 +487,7 @@ async fn the_status_carries_the_solve_the_blocker_and_the_direction_fov() {
 
     let (mut state, _disk_writer) = crate::session::state::AppState::new_for_testing();
     state.plugins = crate::plugins::Plugins::none()
-        .with_push_to_solver(std::sync::Arc::new(PointingSolver))
+        .with_push_to_solver(std::sync::Arc::new(FakePushTo::default().pointing(pointing())))
         .always_licensed();
     let announcer = &state.push_to_announcer;
     announcer.announce_direction(crate::session::events::PushDirection::new(pointing(), Some(1.45)));

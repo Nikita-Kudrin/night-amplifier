@@ -1,5 +1,6 @@
 //! A Push-To plugin tests script: every frame it is offered solves to the position the test
-//! set, unless it was told to be quiet. And a port that keeps what a plugin reports.
+//! set, unless it was told to be quiet. Hooks run inside its calls, for a test about what
+//! happens meanwhile. And a port that keeps what a plugin reports.
 
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -21,11 +22,19 @@ impl PushToEvents for RecordedEvents {
     }
 }
 
+type FrameHook = Arc<dyn Fn(&Frame) + Send + Sync>;
+type StatusHook = Arc<dyn Fn() + Send + Sync>;
+
 #[derive(Default)]
 struct Inner {
     position: Option<(f64, f64)>,
     target: Option<(f64, f64)>,
+    direction: Option<PushToDirectionResponse>,
+    on_frame: Option<FrameHook>,
+    on_status: Option<StatusHook>,
     restarts: usize,
+    offered: usize,
+    watched: usize,
     solved: usize,
     cancels: usize,
     not_ready: bool,
@@ -54,6 +63,46 @@ impl FakePushTo {
         self
     }
 
+    /// With M31 as its target.
+    pub fn with_target(self) -> Self {
+        self.lock().target = Some(M31);
+        self
+    }
+
+    /// Reports `direction` with its status.
+    pub fn pointing(self, direction: PushToDirectionResponse) -> Self {
+        self.lock().direction = Some(direction);
+        self
+    }
+
+    /// Runs `hook` on every frame it is handed, to solve or to watch, before answering. A
+    /// hook that blocks holds the calling thread, as detection does.
+    pub fn on_frame(&self, hook: impl Fn(&Frame) + Send + Sync + 'static) {
+        self.lock().on_frame = Some(Arc::new(hook));
+    }
+
+    /// Runs `hook` inside every status read.
+    pub fn on_status(&self, hook: impl Fn() + Send + Sync + 'static) {
+        self.lock().on_status = Some(Arc::new(hook));
+    }
+
+    fn handed(&self, frame: &Frame) {
+        let hook = self.lock().on_frame.clone();
+        if let Some(hook) = hook {
+            hook(frame);
+        }
+    }
+
+    /// Frames handed over to solve, whether or not they solved.
+    pub fn offered(&self) -> usize {
+        self.lock().offered
+    }
+
+    /// Frames handed over while a solve ran.
+    pub fn watched(&self) -> usize {
+        self.lock().watched
+    }
+
     pub fn restarts(&self) -> usize {
         self.lock().restarts
     }
@@ -74,7 +123,9 @@ impl FakePushTo {
 
 #[async_trait]
 impl PushToSolverPlugin for FakePushTo {
-    async fn process_new_frame(&self, _: &Frame, _: &StarDetector, _: bool) -> PushToResult<FrameOutcome> {
+    async fn process_new_frame(&self, frame: &Frame, _: &StarDetector, _: bool) -> PushToResult<FrameOutcome> {
+        self.lock().offered += 1;
+        self.handed(frame);
         let mut inner = self.lock();
         let Some((ra_degrees, dec_degrees)) = inner.position else { return Ok(FrameOutcome::idle()) };
         inner.solved += 1;
@@ -92,18 +143,24 @@ impl PushToSolverPlugin for FakePushTo {
         Ok(FrameOutcome::solved(position, None))
     }
 
-    async fn observe_frame(&self, _: &Frame, _: &StarDetector, _: bool) -> PushToResult<FrameOutcome> {
+    async fn observe_frame(&self, frame: &Frame, _: &StarDetector, _: bool) -> PushToResult<FrameOutcome> {
+        self.lock().watched += 1;
+        self.handed(frame);
         Ok(FrameOutcome::idle())
     }
 
     async fn get_status(&self) -> PushToStatusResponse {
+        let hook = self.lock().on_status.clone();
+        if let Some(hook) = hook {
+            hook();
+        }
         let inner = self.lock();
         PushToStatusResponse {
             solver_ready: !inner.not_ready,
             is_solving: false,
             current_target: inner.target.map(entry),
             last_position: None,
-            direction: None,
+            direction: inner.direction.clone(),
         }
     }
 
@@ -121,6 +178,9 @@ impl PushToSolverPlugin for FakePushTo {
         Ok(())
     }
 }
+
+/// Every name the catalogue half is asked for.
+const M31: (f64, f64) = (10.68, 41.27);
 
 fn entry(position: (f64, f64)) -> CatalogEntryResponse {
     CatalogEntryResponse {
@@ -143,15 +203,15 @@ fn entry(position: (f64, f64)) -> CatalogEntryResponse {
 #[async_trait]
 impl PushToCatalogPlugin for FakePushTo {
     async fn search_catalog(&self, _: &str, _: usize) -> Vec<CatalogEntryResponse> {
-        vec![entry((10.68, 41.27))]
+        vec![entry(M31)]
     }
 
     async fn set_target_by_name(&self, name: &str) -> PushToResult<CatalogEntryResponse> {
         if name == "nowhere" {
             return Err(PushToError::TargetNotFound(name.into()));
         }
-        self.lock().target = Some((10.68, 41.27));
-        Ok(entry((10.68, 41.27)))
+        self.lock().target = Some(M31);
+        Ok(entry(M31))
     }
 
     async fn set_target_by_coords(&self, ra: f64, dec: f64) -> PushToResult<CoordinateResponse> {
