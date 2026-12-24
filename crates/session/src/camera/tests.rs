@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use night_amplifier_core::camera::testing::{CameraControls, FakeCamera, FakeCatalog};
 use night_amplifier_core::camera::{
-    Camera, CameraError, CameraInfo, CameraResult, CameraStatus, CaptureConfig, GainPresets,
+    Camera, CameraError, CameraInfo, CameraResult, CameraStatus, CaptureConfig,
     SensorType,
 };
 use crate::camera::lifecycle::DisconnectCause;
@@ -76,10 +76,6 @@ impl MockCamera {
 impl Camera for MockCamera {
     fn info(&self) -> &CameraInfo {
         &self.info
-    }
-
-    fn gain_presets(&self) -> CameraResult<GainPresets> {
-        Ok(GainPresets::default())
     }
 
     fn status(&self) -> CameraResult<CameraStatus> {

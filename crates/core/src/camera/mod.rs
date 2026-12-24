@@ -7,7 +7,7 @@
 //! use night_amplifier_core::camera::{CameraRegistry, CaptureConfig};
 //!
 //! let mut registry = CameraRegistry::new();
-//! registry.register_defaults();
+//! registry.register_vendors();
 //! let mut camera = registry.open_camera("PlayerOne", 0)?;
 //! let config = CaptureConfig::default().with_exposure_us(1_000_000);
 //! let frame = camera.capture(&config)?;
@@ -76,7 +76,7 @@ pub use traits::{Camera, CameraProvider};
 pub use identity::{CameraLocator, DeviceIdentity};
 pub use types::{
     parse_usb_bandwidth_percent, usb_bandwidth_override, AcquisitionMode, BufferPool, CameraInfo,
-    CameraStatus, CaptureConfig, DualSamplingMode, GainPresets, ImageFormat, PooledBuffer,
+    CameraStatus, CaptureConfig, DualSamplingMode, ImageFormat, PooledBuffer,
     RawFrame, SensorMode, SensorType, CameraLink, FRAME_STALL_ALLOWANCE, NETWORK_FLOOR_BYTES_PER_SEC,
     TRANSFER_FLOOR_BYTES_PER_SEC, usb_bandwidth_within, USB_BANDWIDTH_ENV,
 };

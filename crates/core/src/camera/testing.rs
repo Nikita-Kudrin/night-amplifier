@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 
 use super::{
     mark_device_lost, Camera, CameraEntry, CameraError, CameraInfo, CameraResult, CameraStatus,
-    CaptureConfig, CatalogScope, DeviceCatalog, DeviceIdentity, GainPresets, ImageFormat, OpenedCamera,
+    CaptureConfig, CatalogScope, DeviceCatalog, DeviceIdentity, ImageFormat, OpenedCamera,
     RawFrame, SensorType,
 };
 
@@ -324,10 +324,6 @@ impl Drop for FakeCamera {
 impl Camera for FakeCamera {
     fn info(&self) -> &CameraInfo {
         &self.info
-    }
-
-    fn gain_presets(&self) -> CameraResult<GainPresets> {
-        Ok(GainPresets::default())
     }
 
     fn status(&self) -> CameraResult<CameraStatus> {

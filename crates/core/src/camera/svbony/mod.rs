@@ -17,7 +17,7 @@ use super::exposure::{Acquisition, ExposureLoop, Poll, Progress, SdkExposure, Wa
 use super::sdk_call::{sdk_call, sdk_reading, sdk_setting};
 use super::traits::{Camera, CameraProvider};
 use super::types::{
-    CameraInfo, CameraStatus, CaptureConfig, GainPresets, ImageFormat, RawFrame, SensorType,
+    CameraInfo, CameraStatus, CaptureConfig, ImageFormat, RawFrame, SensorType,
 };
 
 use ffi_types::*;
@@ -147,19 +147,6 @@ impl SvbonyCamera {
 impl Camera for SvbonyCamera {
     fn info(&self) -> &CameraInfo {
         &self.info
-    }
-
-    fn gain_presets(&self) -> CameraResult<GainPresets> {
-        Ok(GainPresets {
-            highest_dr: self.info.min_gain,
-            hcg: self.info.min_gain + (self.info.max_gain - self.info.min_gain) / 3, // Approx
-            unity: self.info.unity_gain,
-            lowest_rn: self.info.max_gain,
-            offset_highest_dr: 0,
-            offset_hcg: 0,
-            offset_unity: 0,
-            offset_lowest_rn: 0,
-        })
     }
 
     fn status(&self) -> CameraResult<CameraStatus> {
