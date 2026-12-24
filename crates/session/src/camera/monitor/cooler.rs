@@ -144,7 +144,7 @@ fn current_sensor_temp(ctx: &mut MonitorCtx) -> Option<f64> {
     if let Ok(status) = read_status(ctx) {
         return Some(status.temperature_c);
     }
-    ctx.state.get_camera_status(&ctx.camera_name).map(|s| s.temperature_c)
+    ctx.state.get_camera_status(ctx.role, &ctx.camera_name).map(|s| s.temperature_c)
 }
 
 /// Advance one of the monitor's ramps and push what it is due. A setpoint the camera does

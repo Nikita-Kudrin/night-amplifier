@@ -182,7 +182,7 @@ pub async fn return_from_capture(
 
             let next_phase = if let Some(t) = target {
                 if cooler_enabled {
-                    match state.get_camera_status(camera_name) {
+                    match state.get_camera_status(role, camera_name) {
                         Some(status)
                             if (status.temperature_c - t).abs() <= crate::camera::PRECOOL_TOLERANCE_C =>
                         {

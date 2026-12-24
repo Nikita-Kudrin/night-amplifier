@@ -208,7 +208,7 @@ fn tick(ctx: &mut MonitorCtx) -> bool {
 
     // Broadcast the sample for the UI.
     let target = ctx.state.settings.snapshot().profile_for(ctx.role).target_temp_c;
-    ctx.state.update_camera_status(&ctx.camera_name, status.clone(), target);
+    ctx.state.update_camera_status(ctx.role, &ctx.camera_name, status.clone(), target);
 
     let phase = ctx.state.camera_phase(ctx.role);
 

@@ -1252,7 +1252,7 @@ async fn target_change_mid_precool_restarts_ramp() {
         };
         // We can't directly read mock's target_temp_c without the Arc handle,
         // but we can check the camera_status cache that the monitor publishes.
-        if let Some(status) = state.get_camera_status(&name) {
+        if let Some(status) = state.get_camera_status(CameraRole::Main, &name) {
             // cooler should still be on and temperature should be tracking
             // toward the new target (above -15).
             if status.cooler_on && status.temperature_c > -14.0 {
@@ -2541,6 +2541,24 @@ async fn a_hung_close_does_not_keep_a_lost_guide_camera_from_recovery() {
 
     assert!(gone, "the loss was never handed over");
     assert_eq!(still_closing, 1);
+}
+
+/// Status was kept by name, which two bodies of one model share: whichever was read last was
+/// the temperature, the cooler and the ramp start of both.
+#[tokio::test]
+async fn a_cooled_guide_twin_does_not_warm_up_an_uncooled_imaging_twin() {
+    let state = Arc::new(AppState::new_for_testing().0);
+    let name = "Ares-C PRO";
+    install_camera(&state, CameraRole::Main, "mock_0", name, CameraPhase::Idle).await;
+    install_camera(&state, CameraRole::Guide, "mock_1", name, CameraPhase::Idle).await;
+    let sample = |temperature_c, cooler_on| CameraStatus { temperature_c, cooler_on, ..Default::default() };
+    state.update_camera_status(CameraRole::Main, name, sample(18.0, false), None);
+    state.update_camera_status(CameraRole::Guide, name, sample(-10.0, true), None);
+
+    let outcome = lifecycle::disconnect(&state, "mock_0", lifecycle::WarmupPolicy::WhenPossible).await.unwrap();
+    assert_eq!(outcome, lifecycle::DisconnectOutcome::Disconnected);
+    let guide = state.get_camera_status(CameraRole::Guide, name).map(|status| status.temperature_c);
+    assert_eq!(guide, Some(-10.0), "the guide's reading left with the imaging twin");
 }
 
 /// Two bodies of one model share a name, and the fault streak is keyed by name. A stall
