@@ -74,6 +74,19 @@ describe('useCometRoi', () => {
         expect(handlers.isSelectingCometRoi.value).toBe(false)
     })
 
+    it('ends the selection and reports a save the server refused', async () => {
+        const refused = new Error('No comet stacking without Pro')
+        const onError = vi.fn()
+        const save = vi.fn().mockRejectedValue(refused)
+        const handlers = useCometRoi(settings, dimensions, canvasBounds, containerRef, {save, onError})
+        handlers.startCometRoiSelection()
+
+        await drag(handlers, [0, 60], [120, 110])
+
+        expect(onError).toHaveBeenCalledWith(refused)
+        expect(handlers.isSelectingCometRoi.value).toBe(false)
+    })
+
     it('draws the selection rectangle while dragging', () => {
         const handlers = roi()
         handlers.startCometRoiSelection()

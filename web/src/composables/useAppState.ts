@@ -20,6 +20,7 @@ export const RETRY_INTERVAL_MS = 2000
  */
 export function createAppState() {
     const loading = ref(true)
+    /** Why the first load failed. It replaces the whole page, so nothing else may set it. */
     const globalError = ref<string | null>(null)
     const capabilities = ref<Capabilities>(DEFAULT_CAPABILITIES)
     const settingsStore = createSettingsStore()
@@ -85,18 +86,9 @@ export function createAppState() {
         connectCameraEvents(stream)
     }
 
-    function setGlobalError(message: string | null) {
-        globalError.value = message
-    }
-
-    function clearGlobalError() {
-        globalError.value = null
-    }
-
     function dispose() {
         stopRetry()
     }
-
 
     return {
         // State (readonly to prevent direct mutation)
@@ -115,8 +107,6 @@ export function createAppState() {
         refreshCapabilities,
         initializeState,
         connectEvents,
-        setGlobalError,
-        clearGlobalError,
         dispose,
     }
 }
