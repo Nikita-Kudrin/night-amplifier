@@ -21,7 +21,7 @@ mod reader;
 mod writer;
 
 pub use color_id::SerColorId;
-pub use header::SerHeader;
+pub use header::{ticks, SerHeader};
 pub use reader::{SerFrameIterator, SerReader};
 pub use writer::SerWriter;
 

@@ -1,5 +1,6 @@
-use super::header::{write_fits_headers, write_fits_keyword, write_fits_keyword_string};
+use super::header::{primary_header, write_fits_headers, FITS_BLOCK};
 use super::metadata::FitsMetadata;
+use crate::camera::{ImageFormat, RawFrame};
 use crate::error::{Result, StackError};
 use crate::ffi_safety::catch_ffi_panic;
 use crate::frame::Frame;
@@ -37,7 +38,7 @@ pub(crate) fn write_mono_fits(
             message: format!("Failed to write FITS image data: {}", e),
         })?;
 
-    write_fits_headers(fptr, &hdu, metadata)?;
+    write_fits_headers(fptr, &hdu, metadata);
 
     Ok(())
 }
@@ -73,7 +74,7 @@ pub(crate) fn write_rgb_fits(
             message: format!("Failed to write FITS image data: {}", e),
         })?;
 
-    write_fits_headers(fptr, &hdu, metadata)?;
+    write_fits_headers(fptr, &hdu, metadata);
 
     catch_ffi_panic("cfitsio::write_key", || {
         hdu.write_key(fptr, "CTYPE3", "RGB")
@@ -95,193 +96,38 @@ pub(crate) fn write_fits_u16_primary(
     path: &Path,
     metadata: Option<&FitsMetadata>,
 ) -> Result<()> {
-    // Build FITS header
-    let mut header = Vec::new();
-
-    write_fits_keyword(&mut header, "SIMPLE", "T", "file conforms to FITS standard");
-    write_fits_keyword(&mut header, "BITPIX", "16", "number of bits per data pixel");
-
-    let naxis = if channels == 1 { 2 } else { 3 };
-    write_fits_keyword(
-        &mut header,
-        "NAXIS",
-        &naxis.to_string(),
-        "number of array dimensions",
-    );
-    write_fits_keyword(&mut header, "NAXIS1", &width.to_string(), "width");
-    write_fits_keyword(&mut header, "NAXIS2", &height.to_string(), "height");
-    if channels > 1 {
-        write_fits_keyword(
-            &mut header,
-            "NAXIS3",
-            &channels.to_string(),
-            "color channels",
-        );
-    }
-
-    write_fits_keyword(&mut header, "BZERO", "32768", "offset for unsigned 16-bit");
-    write_fits_keyword(&mut header, "BSCALE", "1", "scale factor");
-
-    if let Some(meta) = metadata {
-        if let Some(exp) = meta.exposure_s {
-            write_fits_keyword(
-                &mut header,
-                "EXPTIME",
-                &format!("{:.6}", exp),
-                "exposure time in seconds",
-            );
-        }
-        if let Some(gain) = meta.gain {
-            write_fits_keyword(&mut header, "GAIN", &gain.to_string(), "gain value");
-        }
-        if let Some(ref camera) = meta.camera {
-            write_fits_keyword_string(&mut header, "INSTRUME", camera, "camera name");
-        }
-        if let Some(ref sw) = meta.software {
-            write_fits_keyword_string(&mut header, "SOFTWARE", sw, "software name");
-        }
-    }
-
-    header.extend_from_slice(b"END");
-    header.extend(std::iter::repeat_n(b' ', 80 - 3));
-
-    let header_blocks = header.len().div_ceil(2880);
-    header.resize(header_blocks * 2880, b' ');
-
-    let mut data_bytes = Vec::with_capacity(data.len() * 2);
-    for &val in data {
-        let signed = (val as i32 - 32768) as i16;
-        data_bytes.extend_from_slice(&signed.to_be_bytes());
-    }
-
-    let data_blocks = data_bytes.len().div_ceil(2880);
-    data_bytes.resize(data_blocks * 2880, 0);
-
-    let mut file = std::fs::File::create(path).map_err(|e| StackError::ArithmeticError {
-        message: format!("Failed to create FITS file: {}", e),
-    })?;
-
-    file.write_all(&header)
-        .map_err(|e| StackError::ArithmeticError {
-            message: format!("Failed to write FITS header: {}", e),
-        })?;
-
-    file.write_all(&data_bytes)
-        .map_err(|e| StackError::ArithmeticError {
-            message: format!("Failed to write FITS data: {}", e),
-        })?;
-
-    Ok(())
+    let header = primary_header(16, (width, height, channels), metadata);
+    write_primary(path, &header, signed_big_endian(data.iter().copied()))
 }
 
 /// Write raw camera data directly to PRIMARY HDU
-pub(crate) fn write_fits_raw(
-    frame: &crate::camera::RawFrame,
-    path: &std::path::Path,
-    metadata: Option<&crate::fits::FitsMetadata>,
-) -> crate::error::Result<()> {
-    use crate::camera::ImageFormat;
-
-    // Build FITS header
-    let mut header = Vec::new();
-
-    write_fits_keyword(&mut header, "SIMPLE", "T", "file conforms to FITS standard");
-
-    let is_16bit = frame.format == ImageFormat::Raw16;
-    let bitpix = if is_16bit { "16" } else { "8" };
-    write_fits_keyword(
-        &mut header,
-        "BITPIX",
-        bitpix,
-        "number of bits per data pixel",
-    );
-
-    let channels = if frame.format == ImageFormat::Rgb24 {
-        3
-    } else {
-        1
-    };
-    let naxis = if channels == 1 { 2 } else { 3 };
-    write_fits_keyword(
-        &mut header,
-        "NAXIS",
-        &naxis.to_string(),
-        "number of array dimensions",
-    );
-    write_fits_keyword(&mut header, "NAXIS1", &frame.width.to_string(), "width");
-    write_fits_keyword(&mut header, "NAXIS2", &frame.height.to_string(), "height");
-    if channels > 1 {
-        write_fits_keyword(
-            &mut header,
-            "NAXIS3",
-            &channels.to_string(),
-            "color channels",
-        );
-    }
-
-    if is_16bit {
-        write_fits_keyword(&mut header, "BZERO", "32768", "offset for unsigned 16-bit");
-        write_fits_keyword(&mut header, "BSCALE", "1", "scale factor");
-    }
-
-    if let Some(meta) = metadata {
-        if let Some(exp) = meta.exposure_s {
-            write_fits_keyword(
-                &mut header,
-                "EXPTIME",
-                &format!("{:.6}", exp),
-                "exposure time in seconds",
-            );
-        }
-        if let Some(gain) = meta.gain {
-            write_fits_keyword(&mut header, "GAIN", &gain.to_string(), "gain value");
-        }
-        if let Some(ref camera) = meta.camera {
-            write_fits_keyword_string(&mut header, "INSTRUME", camera, "camera name");
-        }
-        if let Some(ref sw) = meta.software {
-            write_fits_keyword_string(&mut header, "SOFTWARE", sw, "software name");
-        }
-    }
-
-    header.extend_from_slice(b"END");
-    header.extend(std::iter::repeat_n(b' ', 80 - 3));
-
-    let header_blocks = header.len().div_ceil(2880);
-    header.resize(header_blocks * 2880, b' ');
+pub(crate) fn write_fits_raw(frame: &RawFrame, path: &Path, metadata: Option<&FitsMetadata>) -> Result<()> {
+    let channels = if frame.format == ImageFormat::Rgb24 { 3 } else { 1 };
+    let bits = if frame.format == ImageFormat::Raw16 { 16 } else { 8 };
+    // A driver that demosaics hands over colour: there is no mosaic left to name.
+    let demosaiced = metadata.filter(|_| channels == 3).cloned().map(|m| FitsMetadata { cfa_pattern: None, ..m });
+    let shape = (frame.width as usize, frame.height as usize, channels);
+    let header = primary_header(bits, shape, demosaiced.as_ref().or(metadata));
 
     let data = frame.data_slice();
-    let mut data_bytes = Vec::with_capacity(data.len());
+    let samples = match bits {
+        16 => signed_big_endian(data.as_chunks::<2>().0.iter().map(|&bytes| u16::from_le_bytes(bytes))),
+        _ => data.to_vec(),
+    };
+    write_primary(path, &header, samples)
+}
 
-    if is_16bit {
-        let u16_len = data.len() / 2;
-        for i in 0..u16_len {
-            let val = u16::from_le_bytes([data[i * 2], data[i * 2 + 1]]);
-            let signed = (val as i32 - 32768) as i16;
-            data_bytes.extend_from_slice(&signed.to_be_bytes());
-        }
-    } else {
-        data_bytes.extend_from_slice(data);
-    }
+/// Unsigned samples as FITS stores them: signed, 32768 lower, big-endian.
+fn signed_big_endian(samples: impl Iterator<Item = u16>) -> Vec<u8> {
+    samples.flat_map(|value| ((i32::from(value) - 32768) as i16).to_be_bytes()).collect()
+}
 
-    let data_blocks = data_bytes.len().div_ceil(2880);
-    data_bytes.resize(data_blocks * 2880, 0);
-
-    let mut file =
-        std::fs::File::create(path).map_err(|e| crate::error::StackError::ArithmeticError {
-            message: format!("Failed to create FITS file: {}", e),
-        })?;
-
-    use std::io::Write;
-    file.write_all(&header)
-        .map_err(|e| crate::error::StackError::ArithmeticError {
-            message: format!("Failed to write FITS header: {}", e),
-        })?;
-
-    file.write_all(&data_bytes)
-        .map_err(|e| crate::error::StackError::ArithmeticError {
-            message: format!("Failed to write FITS data: {}", e),
-        })?;
-
-    Ok(())
+fn write_primary(path: &Path, header: &[u8], mut data: Vec<u8>) -> Result<()> {
+    data.resize(data.len().next_multiple_of(FITS_BLOCK), 0);
+    let failed = |what: &str, e: std::io::Error| StackError::ArithmeticError {
+        message: format!("Failed to {what}: {e}"),
+    };
+    let mut file = std::fs::File::create(path).map_err(|e| failed("create FITS file", e))?;
+    file.write_all(header).map_err(|e| failed("write FITS header", e))?;
+    file.write_all(&data).map_err(|e| failed("write FITS data", e))
 }
