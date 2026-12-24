@@ -251,8 +251,7 @@ mod tests {
         }
     }
 
-    /// The cheap order statistic the per-frame estimators use instead of
-    /// [`fast_median`], which parallel-sorts from 4096 elements up. It has to agree with
+    /// Every per-frame estimator takes its order statistic by selection. It has to agree with
     /// the sorted answer exactly, or every threshold derived from it moves.
     #[test]
     fn selection_agrees_with_a_full_sort() {

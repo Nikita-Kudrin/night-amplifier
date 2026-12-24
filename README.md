@@ -213,11 +213,12 @@ receives the same frame, so ten phones cost one encode per frame, and a stream n
 
 To add support for a new camera manufacturer:
 
-1. Create a new module in `crates/core/src/camera/` (e.g., `zwo.rs`)
+1. Create a new module in `crates/core/src/camera/` (e.g., `zwo/`)
 2. Implement the `Camera` trait for your camera handle
 3. Implement the `CameraProvider` trait for discovery/factory
 4. Add the feature flag to `crates/core/Cargo.toml`, forwarded from the root `Cargo.toml`
-5. Register in `CameraRegistry::register_defaults()`
+5. Add its stand-in for builds without the feature to `camera/unavailable.rs`
+6. Register in `CameraRegistry::register_vendors()`
 
 ### OpenTelemetry
 
@@ -245,9 +246,9 @@ OpenTelemetry Collector, Prometheus (metrics) and Grafana (dashboards); then run
 | **http://localhost:9090**  | Prometheus UI — raw **metrics** queries (gauges, counters)         |
 | **http://localhost:3000**  | Grafana UI — **metric dashboards** and graphs (login: admin/admin) |
 
-> **Traces vs Metrics:** Jaeger shows only traces (spans). For gauges such as `master_stack.memory_bytes` or
+> **Traces vs Metrics:** Jaeger shows only traces (spans). For gauges such as `pipeline.queue_depth` or
 > `disk_writer.queue_depth`, use Prometheus or Grafana; Prometheus names replace dots with underscores
-> (`master_stack_memory_bytes`).
+> (`disk_writer_queue_depth`).
 
 ### Web Frontend
 

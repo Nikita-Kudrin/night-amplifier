@@ -259,8 +259,7 @@ const CENTRE_QUARTILE_TO_SIGMA: f32 = 3.1383;
 /// would otherwise size the window around its own spread. Measured: a 69% halo took
 /// the answer from 1.4 ADU off sky to 7.3; a 75% ramp, to 349. The sky's lower half is
 /// what a brighter target can't reach, hence the quartile not median (see
-/// [`CENTRE_SPREAD_QUANTILE`]). Custom selection, not `fast_median`, which
-/// `par_sort_unstable`s above 4 096 — that cost 0.50→1.62 ms/frame (`estimate_background_mode`).
+/// [`CENTRE_SPREAD_QUANTILE`]).
 fn clipped_centre(samples: &[f32], peak: f32) -> Option<f32> {
     if samples.len() < CENTRE_MIN_SAMPLES {
         return None;

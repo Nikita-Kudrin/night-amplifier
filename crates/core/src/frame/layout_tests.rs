@@ -375,7 +375,7 @@ fn fits_f32_round_trip_preserves_channels() {
     crate::fits::write_fits(&frame, &path, None).unwrap();
 
     // FITS stores colour as NAXIS3=3, i.e. plane-major — the same order as `Frame`.
-    // `write_rgb_fits` appends the image as an extension HDU, so the primary is empty.
+    // `write_fits` appends the image as an extension HDU, so the primary is empty.
     let mut f = fitsio::FitsFile::open(path.to_str().unwrap()).unwrap();
     let hdu = f.hdu(1).unwrap();
     let data: Vec<f32> = hdu.read_image(&mut f).unwrap();

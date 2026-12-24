@@ -789,14 +789,6 @@ fn a_negative_floor_without_auto_stretch_leaves_the_stream_alone() {
     );
 }
 
-/// The floor follows contrast's path: fused into the LUT or the encoder's deferred row tail.
-/// One setting, two code paths that must agree, or the slider means different things in
-/// Community and Pro. The boost only splits the paths with a plugin to run it, so the
-/// deferred side renders with an identity one: what differs is the order, never the colour.
-///
-/// Measured against a control, not zero: `probe_fused_render_clamp_difference` already shows
-/// fused and deferred contrast disagreeing by 34 levels on clipping highlights with the floor
-/// off — so this only asks whether adding the floor makes that disagreement worse.
 /// The installed set plus a saturation boost that changes nothing.
 fn with_identity_boost() -> night_amplifier::plugins::Plugins {
     use night_amplifier::render::{SaturationBoostConfig, SaturationPlugin};
@@ -810,6 +802,14 @@ fn with_identity_boost() -> night_amplifier::plugins::Plugins {
         .always_licensed()
 }
 
+/// The floor follows contrast's path: fused into the LUT or the encoder's deferred row tail.
+/// One setting, two code paths that must agree, or the slider means different things in
+/// Community and Pro. The boost only splits the paths with a plugin to run it, so the
+/// deferred side renders with an identity one: what differs is the order, never the colour.
+///
+/// Measured against a control, not zero: fused and deferred contrast already disagree by
+/// tens of levels on clipping highlights with the floor off — so this only asks whether
+/// adding the floor makes that disagreement worse.
 #[test]
 #[serial]
 #[ignore = "integration test - run with: cargo test --test integration_pipeline -- --ignored --test-threads=1"]

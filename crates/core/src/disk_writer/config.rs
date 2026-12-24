@@ -74,7 +74,7 @@ pub struct WriteRequest {
     pub frame_type: FrameType,
     /// The session that was open when this frame was queued.
     ///
-    /// Filled in by [`DiskWriterHandle::queue_frame`], overwriting whatever a caller
+    /// Filled in by [`super::DiskWriterHandle::queue_frame_in`], overwriting whatever a caller
     /// sets, since only the handle knows what is open at that moment. Resolved at
     /// enqueue time, not write time, so a session rolled while the queue still holds
     /// frames (a mid-capture mode change) can't retarget those frames to the new

@@ -47,7 +47,7 @@ export const DETAIL_LIMITS = serverLimits('denoise.detail', {step: 0.05})
 
 /**
  * How much sensor resolution the preview pipeline may bin away before it runs. Fixed for
- * the whole capture session — see the Rust `PreviewResolution`.
+ * the whole capture session — see the Rust `Resolution`.
  */
 export const PREVIEW_RESOLUTION_OPTIONS = [
     {value: 'native', label: 'Native'},

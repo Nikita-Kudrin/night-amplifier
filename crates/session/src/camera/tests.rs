@@ -1227,9 +1227,9 @@ async fn target_change_mid_precool_restarts_ramp() {
 
     // Monitor should install a new ramp that will push the hardware setpoint
     // to -5 on the next tick. The monitor legitimately checks the handle out
-    // of active_camera for the duration of each poll (see
+    // of the session for the duration of each poll (see
     // with_camera_bounded's doc comment), so "is it still here" has to wait
-    // for hand-back via with_active_camera instead of locking active_camera
+    // for hand-back via with_camera instead of looking at the slot
     // directly at one instant — a bare lock races the poll that's in flight
     // right around this point and was the source of this test's flakiness.
     assert!(

@@ -13,6 +13,7 @@
 use super::sky::{self, Block, Sky};
 use super::{DaylightBalance, PlanetaryLevels};
 use crate::frame::Frame;
+use crate::statistics::select_median;
 use rayon::prelude::*;
 
 /// A sample at or above this tells nothing of its colour: a channel clipped at the sensor.
@@ -387,7 +388,7 @@ impl Shape {
         let grain = if steps.is_empty() {
             0.0
         } else {
-            crate::statistics::MAD_TO_SIGMA * median(&mut steps) / 6.0f32.sqrt() / mean
+            crate::statistics::MAD_TO_SIGMA * select_median(&mut steps) / 6.0f32.sqrt() / mean
         };
 
         let radius = diameter / 2.0 / cells.cell as f32;
@@ -403,14 +404,9 @@ impl Shape {
             }
         }
         let limb = (centre.len() >= LIMB_CELLS && limb.len() >= LIMB_CELLS)
-            .then(|| (median(&mut limb) - floor) / (median(&mut centre) - floor).max(f32::MIN_POSITIVE));
+            .then(|| (select_median(&mut limb) - floor) / (select_median(&mut centre) - floor).max(f32::MIN_POSITIVE));
         Self { texture, grain, limb }
     }
-}
-
-fn median(values: &mut [f32]) -> f32 {
-    let mid = values.len() / 2;
-    *values.select_nth_unstable_by(mid, f32::total_cmp).1
 }
 
 #[cfg(test)]
