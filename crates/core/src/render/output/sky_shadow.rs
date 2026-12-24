@@ -7,8 +7,7 @@
 //! above sky keep their level; measured grain x0.81, 89% of halo excess kept, star-adjacent
 //! sky +1.16x (5x5 guide: +1.6x — a bright square around every star).
 
-use crate::error::{Result, StackError};
-use crate::frame::{luminance, Frame};
+use crate::frame::luminance;
 use rayon::prelude::*;
 
 /// Sky darkening per unit of [`super::ShadowFloorRequest::fraction`]. -5 % measures 64 %
@@ -275,48 +274,6 @@ pub fn apply_sky_shadow_interleaved(
     rgb.par_chunks_mut(width * 3)
         .zip(luma.par_chunks(width).zip(guide.par_chunks(width)))
         .for_each(|(row, (l, g))| shadow.apply_row(row, l, g));
-}
-
-/// Apply to a planar 1- or 3-channel frame, the unfused counterpart the
-/// `auto_stretch_frame` arms use. Must agree with [`apply_sky_shadow_interleaved`].
-pub fn apply_sky_shadow_frame(frame: &mut Frame, shadow: SkyShadow) -> Result<()> {
-    let channels = frame.channels();
-    if channels != 1 && channels != 3 {
-        return Err(StackError::InvalidConfiguration(format!(
-            "apply_sky_shadow_frame requires 1 or 3 channels, got {channels}"
-        )));
-    }
-    let (width, height) = (frame.width(), frame.height());
-    let n = width * height;
-    if n == 0 {
-        return Ok(());
-    }
-
-    let mut luma = vec![0.0f32; n];
-    if channels == 1 {
-        luma.copy_from_slice(frame.channel_data(0));
-    } else {
-        let (r, g, b) = frame.planes();
-        luma.par_iter_mut()
-            .zip(r.par_iter().zip(g.par_iter().zip(b.par_iter())))
-            .for_each(|(o, (&r, (&g, &b)))| *o = luminance(r, g, b));
-    }
-    let mut guide = vec![0.0f32; n];
-    guides_from_luma(&luma, &mut guide, width, height);
-    let shadow = shadow.with_measured_sky(&sample_guide(&guide, width, height));
-    // `luma` becomes the multiplier, so every channel scales by one value.
-    luma.par_iter_mut()
-        .zip(guide.par_iter())
-        .for_each(|(l, &g)| *l = shadow.multiplier_at(*l, g));
-
-    for c in 0..channels {
-        frame
-            .channel_data_mut(c)
-            .par_iter_mut()
-            .zip(luma.par_iter())
-            .for_each(|(v, &m)| *v *= m);
-    }
-    Ok(())
 }
 
 fn guides_from_luma(luma: &[f32], guide: &mut [f32], width: usize, height: usize) {

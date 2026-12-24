@@ -1,5 +1,5 @@
 //! Benchmark for `compute_image_stats` — the robust per-channel median/MAD, run at least
-//! once per frame inside `prepare_auto_stretch_frame`. Unbenchmarked, it stayed invisible
+//! once per frame before the stretch is solved. Unbenchmarked, it stayed invisible
 //! at 13.3 ms of a 300 ms `render_iteration` in production traces; uncontended it's
 //! **3.3 ms** — the traced mean is contention from sharing one rayon pool with stacking,
 //! not a slower stage. Separate binary: `render_benchmark` already fills ~28/30 s budget.

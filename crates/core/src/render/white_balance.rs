@@ -9,7 +9,7 @@
 use crate::error::{Result, StackError};
 use crate::frame::Frame;
 use crate::render::simd::multiply_scalar_clamp_simd;
-use crate::statistics::{compute_image_stats, fast_median, ImageStats};
+use crate::statistics::{fast_median, ImageStats};
 use rayon::prelude::*;
 
 /// Compute white balance multipliers from image statistics: scales each channel's
@@ -77,14 +77,6 @@ pub fn neutralize_background(frame: &mut Frame, multipliers: &[f32; 3]) -> Resul
         });
 
     Ok(())
-}
-
-/// Convenience function: neutralize background using computed image statistics
-pub fn neutralize_background_auto(frame: &mut Frame) -> Result<[f32; 3]> {
-    let stats = compute_image_stats(frame)?;
-    let multipliers = compute_neutralization_multipliers(&stats)?;
-    neutralize_background(frame, &multipliers)?;
-    Ok(multipliers)
 }
 
 /// How much of each grid block [`compute_white_balance_grid_with_config`] reads. A

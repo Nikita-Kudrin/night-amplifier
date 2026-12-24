@@ -7,10 +7,6 @@
 //! neighbourhood, because every pointwise roll-off raised relative sky grain. The clip
 //! here is the "Darker sky" setting: deepest background, paid for in pixels switched off.
 
-use crate::error::{Result, StackError};
-use crate::frame::Frame;
-use rayon::prelude::*;
-
 use super::sky_shadow::SkyShadow;
 
 /// The deepest floor that still leaves a usable range above it.
@@ -111,50 +107,6 @@ impl ShadowFloorTable {
 /// coloured speckle where there was grey sky.
 pub fn apply_shadow_floor_slice(row: &mut [f32], table: &ShadowFloorTable) {
     crate::render::simd::apply_luminance_preserving_simd(row, 1.0, |l| table.lookup(l));
-}
-
-/// Apply a shadow floor to a whole planar frame in place — the unfused counterpart
-/// to folding the curve into the scale LUT, for [`crate::render::auto_stretch_frame`]
-/// arms that can't fuse it: MTF stretches each channel through its own midtone (no
-/// single scale table), and mono never reaches that kernel at all. Accepts 1 or 3
-/// channels; three go through the same luminance-preserving scale as
-/// [`apply_shadow_floor_slice`], one channel applies the curve directly (it *is* its
-/// own luminance).
-pub fn apply_shadow_floor_frame(frame: &mut Frame, floor: ShadowFloor) -> Result<()> {
-    let channels = frame.channels();
-    if channels != 1 && channels != 3 {
-        return Err(StackError::InvalidConfiguration(format!(
-            "apply_shadow_floor_frame requires 1 or 3 channels, got {}",
-            channels
-        )));
-    }
-
-    if floor.is_none() {
-        return Ok(());
-    }
-
-    let table = ShadowFloorTable::new(floor);
-    let width = frame.width();
-
-    if channels == 1 {
-        frame
-            .channel_data_mut(0)
-            .par_chunks_mut(width.max(1))
-            .with_min_len(32)
-            .for_each(|row| {
-                for v in row.iter_mut() {
-                    *v = table.lookup(*v);
-                }
-            });
-        return Ok(());
-    }
-
-    let (r, g, b) = frame.planes_mut();
-    crate::render::simd::apply_luminance_preserving_simd_planar(r, g, b, width, 1.0, |l| {
-        table.lookup(l)
-    });
-
-    Ok(())
 }
 
 /// The darkening as the settings express it, before the solve has said where the sky
