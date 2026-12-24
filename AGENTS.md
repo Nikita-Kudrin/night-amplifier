@@ -336,8 +336,9 @@ with none selected, names the profile it edits), and a debounced edit is bound t
 re-imported module names the same keys), read through one accessor per key in `appContext.ts` (`useSettings()`,
 `useCapabilities()`, `useSelectedCamera()`, …), each with its one default — a script-side read of the provided readonly
 ref once locked comet stacking for every Pro user. Tests provide by name: `mountWithDefaults`, or `contextProvides({…})`
-in a mount's `global.provide`. `api.ts` rejects with an `ApiError` carrying the HTTP status; a caller to whom a
-Pro feature is optional uses `ignoreProOnly`, never a bare `catch {}`. Formatters, coordinates (rounded *before*
+in a mount's `global.provide`. `globalError` replaces the whole page, so only a failed first load sets it; a request
+the live view was refused is reported over the image (`useTransientMessage`). `api.ts` rejects with an `ApiError`
+carrying the HTTP status; a caller to whom a Pro feature is optional uses `ignoreProOnly`, never a bare `catch {}`. Formatters, coordinates (rounded *before*
 splitting), FOV (`2·atan`, as Pro's solver) and view geometry live in `utils/`. Styles take tokens from `main.css`
 `:root` (colour, type scale, radii, z-order, shadows) and its shared classes; `src/styles.test.ts` fails an undefined,
 self-referencing or fallback `var()` and any colour literal outside `:root` (an undefined `--danger` once blanked nine
