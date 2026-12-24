@@ -7,7 +7,7 @@ import {
     openWebSocket,
     setupGlobalWebSocketMock,
     syncWebSocket,
-} from './__tests__/webSocketTestUtils'
+} from '../test/webSocket'
 
 setupGlobalWebSocketMock()
 

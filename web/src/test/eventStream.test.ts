@@ -4,7 +4,7 @@ import {SERVER_EVENT_EXAMPLES} from './api.examples'
 import {SERVER_EVENTS} from '../composables/api.events'
 import type {ServerEventType} from '../composables/api.events'
 import {useEventStream} from '../composables/useEventStream'
-import {MockWebSocket, setupGlobalWebSocketMock} from '../composables/__tests__/webSocketTestUtils'
+import {MockWebSocket, setupGlobalWebSocketMock} from './webSocket'
 
 vi.mock('../composables/api', async (importOriginal) =>
     (await import('./mockApi')).mockApi(await importOriginal()))

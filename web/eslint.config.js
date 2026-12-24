@@ -37,7 +37,7 @@ export default [
         },
     },
     {
-        files: ['**/*.test.ts', 'src/test/**', '**/__tests__/**'],
+        files: ['**/*.test.ts', 'src/test/**'],
         rules: {'@typescript-eslint/no-explicit-any': 'off'},
     },
     // Type-aware, production code only: a promise nobody handles is an unhandled rejection
@@ -45,7 +45,7 @@ export default [
     // void one is expected (an event handler, a watcher) is one nobody awaits either.
     {
         files: ['src/**/*.{ts,vue}'],
-        ignores: ['src/**/*.test.ts', 'src/test/**', 'src/**/__tests__/**', 'src/testSetup.ts'],
+        ignores: ['src/**/*.test.ts', 'src/test/**', 'src/testSetup.ts'],
         languageOptions: {
             parserOptions: {projectService: true, tsconfigRootDir: import.meta.dirname},
         },

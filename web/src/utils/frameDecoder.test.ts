@@ -5,7 +5,7 @@ import {
     createChunkedTestFrame,
     createInvalidMagicBuffer,
     createTestFrame,
-} from '../composables/__tests__/webSocketTestUtils'
+} from '../test/webSocket'
 
 function jpegFrame(width: number, height: number, payload: number[]): ArrayBuffer {
     const buffer = new ArrayBuffer(16 + payload.length)

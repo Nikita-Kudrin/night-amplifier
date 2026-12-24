@@ -56,7 +56,6 @@ export default defineConfig({
             exclude: [
                 'src/**/*.test.ts',
                 'src/**/*.d.ts',
-                'src/**/__tests__/**',
                 'src/test/**',
                 'src/testSetup.ts',
                 'src/main.ts',
