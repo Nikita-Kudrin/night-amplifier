@@ -389,12 +389,6 @@ impl MonitorCtx {
             unanswered: UnansweredReads::default(),
         }
     }
-
-    /// Report one camera fault to the shared detector and remember its verdict.
-    fn record(&mut self, kind: FaultKind) {
-        let consecutive = camera_health::record_fault(&self.state, self.role, &self.camera_name, kind);
-        self.fault_is_persistent = camera_health::is_persistent(consecutive);
-    }
 }
 
 /// Tear the session down after the fault detector has concluded the camera is

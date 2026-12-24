@@ -16,6 +16,7 @@ use tracing::{error, warn};
 
 use crate::events::ServerEvent;
 use crate::state::{AppState, CameraRole, FramelessRun, RecoveryStatus};
+use night_amplifier_core::camera::CameraResult;
 
 /// Consecutive faults against one camera before escalating from an ordinary
 /// disconnect to a distinct "persistently unresponsive" signal
@@ -49,11 +50,24 @@ pub(crate) enum FaultKind {
     Unresponsive,
 }
 
-/// Clear a camera's fault streak. Called whenever any SDK call returns within
-/// its budget and without a device-lost error, since that proves the camera is
-/// currently responding regardless of which call site observed it.
-pub(crate) fn clear_fault_streak(state: &Arc<AppState>, role: CameraRole, camera_name: &str) {
-    state.roster.clear_fault_streak(role, camera_name);
+/// Judge a call that returned within its budget, and report whether the camera is now
+/// persistently faulted. Any answer proves it is responding, whichever call site heard it,
+/// except "the device is gone": the same fault a timeout counts, so it extends the streak.
+pub(crate) fn judge_answer<T>(
+    state: &Arc<AppState>,
+    role: CameraRole,
+    camera_name: &str,
+    answer: &CameraResult<T>,
+) -> bool {
+    match answer {
+        Err(e) if e.is_sdk_disconnected() => {
+            is_persistent(record_fault(state, role, camera_name, FaultKind::DeviceLost))
+        }
+        _ => {
+            state.roster.clear_fault_streak(role, camera_name);
+            false
+        }
+    }
 }
 
 /// Whether `camera_name`'s last calls failed, inside `FAULT_STREAK_TTL`. A camera in that

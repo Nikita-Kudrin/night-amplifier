@@ -1605,7 +1605,7 @@ async fn enabling_saving_mid_capture_opens_a_session() {
 #[tokio::test]
 async fn one_incident_counts_once() {
     use crate::camera::health::{
-        clear_fault_streak, record_fault, FaultKind, PERSISTENT_FAULT_THRESHOLD,
+        record_fault, FaultKind, PERSISTENT_FAULT_THRESHOLD,
     };
 
     let (state, _dw) = AppState::new_for_testing();
@@ -1620,7 +1620,7 @@ async fn one_incident_counts_once() {
         );
     }
 
-    clear_fault_streak(&state, CameraRole::Main, name);
+    state.roster.clear_fault_streak(CameraRole::Main, name);
     assert_eq!(record_fault(&state, CameraRole::Main, name, FaultKind::Timeout), 1);
 }
 
