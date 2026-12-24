@@ -47,3 +47,16 @@ fn a_binned_frame_is_asked_for_in_the_steps_the_sdk_takes() {
         assert_eq!(frame.data.len(), (width * height * 2) as usize);
     }
 }
+
+/// Left open, the device stayed taken by nobody until the process ended.
+#[test]
+fn a_camera_that_opens_but_does_not_come_up_is_closed_again() {
+    let up = ["OpenCamera()", "InitCamera()", "CloseCamera()"];
+    let unlisted = ZwoShimCamera::open_with(&fake::API, fake::CAMERA_ID + 1);
+    assert!(unlisted.is_err());
+    assert_eq!(take_calls(), up);
+
+    fake::fail_init();
+    assert!(ZwoShimCamera::open_with(&fake::API, fake::CAMERA_ID).is_err());
+    assert_eq!(take_calls(), up);
+}
