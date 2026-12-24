@@ -6,15 +6,22 @@ use axum::{
     response::IntoResponse,
     Json,
 };
+use std::path::PathBuf;
 use std::sync::Arc;
 use tracing::{info, warn};
 
 use super::super::dto::{ApiResponse, ConfigureSimulatorRequest, SimulatorConfigResponse};
 use crate::session::state::AppState;
-use super::super::util::count_image_files;
 use crate::camera::{
-    add_simulated_directory, get_simulated_directories, remove_simulated_directory,
+    add_simulated_directory, find_image_files, get_simulated_directories, remove_simulated_directory,
 };
+
+/// The files the simulated cameras in `dirs` play. Off the async worker: a session's folder
+/// can hold thousands, on a USB disk or a network mount.
+async fn count_files(dirs: Vec<PathBuf>) -> usize {
+    let counted = tokio::task::spawn_blocking(move || dirs.iter().map(|dir| find_image_files(dir).len()).sum());
+    counted.await.unwrap_or_default()
+}
 
 /// POST /api/simulator/configure
 ///
@@ -23,14 +30,12 @@ pub async fn configure_simulator(
     State(state): State<Arc<AppState>>,
     Json(request): Json<ConfigureSimulatorRequest>,
 ) -> impl IntoResponse {
-    use std::path::PathBuf;
-
     let path = PathBuf::from(&request.directory);
 
     match add_simulated_directory(path) {
         Ok(was_added) => {
             let dirs = get_simulated_directories();
-            let total_files: usize = dirs.iter().filter_map(|d| count_image_files(d)).sum();
+            let total_files = count_files(dirs.clone()).await;
 
             let message = if was_added {
                 info!(
@@ -82,7 +87,7 @@ pub async fn configure_simulator(
 /// Get the current simulated camera configuration
 pub async fn get_simulator_config() -> impl IntoResponse {
     let dirs = get_simulated_directories();
-    let total_files: usize = dirs.iter().filter_map(|d| count_image_files(d)).sum();
+    let total_files = count_files(dirs.clone()).await;
 
     (
         StatusCode::OK,
@@ -120,7 +125,7 @@ pub async fn remove_simulator(
             state.save_settings();
 
             let dirs = get_simulated_directories();
-            let total_files: usize = dirs.iter().filter_map(|d| count_image_files(d)).sum();
+            let total_files = count_files(dirs.clone()).await;
 
             (
                 StatusCode::OK,
