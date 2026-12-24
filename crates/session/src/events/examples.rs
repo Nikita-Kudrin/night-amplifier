@@ -114,7 +114,6 @@ impl ServerEvent {
                 FrameCounts { frames: 43, stacked: 40, rejected: 3, delivered: 120, dropped: 3 },
                 Some("trailed stars".into()),
             ),
-            E::warning("Disk nearly full"),
             E::synced(SyncCause::Lagged, 144),
             E::PlateSolvingStarted { target_name: Some("M 31".into()) },
             E::PlateSolvingProgress { stage: "blind".into(), attempt: 2, total: 3 },

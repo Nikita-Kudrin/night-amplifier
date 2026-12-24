@@ -63,8 +63,6 @@ pub enum CaptureState {
     Capturing,
     /// Capture is stopping
     Stopping,
-    /// Capture encountered an error
-    Error,
     /// The capture is paused while its camera is reopened after a fault, and resumes on
     /// its own. The observer's session is still running: the UI shows it as capturing.
     Recovering,
@@ -74,7 +72,7 @@ impl CaptureState {
     /// Whether a capture is under way, from its start to its end: stopping, or paused for a
     /// camera to be reopened, it still is.
     pub fn in_session(self) -> bool {
-        !matches!(self, Self::Idle | Self::Error)
+        !matches!(self, Self::Idle)
     }
 }
 

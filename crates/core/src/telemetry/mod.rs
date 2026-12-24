@@ -87,14 +87,6 @@ impl std::fmt::Display for TelemetryError {
 
 impl std::error::Error for TelemetryError {}
 
-pub const fn is_telemetry_available() -> bool {
-    cfg!(feature = "telemetry")
-}
-
-pub const fn is_telemetry_default_enabled() -> bool {
-    cfg!(debug_assertions)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

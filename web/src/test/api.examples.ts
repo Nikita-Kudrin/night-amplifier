@@ -39,7 +39,6 @@ export const SERVER_EVENT_EXAMPLES: {readonly [K in ServerEventType]: EventOf<K>
     storage_sync: {"type":"storage_sync","role":"main","state":"synced","files":166,"failed":0,"error":null},
     frame_dropped: {"type":"frame_dropped","dropped_count":3,"delivered_count":120},
     capture_counts: {"type":"capture_counts","frame_count":43,"stacked_count":40,"rejected_count":3,"dropped_count":3,"delivered_count":120,"last_rejection_reason":null},
-    warning: {"type":"warning","message":"Disk nearly full"},
     synced: {"type":"synced","cause":"lagged","dropped":144},
     plate_solving_started: {"type":"plate_solving_started","target_name":null},
     plate_solving_progress: {"type":"plate_solving_progress","stage":"blind","attempt":2,"total":3},

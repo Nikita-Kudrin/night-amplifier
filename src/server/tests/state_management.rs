@@ -143,10 +143,6 @@ async fn test_capture_state_transitions() {
     // Transition to Idle
     state.set_capture_state(CaptureState::Idle);
     assert_eq!(state.capture_state(), CaptureState::Idle);
-
-    // Transition to Error
-    state.set_capture_state(CaptureState::Error);
-    assert_eq!(state.capture_state(), CaptureState::Error);
 }
 
 #[tokio::test]

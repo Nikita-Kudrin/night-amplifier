@@ -106,7 +106,6 @@ export const CAPTURE_STATE_DISPLAY = {
     [CAPTURE_STATES.CAPTURING]: {tone: 'capturing', label: 'Capturing'},
     [CAPTURE_STATES.RECOVERING]: {tone: 'capturing', label: 'Capturing'},
     [CAPTURE_STATES.STOPPING]: {tone: 'stopping', label: 'Stopping...'},
-    [CAPTURE_STATES.ERROR]: {tone: 'error', label: 'Error'},
 } as const satisfies Record<CaptureState, {tone: string; label: string}>
 
 type CaptureStateDisplay = (typeof CAPTURE_STATE_DISPLAY)[CaptureState]
