@@ -29,6 +29,11 @@ import type {ByCameraName, CameraStatus} from '../composables/cameraStore'
 /** A camera list entry as a test writes it: the info it cares about. */
 type CameraFields = Omit<Camera, 'info'> & {info?: Partial<CameraInfo>}
 
+const NEPTUNE: CameraFields = {id: 'cam1', name: 'Neptune-C II', connected: true, info: {max_width: 2712, max_height: 1538}}
+const MARS: CameraFields = {id: 'cam1', name: 'Mars-M', connected: false, info: {max_width: 1920, max_height: 1080}}
+const GUIDER: CameraFields = {id: 'cam2', name: 'Guider', connected: true, role: 'guide', info: {max_width: 640, max_height: 480}}
+const SIMULATOR: CameraFields = {...MARS, id: 'sim1', name: 'Simulator', provider: 'Simulator'}
+
 /** `fields` as the list hands them out, the info filled from the fixture. */
 function listed({info, ...fields}: CameraFields): Camera {
     return {...fields, info: cameraInfo({id: fields.id, name: fields.name, ...info})}
@@ -132,22 +137,7 @@ describe('CameraPanel', () => {
 
         it('hides simulator cameras when simulator toggle is disabled', async () => {
             const wrapper = mountCameraPanel({
-                cameras: [
-                    {
-                        id: 'cam1',
-                        name: 'Real Camera',
-                        provider: 'PlayerOne',
-                        connected: false,
-                        info: {max_width: 1920, max_height: 1080},
-                    },
-                    {
-                        id: 'sim1',
-                        name: 'Simulator',
-                        provider: 'Simulator',
-                        connected: false,
-                        info: {max_width: 1920, max_height: 1080},
-                    },
-                ],
+                cameras: [MARS, SIMULATOR],
                 simulatorEnabled: false,
             })
             await flushPromises()
@@ -155,27 +145,12 @@ describe('CameraPanel', () => {
             // Only real camera should be shown
             const cameraNames = wrapper.findAll('.camera-name')
             expect(cameraNames.length).toBe(1)
-            expect(cameraNames[0].text()).toBe('Real Camera')
+            expect(cameraNames[0].text()).toBe('Mars-M')
         })
 
         it('shows simulator cameras when simulator toggle is enabled', async () => {
             const wrapper = mountCameraPanel({
-                cameras: [
-                    {
-                        id: 'cam1',
-                        name: 'Real Camera',
-                        provider: 'PlayerOne',
-                        connected: false,
-                        info: {max_width: 1920, max_height: 1080},
-                    },
-                    {
-                        id: 'sim1',
-                        name: 'Simulator',
-                        provider: 'Simulator',
-                        connected: false,
-                        info: {max_width: 1920, max_height: 1080},
-                    },
-                ],
+                cameras: [MARS, SIMULATOR],
                 simulatorEnabled: true,
             })
             await flushPromises()
@@ -186,54 +161,21 @@ describe('CameraPanel', () => {
         })
 
         it('shows connected cameras in connected section', () => {
-            const wrapper = mountCameraPanel({
-                cameras: [
-                    {
-                        id: 'cam1',
-                        name: 'Neptune-C II',
-                        connected: true,
-                        info: {max_width: 2712, max_height: 1538},
-                    },
-                ],
-            })
+            const wrapper = mountCameraPanel({cameras: [NEPTUNE]})
 
             expect(wrapper.find('.section-title').text()).toBe('Connected')
             expect(wrapper.find('.camera-name').text()).toBe('Neptune-C II')
         })
 
         it('shows available cameras in available section', () => {
-            const wrapper = mountCameraPanel({
-                cameras: [
-                    {
-                        id: 'cam1',
-                        name: 'Mars-M',
-                        connected: false,
-                        info: {max_width: 1920, max_height: 1080},
-                    },
-                ],
-            })
+            const wrapper = mountCameraPanel({cameras: [MARS]})
 
             expect(wrapper.find('.section-title').text()).toBe('Available')
             expect(wrapper.find('.camera-name').text()).toBe('Mars-M')
         })
 
         it('shows both sections when both connected and available cameras exist', async () => {
-            const wrapper = mountCameraPanel({
-                cameras: [
-                    {
-                        id: 'cam1',
-                        name: 'Neptune-C II',
-                        connected: true,
-                        info: {max_width: 2712, max_height: 1538},
-                    },
-                    {
-                        id: 'cam2',
-                        name: 'Mars-M',
-                        connected: false,
-                        info: {max_width: 1920, max_height: 1080},
-                    },
-                ],
-            })
+            const wrapper = mountCameraPanel({cameras: [NEPTUNE, {...MARS, id: 'cam2'}]})
             await flushPromises() // Wait for onMounted to complete
 
             const sections = wrapper.findAll('.section-title')
@@ -243,16 +185,7 @@ describe('CameraPanel', () => {
         })
 
         it('displays camera resolution', () => {
-            const wrapper = mountCameraPanel({
-                cameras: [
-                    {
-                        id: 'cam1',
-                        name: 'Neptune-C II',
-                        connected: true,
-                        info: {max_width: 2712, max_height: 1538},
-                    },
-                ],
-            })
+            const wrapper = mountCameraPanel({cameras: [NEPTUNE]})
 
             expect(wrapper.find('.camera-details').text()).toBe('2712x1538')
         })
@@ -327,46 +260,19 @@ describe('CameraPanel', () => {
 
     describe('Connect/Disconnect', () => {
         it('shows Connect button for available cameras', () => {
-            const wrapper = mountCameraPanel({
-                cameras: [
-                    {
-                        id: 'cam1',
-                        name: 'Mars-M',
-                        connected: false,
-                        info: {max_width: 1920, max_height: 1080},
-                    },
-                ],
-            })
+            const wrapper = mountCameraPanel({cameras: [MARS]})
 
             expect(wrapper.find('.btn-primary').text()).toBe('Connect')
         })
 
         it('shows Disconnect button for connected cameras', () => {
-            const wrapper = mountCameraPanel({
-                cameras: [
-                    {
-                        id: 'cam1',
-                        name: 'Neptune-C II',
-                        connected: true,
-                        info: {max_width: 2712, max_height: 1538},
-                    },
-                ],
-            })
+            const wrapper = mountCameraPanel({cameras: [NEPTUNE]})
 
             expect(wrapper.find('.btn-danger').text()).toBe('Disconnect')
         })
 
         it('calls connectCamera when Connect button clicked', async () => {
-            const wrapper = mountCameraPanel({
-                cameras: [
-                    {
-                        id: 'cam1',
-                        name: 'Mars-M',
-                        connected: false,
-                        info: {max_width: 1920, max_height: 1080},
-                    },
-                ],
-            })
+            const wrapper = mountCameraPanel({cameras: [MARS]})
 
             await wrapper.find('.btn-primary').trigger('click')
             await flushPromises()
@@ -431,16 +337,7 @@ describe('CameraPanel', () => {
         })
 
         it('calls disconnectCamera when Disconnect button clicked', async () => {
-            const wrapper = mountCameraPanel({
-                cameras: [
-                    {
-                        id: 'cam1',
-                        name: 'Neptune-C II',
-                        connected: true,
-                        info: {max_width: 2712, max_height: 1538},
-                    },
-                ],
-            })
+            const wrapper = mountCameraPanel({cameras: [NEPTUNE]})
 
             await wrapper.find('.btn-danger').trigger('click')
             await flushPromises()
@@ -556,16 +453,7 @@ describe('CameraPanel', () => {
             vi.mocked(connectCamera).mockImplementation(() => new Promise(() => {
             })) // Never resolves
 
-            const wrapper = mountCameraPanel({
-                cameras: [
-                    {
-                        id: 'cam1',
-                        name: 'Mars-M',
-                        connected: false,
-                        info: {max_width: 1920, max_height: 1080},
-                    },
-                ],
-            })
+            const wrapper = mountCameraPanel({cameras: [MARS]})
 
             await wrapper.find('.btn-primary').trigger('click')
             await flushPromises()
@@ -577,16 +465,7 @@ describe('CameraPanel', () => {
         it('shows error message when connect fails', async () => {
             vi.mocked(connectCamera).mockRejectedValue(new Error('Connection failed'))
 
-            const wrapper = mountCameraPanel({
-                cameras: [
-                    {
-                        id: 'cam1',
-                        name: 'Mars-M',
-                        connected: false,
-                        info: {max_width: 1920, max_height: 1080},
-                    },
-                ],
-            })
+            const wrapper = mountCameraPanel({cameras: [MARS]})
 
             await wrapper.find('.btn-primary').trigger('click')
             await flushPromises()
@@ -629,13 +508,7 @@ describe('CameraPanel', () => {
             const wrapper = mountCameraPanel({
                 cameras: [
                     availableCamera,
-                    {
-                        id: 'cam2',
-                        name: 'Guider',
-                        connected: true,
-                        role: 'guide',
-                        info: {max_width: 640, max_height: 480},
-                    },
+                    GUIDER,
                 ],
             })
 
@@ -654,13 +527,7 @@ describe('CameraPanel', () => {
                         role: 'main',
                         info: {max_width: 1920, max_height: 1080},
                     },
-                    {
-                        id: 'cam2',
-                        name: 'Guider',
-                        connected: true,
-                        role: 'guide',
-                        info: {max_width: 640, max_height: 480},
-                    },
+                    GUIDER,
                 ],
             })
 
