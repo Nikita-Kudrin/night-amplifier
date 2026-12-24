@@ -11,7 +11,7 @@ import {BaseToggle, BaseInfoIcon, SettingSelect} from './ui'
 import {useDebouncedCall} from '../composables/useDebouncedCall'
 import {useSectionMirror} from '../composables/useSectionMirror'
 import {EYEPIECE_STREAM_RESOLUTION_OPTIONS, HELP_TEXTS, SETTINGS_DEBOUNCE_MS} from '../constants'
-import type {EyepieceFields, SettingApply} from '../utils/settings'
+import type {GroupFields, SettingApply} from '../utils/settings'
 import type {EyepieceSettings} from '../composables/api.types'
 
 const props = defineProps<{
@@ -41,8 +41,8 @@ const local = useSectionMirror(() => props.eyepiece, [
 const {schedule, cancel} = useDebouncedCall(send, SETTINGS_DEBOUNCE_MS)
 
 /** Sends `fields` with every typed field still waiting, in one request. */
-function send(fields: EyepieceFields = {}) {
-  const typed: EyepieceFields = {}
+function send(fields: GroupFields<'eyepiece'> = {}) {
+  const typed: GroupFields<'eyepiece'> = {}
   for (const key of held) typed[key] = local[key]
   held.clear()
   cancel()

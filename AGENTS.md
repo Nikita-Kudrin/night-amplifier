@@ -309,8 +309,9 @@ which may narrow but never widen it (`constants/serverSettings.test.ts`), and ta
 (`ClampedPath`); constants live by domain behind `constants/index.ts`, help copy per panel in `constants/help/`. A settings panel section is its own component that
 mirrors its keys of the panel's `settingsMirror` (`useSectionMirror`, which leaves keys edited but not yet sent out
 of syncs) and emits `apply(key, value)`; one that must await the save takes it as a prop. The server replaces the
-`eyepiece` group whole and two sections edit it, so they emit only changed fields and the panel (`applyEyepiece`)
-sends them over its copy — a section's stale copy reverted the other's typed screen size. An emptied number field
+`WHOLE_GROUPS` (`eyepiece`, `denoise`, …) whole, so a section emits only the fields it changed and the panel
+(`useGroupWrites`) sends them over its copy, fields still in flight laid over any answer: an earlier write's answer
+once took a later edit back out, and the next write reverted it on the server. An emptied number field
 sends nothing and reads its last value again (`''` was a 422, `Number('')` a 0). Only a typed number debounces (`SETTINGS_DEBOUNCE_MS`); a slider release or a
 select sends at once. Cooler, dew heater and binning save through `useCameraHardwareSettings`, which names `camera_role` (binning
 without it rebinned the imaging camera while the guide was selected).

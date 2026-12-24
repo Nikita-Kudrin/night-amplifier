@@ -7,9 +7,10 @@
  * report is refetched, or the report still describes the old unit. `guard` is the panel's
  * error handler, so a refused "Measure again" lands in the panel's one error banner.
  */
-import {computed, reactive, ref, watch} from 'vue'
+import {computed, ref} from 'vue'
 import {remeasureAiCompute} from '../composables/api'
 import {useAiCompute} from '../composables/useAiCompute'
+import {useSectionMirror} from '../composables/useSectionMirror'
 import {aiComputeOptions, aiComputeSummary, isReady, SYSTEM_DEPENDENCIES_URL, unusableRungs} from '../utils/aiCompute'
 import {BaseToggle, BaseInfoIcon, BaseProLock} from './ui'
 import {HELP_TEXTS} from '../constants'
@@ -32,13 +33,7 @@ const props = withDefaults(defineProps<{
 
 const HELP = HELP_TEXTS
 
-const local = reactive({...props.denoise})
-
-watch(
-    () => props.denoise,
-    (denoise) => Object.assign(local, denoise),
-    {deep: true}
-)
+const local = useSectionMirror(() => props.denoise, ['enabled', 'ai', 'ai_compute'])
 
 /**
  * The network is Pro, needs the Denoise switch, and Focus/Finder mode holds it off. The
@@ -63,11 +58,11 @@ const unusable = computed(() => unusableRungs(report.value))
 const computeLocked = computed(() => !props.aiDenoiseAvailable || !isReady(report.value))
 
 function applyAi(value: boolean) {
-  return props.save('denoise', {...local, ai: value})
+  return props.save('denoise', {ai: value})
 }
 
 async function applyCompute(value: AiComputePreference) {
-  await props.save('denoise', {...local, ai_compute: value})
+  await props.save('denoise', {ai_compute: value})
   void refresh()
 }
 

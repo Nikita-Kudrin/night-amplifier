@@ -1,6 +1,6 @@
 import {defaultSettings} from '../constants'
 import type {DeepReadonly} from 'vue'
-import type {EyepieceSettings, Settings, UpdateSettingsRequest} from '../composables/api.types'
+import type {Settings, UpdateSettingsRequest} from '../composables/api.types'
 
 /**
  * A setting by its dotted path in `T`: `'gain'`, `'eyepiece.intensity'`. Paths go into
@@ -23,20 +23,31 @@ export type PathValue<T, P extends string> = P extends `${infer K}.${infer Rest}
 /** A setting a settings section edits: one the panel's mirror holds and the server takes. */
 export type SettingKey = keyof Settings & keyof UpdateSettingsRequest
 
-/** The fields of the `eyepiece` group a section changed. */
-export type EyepieceFields = Partial<EyepieceSettings>
+/** The groups the server replaces whole: a request naming one field resets the others. */
+export const WHOLE_GROUPS = ['eyepiece', 'denoise', 'sensor_correction', 'raw_frame_saving'] as const satisfies readonly SettingKey[]
+export type WholeGroup = (typeof WHOLE_GROUPS)[number]
+
+/** The fields of a group a section changed. */
+export type GroupFields<G extends WholeGroup> = Partial<Settings[G]>
 
 /**
- * What a section hands over for each setting: its value as the mirror holds it, except the
- * `eyepiece` group. The server replaces that group whole and two sections edit it, so each
- * sends only the fields it changed, which the panel lays over its own copy.
+ * What a section hands over for each setting: its value as the mirror holds it, but of a
+ * `WHOLE_GROUPS` group only the fields it changed, which the panel sends over its own copy
+ * (`useGroupWrites`).
  */
 export type SectionValues = {
-    [K in SettingKey]-?: K extends 'eyepiece' ? EyepieceFields : Settings[K]
+    [K in SettingKey]-?: K extends WholeGroup ? GroupFields<K> : Settings[K]
 }
 
 /** A settings section's `apply(key, value)`: a key with its own value, never another key's. */
 export type SettingApply = {[K in SettingKey]-?: [key: K, value: SectionValues[K]]}[SettingKey]
+
+/** The part of `SettingApply` that names a group's changed fields. */
+export type GroupApply = {[G in WholeGroup]: [group: G, fields: GroupFields<G>]}[WholeGroup]
+
+export function isGroupApply(args: SettingApply): args is GroupApply {
+    return WHOLE_GROUPS.some((group) => group === args[0])
+}
 
 /** Persists a setting a section edited: what a section that must await the save takes as a prop. */
 export type SaveSetting = (...args: SettingApply) => Promise<void>
@@ -46,12 +57,11 @@ export type SaveSetting = (...args: SettingApply) => Promise<void>
  * mirror). For a key typed as any of a section's keys, which `SettingApply` cannot pair
  * with a value: the value is read for the key, so the two cannot come apart.
  */
-export function applyArgs<T extends Partial<Settings>, K extends keyof T & SettingKey>(
+export function applyArgs<T extends Partial<Settings>, K extends keyof T & Exclude<SettingKey, WholeGroup>>(
     values: T,
     key: K,
-    copy: (value: T[K]) => T[K] = copySetting,
 ): SettingApply {
-    return [key, copy(values[key])] as SettingApply
+    return [key, copySetting(values[key])] as SettingApply
 }
 
 /**

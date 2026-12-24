@@ -8,7 +8,7 @@ import {DEFAULT_SETTINGS} from '../constants'
 import {capabilities, settings as settingsFixture} from '../test/fixtures'
 import {createDefaultSettings, findSliderByLabel, findToggleByLabel, mountSettingsPanel} from '../test/settingsPanel'
 import type {SettingsOverrides} from '../test/fixtures'
-import type {SectionValues, SettingApply, SettingKey} from '../utils/settings'
+import type {SectionValues, SettingApply, SettingKey, WholeGroup} from '../utils/settings'
 import type * as Api from '../composables/api'
 import type {EyepieceSettings, Settings, StackingType, UpdateSettingsRequest} from '../composables/api.types'
 
@@ -601,13 +601,13 @@ describe('SettingsPanel', () => {
             expect(apply('gain', 2)).toEqual(['gain', 2])
         })
 
-        // The panel sends a section's value as the request's; only `eyepiece`, of which a section
-        // sends the fields it changed, goes over the panel's copy of the group first.
-        it('sends every value as the server takes it, the eyepiece group over its copy', () => {
+        // The panel sends a section's value as the request's; of a group the server replaces
+        // whole, a section sends the fields it changed, and they go over the panel's copy first.
+        it('sends every value as the server takes it, a whole-replaced group over its copy', () => {
             type Refused = {
                 [K in SettingKey]: SectionValues[K] extends UpdateSettingsRequest[K] ? never : K
             }[SettingKey]
-            expectTypeOf<Refused>().toEqualTypeOf<'eyepiece'>()
+            expectTypeOf<Exclude<Refused, WholeGroup>>().toEqualTypeOf<never>()
             expectTypeOf<SectionValues['eyepiece']>().toEqualTypeOf<Partial<EyepieceSettings>>()
             expectTypeOf<Settings['eyepiece']>().toExtend<UpdateSettingsRequest['eyepiece']>()
         })
