@@ -28,20 +28,18 @@ describe('useCanvas2DRenderer', () => {
     })
 
     it('initializes correctly', () => {
-        const { init, backend, isInitialized } = useCanvas2DRenderer()
+        const { init, backend } = useCanvas2DRenderer()
         const success = init(canvas)
         expect(success).toBe(true)
         expect(backend.value).toBe('canvas2d')
-        expect(isInitialized()).toBe(true)
     })
 
     it('fails to initialize if canvas is missing', () => {
-        const { init, backend, isInitialized } = useCanvas2DRenderer()
+        const { init, backend } = useCanvas2DRenderer()
         const consoleSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
         const success = init(null)
         expect(success).toBe(false)
         expect(backend.value).toBe('unknown')
-        expect(isInitialized()).toBe(false)
         consoleSpy.mockRestore()
     })
 

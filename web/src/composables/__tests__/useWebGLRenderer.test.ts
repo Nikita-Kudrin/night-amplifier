@@ -23,9 +23,8 @@ describe('useWebGLRenderer', () => {
     }
 
     it('initializes correctly', () => {
-        const { backend, isInitialized } = initQuietly()
+        const { backend } = initQuietly()
         expect(backend.value).toBe('webgl2-8bit')
-        expect(isInitialized()).toBe(true)
         expect(glOf(canvas).type).toBe('webgl2')
     })
 
@@ -262,7 +261,7 @@ describe('useWebGLRenderer', () => {
     describe('context loss', () => {
         it('stops drawing while lost, then rebuilds and asks for a redraw on restore', () => {
             const onRestored = vi.fn()
-            const { render, isInitialized } = initQuietly({onRestored})
+            const { render } = initQuietly({onRestored})
             const gl = glOf(canvas)
             const programsBefore = gl.createProgram.mock.calls.length
 
@@ -272,7 +271,6 @@ describe('useWebGLRenderer', () => {
 
             expect(lost.defaultPrevented).toBe(true)
             expect(gl.uploads).toHaveLength(0)
-            expect(isInitialized()).toBe(true)
 
             quietly(() => canvas.dispatchEvent(new Event('webglcontextrestored')))
             render(canvas, new Uint8Array(4 * 4 * 3), 4, 4)

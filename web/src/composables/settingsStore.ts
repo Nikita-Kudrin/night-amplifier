@@ -105,17 +105,12 @@ export function createSettingsStore() {
         return queued.promise
     }
 
-    function setSimulatorEnabled(enabled: boolean) {
-        simulatorEnabled.value = enabled
-    }
-
     return {
         settings: readonly(settings),
         simulatorEnabled,
         apply,
         reset,
         refresh,
-        setSimulatorEnabled,
         handlers: {
             // Another client's edit, a camera connect's seeded profiles, or this page's own
             // write landing: one refresh covers them all, coalesced with any in flight.

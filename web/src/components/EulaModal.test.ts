@@ -64,7 +64,6 @@ describe('EulaModal', () => {
         await flushPromises()
 
         expect(updateSettings).toHaveBeenCalledWith({eula_accepted: true})
-        expect(wrapper.emitted('accepted')).toHaveLength(1)
     })
 
     it('stays open and says why when the server refuses', async () => {
@@ -76,7 +75,6 @@ describe('EulaModal', () => {
         await flushPromises()
 
         expect(wrapper.find('.alert-error').text()).toContain('Read-only settings file')
-        expect(wrapper.emitted('accepted')).toBeUndefined()
     })
 
     it('offers no Accept while the text failed to load, and retries on request', async () => {

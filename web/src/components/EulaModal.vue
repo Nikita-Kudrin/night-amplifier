@@ -6,7 +6,6 @@ import {useSoftwareLicenses} from '../composables/useSoftwareLicenses'
 import {BaseAlert, BaseModal, BaseSpinner} from './ui'
 import LicenseTexts from './LicenseTexts.vue'
 
-const emit = defineEmits<{accepted: []}>()
 const applySettings = useApplySettings()
 
 const {
@@ -24,10 +23,7 @@ const canAccept = computed(() => agreed.value && !!coreLicense.value && !isAccep
 
 async function handleAccept() {
   if (!canAccept.value) return
-  await withErrorHandling(async () => {
-    await applySettings({eula_accepted: true})
-    emit('accepted')
-  })
+  await withErrorHandling(() => applySettings({eula_accepted: true}))
 }
 </script>
 

@@ -97,7 +97,6 @@ function stub(wiring: Wiring): EventStream {
         catalogInstallProgress: ref<CatalogInstallProgress | null>(null),
         indiDetection: ref<IndiDetectionStatus>({state: 'idle'}),
         mount: ref<MountStatus>({...NO_MOUNT}),
-        isSlewing: computed(() => stream.mount.value.run?.phase === 'slewing'),
         isGoingTo: computed(() => stream.mount.value.run !== null),
         gotoOutcome: computed(() => stream.mount.value.outcome),
         dismissGotoOutcome: vi.fn(),

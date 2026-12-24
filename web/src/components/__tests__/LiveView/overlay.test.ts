@@ -186,7 +186,7 @@ describe('LiveView - Overlay auto-hide', () => {
     // stays put while the rest fades.
     it('never hides the Push-To chevron', async () => {
         const wrapper = mountLiveView({
-            pushDirection: clientDirection({angleDeg: 45, distanceDeg: 10, isClose: false, directionHint: 'NE'}),
+            pushDirection: clientDirection({angleDeg: 45, distanceDeg: 10, directionHint: 'NE'}),
             currentTarget: catalogEntry({designation: 'M42', name: 'Orion Nebula'}),
         })
         await nextTick()
