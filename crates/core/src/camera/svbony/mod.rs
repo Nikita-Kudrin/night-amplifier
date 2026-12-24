@@ -14,7 +14,7 @@ use shim::{
 
 use super::device_lost::tolerate_unsupported;
 use super::error::{CameraError, CameraResult};
-use super::exposure::{Acquisition, ExposureLoop, Poll, Progress, SdkExposure};
+use super::exposure::{Acquisition, ExposureLoop, Poll, Progress, SdkExposure, WaitError};
 use super::traits::{Camera, CameraProvider};
 use super::types::{
     CameraInfo, CameraStatus, CaptureConfig, GainPresets, ImageFormat, RawFrame, SensorType,
@@ -427,8 +427,8 @@ impl SdkExposure for SvbonyExposure<'_> {
                 };
             }
             // The SDK's own timeout: retry until the stall budget runs out.
-            Ok(Err(e)) if e.contains("SVBony SDK error 11") => return Poll::Pending,
-            Ok(Err(e)) => CameraError::ExposureFailed(e),
+            Ok(Err(WaitError::NotReady(_))) => return Poll::Pending,
+            Ok(Err(WaitError::Refused(e))) => CameraError::ExposureFailed(e),
             Err(e) => CameraError::ExposureFailed(e.to_string()),
         };
         self.stop();

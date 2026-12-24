@@ -5,6 +5,7 @@ use tracing::warn;
 
 use super::ffi_types::*;
 use super::sdk::{check_hresult, TouptekSdk};
+use crate::camera::exposure::WaitError;
 use crate::camera::DeviceLease;
 use crate::CfaPattern;
 
@@ -398,16 +399,6 @@ impl Drop for TouptekHandle {
     fn drop(&mut self) {
         self.close();
     }
-}
-
-/// Why [`TouptekHandle::wait_image_raw`] returned no frame.
-#[derive(Debug, PartialEq)]
-pub enum WaitError {
-    /// None yet, or the SDK refused: the next wait may deliver.
-    NotReady(String),
-    /// No wait can deliver: the handle is closed, the SDK gone, or the buffer smaller than
-    /// the frame the SDK would write.
-    Refused(String),
 }
 
 fn check_raw_buffer(have: usize, need: usize) -> Result<(), WaitError> {

@@ -8,11 +8,11 @@ pub mod sdk;
 pub mod shim;
 
 use crate::ffi_safety::catch_ffi_panic;
-use shim::{enumerate_devices, parse_fourcc_bayer, TouptekHandle, WaitError};
+use shim::{enumerate_devices, parse_fourcc_bayer, TouptekHandle};
 
 use super::device_lost::tolerate_unsupported;
 use super::error::{CameraError, CameraResult};
-use super::exposure::{Acquisition, ExposureLoop, Poll, Progress, SdkExposure};
+use super::exposure::{Acquisition, ExposureLoop, Poll, Progress, SdkExposure, WaitError};
 use super::traits::{Camera, CameraProvider};
 use super::types::{
     CameraInfo, CameraStatus, CaptureConfig, GainPresets, ImageFormat, RawFrame, SensorType,
