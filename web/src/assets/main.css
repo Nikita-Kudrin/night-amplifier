@@ -211,6 +211,17 @@ button {
     cursor: not-allowed;
 }
 
+/*
+ * A pressed button, of every kind: `button` outranks a component's own `.btn-x` background.
+ * The :hover twin outranks `.btn:hover`, which a touch screen leaves stuck on the tapped button.
+ */
+button.btn.active,
+button.btn.active:hover:not(:disabled) {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: var(--on-primary);
+}
+
 .btn-sm {
     padding: 0.25rem 0.5rem;
     font-size: var(--fs-sm);
@@ -226,13 +237,6 @@ button {
 .btn-icon svg {
     width: 100%;
     height: 100%;
-}
-
-/* The :hover twin outranks `.btn:hover`, which a touch screen leaves stuck on the tapped button. */
-.btn-icon.active,
-.btn-icon.active:hover:not(:disabled) {
-    background: var(--primary);
-    color: var(--on-primary);
 }
 
 .btn-icon.loading {

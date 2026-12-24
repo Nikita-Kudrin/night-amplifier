@@ -46,23 +46,5 @@ function handleClick(event: Event, value: T) {
   flex: 1;
   padding: 0.25rem;
   font-size: var(--fs-xs);
-  background: var(--surface-elevated);
-  border: 1px solid var(--border);
-}
-
-.btn-option:hover:not(:disabled) {
-  background: var(--surface-hover);
-}
-
-.btn-option.active,
-.btn-option.active:hover:not(:disabled) {
-  background: var(--primary);
-  border-color: var(--primary);
-  color: var(--on-primary);
-}
-
-.btn-option:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
 }
 </style>
