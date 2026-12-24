@@ -10,16 +10,18 @@
 //! channels without memory duplication.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::{mpsc, Arc, OnceLock};
 use std::time::Instant;
 
 use night_amplifier_core::camera::RawFrame;
 use night_amplifier_core::frame::Frame;
+use night_amplifier_core::telemetry::metrics as telemetry_metrics;
 use crate::state::{CaptureSettings, ConnectedCameraInfo};
 
 /// How many messages one pipeline channel holds that its consumer hasn't taken yet.
 /// `SyncSender` exposes no length, so this tracks it: incremented *before* a send,
-/// decremented per message taken. Stacking→render reads it to decide whether to build
+/// decremented per message taken — which [`depth_channel`]'s two ends do, so that no
+/// producer or consumer can get the order wrong. Stacking→render reads it to decide whether to build
 /// a display copy at all (`MasterStack::compute()`'s copy is 434MB read + 108MB
 /// written on a 3008² colour stack); capture channels only *report* depth. Increment
 /// leads the send so the count never sits below true depth: undercounting the render
@@ -56,6 +58,100 @@ impl QueueDepth {
     pub fn taken(&self) {
         self.0
             .update(Ordering::Relaxed, Ordering::Relaxed, |n| n.saturating_sub(1));
+    }
+}
+
+/// A bounded channel whose two ends keep its [`QueueDepth`]. `name` is what telemetry
+/// calls it.
+pub fn depth_channel<T>(name: &'static str, capacity: usize) -> (DepthSender<T>, DepthReceiver<T>) {
+    let (tx, rx) = mpsc::sync_channel(capacity);
+    let depth = QueueDepth::default();
+    (DepthSender { tx, depth: depth.clone(), name, capacity }, DepthReceiver { rx, depth })
+}
+
+/// What became of a message offered without waiting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Offered {
+    Queued,
+    /// The queue is full; the message is dropped.
+    Full,
+    /// The receiver is gone, and so is the message.
+    Closed,
+}
+
+/// The sending end of a [`depth_channel`].
+pub struct DepthSender<T> {
+    tx: mpsc::SyncSender<T>,
+    depth: QueueDepth,
+    name: &'static str,
+    capacity: usize,
+}
+
+impl<T> DepthSender<T> {
+    /// Queues `message`, waiting for room; `false` once the receiver is gone.
+    pub fn send(&self, message: T) -> bool {
+        self.depth.sent();
+        let sent = self.tx.send(message).is_ok();
+        if !sent {
+            self.depth.taken();
+        }
+        sent
+    }
+
+    /// Queues `message` if there is room. Counted *before* it is offered, and given back if
+    /// it was not taken: `try_send` makes it visible at once, so counting after left a window
+    /// where the receiver took it against a zero count, and the sender's own count then stood
+    /// one above truth for the rest of the session. Over-counting costs at most one skipped
+    /// display copy.
+    pub fn offer(&self, message: T) -> Offered {
+        self.depth.sent();
+        let offered = match self.tx.try_send(message) {
+            Ok(()) => return Offered::Queued,
+            Err(mpsc::TrySendError::Full(_)) => Offered::Full,
+            Err(mpsc::TrySendError::Disconnected(_)) => Offered::Closed,
+        };
+        self.depth.taken();
+        offered
+    }
+
+    /// Whether the receiver has taken everything queued.
+    pub fn is_idle(&self) -> bool {
+        self.depth.pending() == 0
+    }
+
+    /// Tells telemetry how full the queue is: a depth that sits at the ceiling says the stage
+    /// behind it is slow, one that spikes and drains that it stalled once.
+    pub fn report_depth(&self) {
+        telemetry_metrics::record_pipeline_queue_depth(self.name, self.depth.pending() as u64, self.capacity as u64);
+    }
+}
+
+/// The receiving end of a [`depth_channel`]. A message counts as taken once it is off the
+/// channel, before any work on it.
+pub struct DepthReceiver<T> {
+    rx: mpsc::Receiver<T>,
+    depth: QueueDepth,
+}
+
+impl<T> DepthReceiver<T> {
+    /// The next message, waiting for one; `None` once every sender is gone and the queue empty.
+    pub fn recv(&self) -> Option<T> {
+        self.counted(self.rx.recv().ok())
+    }
+
+    /// [`Self::recv`], given up on after `patience`.
+    #[cfg(test)]
+    pub(crate) fn recv_timeout(&self, patience: std::time::Duration) -> Option<T> {
+        self.counted(self.rx.recv_timeout(patience).ok())
+    }
+
+    /// The next message, if one is queued.
+    pub fn try_recv(&self) -> Option<T> {
+        self.counted(self.rx.try_recv().ok())
+    }
+
+    fn counted(&self, message: Option<T>) -> Option<T> {
+        message.inspect(|_| self.depth.taken())
     }
 }
 
@@ -336,102 +432,49 @@ mod tests {
         assert_eq!(depth.pending(), 1, "and must still count normally after");
     }
 
-    /// The gate must not latch shut when a take lands between the send and the count.
-    /// This is the ordering `run_stacking_task` used to have — `try_send(msg)` then
-    /// `render_depth.sent()` — where a receiver waking in that window ran `taken()`
-    /// against a zero counter, saturated there, and the sender's `sent()` landed on an
-    /// already-empty channel. Damage was permanent: `want_display` is `pending() == 0`,
-    /// so the stacking task stopped building display frames and the live view froze for
-    /// the rest of the session. Counting first makes the interleaving harmless — worst
-    /// case is a transient overshoot the failed-send arm gives back.
+    /// The display gate reads the depth between sends, so it must read idle whenever the
+    /// receiver has emptied the queue. Counted after the send, a receiver waking in between
+    /// took against zero, and the gate latched shut after a handful of frames: the live view
+    /// froze for the rest of the session with everything else running normally.
     #[test]
-    fn a_take_that_lands_between_the_send_and_the_count_does_not_latch_the_gate() {
-        let depth = QueueDepth::default();
-
-        // stacking: claim the slot, then hand over the message.
-        depth.sent();
-        // render:   recv() wakes, drain_to_latest finds nothing more, taken().
-        depth.taken();
-
-        assert_eq!(
-            depth.pending(),
-            0,
-            "the channel is empty and the depth must say so; want_display gates on it"
-        );
-    }
-
-    /// The same property driven through a real `sync_channel` with the exact send and
-    /// receive sequences both tasks use.
-    ///
-    /// `yield_now` stands in for the preemption that opened the window in production; it
-    /// makes the interleaving reachable without changing either side's logic. Against the
-    /// old ordering this stalled after a handful of frames; it must now run to completion
-    /// every time.
-    #[test]
-    fn the_display_gate_does_not_latch_shut() {
-        use std::sync::mpsc::{sync_channel, TrySendError};
-
-        let depth = QueueDepth::default();
-        let (tx, rx) = sync_channel::<u64>(4);
-
-        let rx_depth = depth.clone();
+    fn the_gate_opens_again_after_every_message_taken() {
+        let (tx, rx) = depth_channel::<u64>("test", 4);
         let receiver = std::thread::spawn(move || {
-            // `run_render_task`: recv, drain_to_latest, one `taken()` per message.
-            while rx.recv().is_ok() {
-                let mut skipped = 0;
-                while rx.try_recv().is_ok() {
-                    skipped += 1;
-                }
-                for _ in 0..=skipped {
-                    rx_depth.taken();
-                }
+            // `run_render_task`: recv, then drain to the latest.
+            while rx.recv().is_some() {
+                while rx.try_recv().is_some() {}
             }
         });
 
-        // The stacking task only produces a frame when the camera hands it one, so the
-        // sender waits for the gate rather than spinning past it. Without that pacing
-        // the loop finishes before the receiver thread is ever scheduled and the test
-        // measures nothing.
-        const ITERATIONS: u64 = 200;
-        let mut built = 0u64;
+        // The stacking task only produces a frame when the camera hands it one, so the sender
+        // waits for the gate rather than spinning past it.
+        const ITERATIONS: u64 = 2000;
         for n in 0..ITERATIONS {
-            let deadline = std::time::Instant::now() + std::time::Duration::from_millis(250);
-            while depth.pending() != 0 && std::time::Instant::now() < deadline {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            while !tx.is_idle() {
+                assert!(std::time::Instant::now() < deadline, "latched shut after {n} of {ITERATIONS} frames");
                 std::thread::yield_now();
             }
-            if depth.pending() != 0 {
-                break;
-            }
-            depth.sent();
-            // Stands in for the preemption that opened the window in production.
-            std::thread::yield_now();
-            match tx.try_send(n) {
-                Ok(()) => built += 1,
-                Err(TrySendError::Full(_)) => depth.taken(),
-                Err(TrySendError::Disconnected(_)) => {
-                    depth.taken();
-                    break;
-                }
-            }
+            assert_eq!(tx.offer(n), Offered::Queued);
         }
         drop(tx);
         receiver.join().unwrap();
-
-        assert_eq!(
-            built, ITERATIONS,
-            "the gate latched shut after {built} of {ITERATIONS} frames"
-        );
     }
 
-    /// Both ends hold clones; they have to see one count.
+    /// A message that was not taken is not counted, whatever became of it.
     #[test]
-    fn clones_share_one_count() {
-        let sender = QueueDepth::default();
-        let receiver = sender.clone();
-        sender.sent();
-        assert_eq!(receiver.pending(), 1);
-        receiver.taken();
-        assert_eq!(sender.pending(), 0);
+    fn a_dropped_message_gives_its_place_back() {
+        let (tx, rx) = depth_channel::<u64>("test", 1);
+        assert_eq!(tx.offer(1), Offered::Queued);
+        assert_eq!(tx.offer(2), Offered::Full);
+        assert_eq!(tx.depth.pending(), 1);
+        assert_eq!((rx.try_recv(), rx.try_recv()), (Some(1), None), "an empty queue gives nothing to count");
+        assert!(tx.is_idle());
+
+        drop(rx);
+        assert_eq!(tx.offer(3), Offered::Closed);
+        assert!(!tx.send(4));
+        assert!(tx.is_idle());
     }
 
     const GIB: usize = 1024 * 1024 * 1024;

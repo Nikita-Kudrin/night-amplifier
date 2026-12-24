@@ -5,11 +5,10 @@ use night_amplifier_core::camera::{Camera, CameraError, RawFrame};
 use night_amplifier_core::frame::Frame;
 use crate::camera::health as camera_health;
 use crate::camera::lifecycle;
-use crate::capture::channel::{pipeline_capacities, QueueDepth};
-use crate::capture::channel::{CapturedFrame, StackedFrame};
+use crate::capture::channel::{depth_channel, pipeline_capacities};
+use crate::capture::channel::CapturedFrame;
 use crate::error::ApiError;
 use crate::state::{AppState, CameraRole, CaptureState, ConnectedCameraInfo, SessionResumePlan};
-use std::sync::mpsc;
 use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::Instant;
@@ -78,18 +77,9 @@ pub async fn run_capture_loop(
         "Pipeline channel capacity calculated"
     );
 
-    // Create bounded channels
-    let (stacking_tx, stacking_rx) = mpsc::sync_channel::<CapturedFrame>(capacities.stacking);
-    let (storage_tx, storage_rx) = mpsc::sync_channel::<CapturedFrame>(capacities.storage);
-    let (render_tx, render_rx) = mpsc::sync_channel::<StackedFrame>(capacities.render);
-    // Shared between the two tasks that own the ends of the render channel, so the
-    // stacking task can tell whether the copy it is about to build has anywhere to go.
-    let render_depth = QueueDepth::default();
-    // The other two are reported, not read: a depth that sits at the ceiling says the
-    // stage behind it is slow, while one that spikes and drains says it stalled once.
-    // `SyncSender` exposes no length, so this is the only way to tell those apart.
-    let stacking_queue_depth = QueueDepth::default();
-    let storage_queue_depth = QueueDepth::default();
+    let (stacking_tx, stacking_rx) = depth_channel("capture_to_stacking", capacities.stacking);
+    let (storage_tx, storage_rx) = depth_channel("capture_to_storage", capacities.storage);
+    let (render_tx, render_rx) = depth_channel("stacking_to_render", capacities.render);
 
     // Send the probe frame as the first frame through the pipeline
     let first_number = numbers.claim();
@@ -111,14 +101,8 @@ pub async fn run_capture_loop(
     };
     // The probe frame counts toward the drop-rate denominator like any other.
     state.frame_delivered();
-    stacking_queue_depth.sent();
-    if stacking_tx.send(first_msg).is_err() {
-        stacking_queue_depth.taken();
-    }
-    storage_queue_depth.sent();
-    if storage_tx.send(first_msg_storage).is_err() {
-        storage_queue_depth.taken();
-    }
+    stacking_tx.send(first_msg);
+    storage_tx.send(first_msg_storage);
 
     // Before any thread starts: cleared by the render thread, a save racing its start could
     // read the last session's window.
@@ -130,12 +114,6 @@ pub async fn run_capture_loop(
     let state_render = Arc::clone(&state);
     let state_storage = Arc::clone(&state);
 
-    let depth_stacking = render_depth.clone();
-    let depth_render = render_depth;
-
-    let stacking_depth_capture = stacking_queue_depth.clone();
-    let storage_depth_capture = storage_queue_depth.clone();
-
     let rt_stacking = rt_handle.clone();
     let numbers_capture = numbers.clone();
 
@@ -145,13 +123,7 @@ pub async fn run_capture_loop(
             run_capture_task(
                 state_capture,
                 camera,
-                CaptureChannels {
-                    stacking_tx,
-                    storage_tx,
-                    stacking_depth: stacking_depth_capture,
-                    storage_depth: storage_depth_capture,
-                    capacities,
-                },
+                CaptureChannels { stacking: stacking_tx, storage: storage_tx },
                 numbers_capture,
             )
         })
@@ -166,13 +138,7 @@ pub async fn run_capture_loop(
         .spawn(move || {
             run_stacking_task(
                 state_stacking,
-                StackingChannels {
-                    stacking_rx,
-                    stacking_depth: stacking_queue_depth,
-                    render_tx,
-                    render_depth: depth_stacking,
-                    render_capacity: capacities.render,
-                },
+                StackingChannels { captured: stacking_rx, render: render_tx },
                 rt_stacking,
                 carryover,
             );
@@ -182,14 +148,14 @@ pub async fn run_capture_loop(
     let render_handle = std::thread::Builder::new()
         .name("render-task".into())
         .spawn(move || {
-            run_render_task(state_render, render_rx, depth_render);
+            run_render_task(state_render, render_rx);
         })
         .expect("Failed to spawn render thread");
 
     let storage_handle = std::thread::Builder::new()
         .name("storage-task".into())
         .spawn(move || {
-            storage::run_storage_task(state_storage, storage_rx, storage_queue_depth);
+            storage::run_storage_task(state_storage, storage_rx);
         })
         .expect("Failed to spawn storage thread");
 

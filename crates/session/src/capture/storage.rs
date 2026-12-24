@@ -1,8 +1,7 @@
-use std::sync::mpsc;
 use std::sync::Arc;
 use tracing::{debug, warn};
 
-use super::channel::{CapturedFrame, QueueDepth};
+use super::channel::{CapturedFrame, DepthReceiver};
 use super::drop_log::DropLog;
 use night_amplifier_core::camera::{RawFrame, SensorType};
 use night_amplifier_core::disk_writer::{SyncGroup, WritingSessionType};
@@ -21,16 +20,13 @@ use night_amplifier_core::stacking::StackingType;
 /// channel.
 pub fn run_storage_task(
     state: Arc<AppState>,
-    storage_rx: mpsc::Receiver<CapturedFrame>,
-    storage_depth: QueueDepth,
+    storage_rx: DepthReceiver<CapturedFrame>,
 ) {
     debug!("Storage task started");
 
     let mut warnings = StorageWarnings::default();
 
-    while let Ok(msg) = storage_rx.recv() {
-        storage_depth.taken();
-
+    while let Some(msg) = storage_rx.recv() {
         let CapturedFrame {
             frame,
             frame_number,
