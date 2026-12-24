@@ -77,4 +77,15 @@ describe('stylesheets', () => {
         const coloured = literals.filter((value) => !/^rgba\((0, 0, 0|255, 255, 255), [0-9.]+\)$/.test(value))
         expect(coloured).toEqual([])
     })
+
+    // The browser paints its own bar with it, over the header: it was blue on a red-only UI.
+    it('gives the browser\'s bar the header\'s colour', () => {
+        const [, bar] = readFileSync('index.html', 'utf8').match(/name="theme-color" content="([^"]+)"/)!
+        expect(sources['./assets/main.css']).toContain(`--surface-elevated: ${bar};`)
+    })
+
+    // `100vh` is a phone's page without its address bar: `/guest`'s buttons sat under it.
+    it.each(Object.keys(sources).filter((path) => path.endsWith('.vue')))('%s takes its heights from --viewport-height', (path) => {
+        expect(sources[path].match(/\b\d+d?vh\b/g)).toBeNull()
+    })
 })
