@@ -12,9 +12,9 @@ pub mod shim;
 use crate::ffi_safety::catch_ffi_panic;
 use shim::{enumerate_devices, parse_fourcc_bayer, TouptekHandle};
 
-use super::device_lost::{is_marked, tolerate_unsupported};
 use super::error::{CameraError, CameraResult};
 use super::exposure::{Acquisition, ExposureLoop, Poll, Progress, SdkExposure, WaitError};
+use super::sdk_call::{sdk_call, sdk_reading, sdk_setting};
 use super::traits::{Camera, CameraProvider};
 use super::types::{
     CameraInfo, CameraStatus, CaptureConfig, GainPresets, ImageFormat, RawFrame, SensorType,
@@ -47,16 +47,12 @@ impl CameraProvider for TouptekProvider {
     }
 
     fn camera_count(&self) -> CameraResult<usize> {
-        let devices = catch_ffi_panic("ToupTek::enumerate", enumerate_devices)
-            .map_err(CameraError::from)?
-            .unwrap_or_default();
+        let devices = catch_ffi_panic("ToupTek::enumerate", enumerate_devices)?.unwrap_or_default();
         Ok(devices.len())
     }
 
     fn list_cameras(&self) -> CameraResult<Vec<CameraInfo>> {
-        let devices = catch_ffi_panic("ToupTek::enumerate", enumerate_devices)
-            .map_err(CameraError::from)?
-            .unwrap_or_default();
+        let devices = catch_ffi_panic("ToupTek::enumerate", enumerate_devices)?.unwrap_or_default();
         Ok(describe_devices(&devices))
     }
 
@@ -81,9 +77,7 @@ impl TouptekCamera {
     }
 
     pub fn open(index: usize) -> CameraResult<Self> {
-        let devices = catch_ffi_panic("ToupTek::enumerate", enumerate_devices)
-            .map_err(CameraError::from)?
-            .unwrap_or_default();
+        let devices = catch_ffi_panic("ToupTek::enumerate", enumerate_devices)?.unwrap_or_default();
 
         if index >= devices.len() {
             return Err(CameraError::InvalidCameraIndex {
@@ -93,9 +87,7 @@ impl TouptekCamera {
         }
 
         let dev = &devices[index];
-        let handle = catch_ffi_panic("ToupTek::open", || TouptekHandle::open(&dev.id))
-            .map_err(CameraError::from)?
-            .map_err(CameraError::OpenFailed)?;
+        let handle = sdk_call("ToupTek::open", CameraError::OpenFailed, || TouptekHandle::open(&dev.id))?;
 
         let mut info = build_camera_info_from_handle(&handle, dev, index as i32)?;
         // The SDK lists no serial before open. With one here, recovery can tell whether a
@@ -106,12 +98,7 @@ impl TouptekCamera {
             .and_then(|serial| crate::camera::identity::normalize_serial(&serial));
 
         // Configure for astronomy: RAW mode, auto-exposure off, max speed
-        catch_ffi_panic("ToupTek::set_raw", || handle.set_raw_mode(true))
-            .map_err(CameraError::from)?
-            .map_err(|e| CameraError::SdkError {
-                code: -1,
-                message: format!("Failed to set RAW mode: {}", e),
-            })?;
+        sdk_setting("ToupTek::set_raw", "RAW mode", || handle.set_raw_mode(true))?;
 
         let _ = catch_ffi_panic("ToupTek::set_autoexpo", || handle.set_auto_exposure(false));
         let _ = catch_ffi_panic("ToupTek::set_speed", || handle.set_max_speed());
@@ -158,28 +145,15 @@ impl Camera for TouptekCamera {
         // Exposure is the liveness probe: every ToupTek model reports it, so a
         // failure here is the device, not the parameter.
         let current_exposure_us =
-            catch_ffi_panic("ToupTek::get_expo", || self.handle.get_exposure_us())
-                .map_err(CameraError::from)?
-                .map_err(|_e| CameraError::Disconnected)? as u64;
+            sdk_call("ToupTek::get_expo", |_e| CameraError::Disconnected, || self.handle.get_exposure_us())? as u64;
 
-        // Every read goes through `tolerate_unsupported`: a parameter this
-        // model does not expose falls back, but a lost device propagates so the
-        // fault detector can see it. See `camera::device_lost`.
         let temperature_c = if self.info.has_cooler {
-            tolerate_unsupported(
-                catch_ffi_panic("ToupTek::get_temp", || self.handle.get_temperature_c())
-                    .map_err(CameraError::from)?,
-                0.0,
-            )?
+            sdk_reading("ToupTek::get_temp", 0.0, || self.handle.get_temperature_c())?
         } else {
             0.0
         };
 
-        let current_gain = tolerate_unsupported(
-            catch_ffi_panic("ToupTek::get_gain", || self.handle.get_gain())
-                .map_err(CameraError::from)?,
-            100,
-        )? as i32;
+        let current_gain = sdk_reading("ToupTek::get_gain", 100, || self.handle.get_gain())? as i32;
 
         Ok(CameraStatus {
             temperature_c,
@@ -252,70 +226,48 @@ impl SdkExposure for TouptekExposure<'_> {
     }
 
     fn apply(&mut self, config: &CaptureConfig) -> CameraResult<()> {
-        let sdk_error = |what: &str, e: String| CameraError::SdkError {
-            code: -1,
-            message: format!("Failed to set {what}: {e}"),
-        };
-        catch_ffi_panic("ToupTek::set_expo", || {
+        sdk_call("ToupTek::set_expo", CameraError::ExposureFailed, || {
             self.handle.set_exposure_us(config.exposure_us as u32)
-        })
-        .map_err(CameraError::from)?
-        .map_err(CameraError::ExposureFailed)?;
+        })?;
 
         // The Camera trait's gain is an i32; ToupTek's is a u16 percentage.
-        catch_ffi_panic("ToupTek::set_gain", || self.handle.set_gain(config.gain as u16))
-            .map_err(CameraError::from)?
-            .map_err(|e| sdk_error("gain", e))?;
+        sdk_setting("ToupTek::set_gain", "gain", || self.handle.set_gain(config.gain as u16))?;
 
         // 1x1 too, or the camera stays at the last capture's binning. A model that refuses
         // the option altogether is at 1x1 already.
-        match catch_ffi_panic("ToupTek::set_bin", || self.handle.set_binning(config.bin))
-            .map_err(CameraError::from)?
-        {
-            Err(e) if config.bin > 1 || is_marked(&e) => return Err(sdk_error("binning", e)),
+        match sdk_setting("ToupTek::set_bin", "binning", || self.handle.set_binning(config.bin)) {
+            Err(e) if config.bin > 1 || e.is_sdk_disconnected() => return Err(e),
             Err(e) => debug!(camera = %self.info.name, error = %e, "ToupTek binning option refused at 1x1"),
             Ok(()) => {}
         }
 
         match config.roi {
             Some((x, y, w, h)) => {
-                catch_ffi_panic("ToupTek::set_roi", || self.handle.set_roi(x, y, w, h))
-                    .map_err(CameraError::from)?
-                    .map_err(|e| sdk_error("ROI", e))
+                sdk_setting("ToupTek::set_roi", "ROI", || self.handle.set_roi(x, y, w, h))
             }
             // Index 0 is the full, highest resolution.
-            None => catch_ffi_panic("ToupTek::set_esize", || self.handle.set_resolution_index(0))
-                .map_err(CameraError::from)?
-                .map_err(|e| sdk_error("resolution", e)),
+            None => sdk_setting("ToupTek::set_esize", "resolution", || {
+                self.handle.set_resolution_index(0)
+            }),
         }
     }
 
     fn set_target_temperature(&mut self, temp_c: f64) -> CameraResult<()> {
-        if !self.info.has_cooler {
-            return Err(CameraError::ParameterNotSupported("cooler".to_string()));
-        }
-        catch_ffi_panic("ToupTek::set_temp", || {
+        self.info.require_cooler()?;
+        sdk_call("ToupTek::set_temp", CameraError::CoolingFailed, || {
             self.handle.set_target_temperature_c(temp_c)
         })
-        .map_err(CameraError::from)?
-        .map_err(CameraError::CoolingFailed)
     }
 
     fn set_cooler(&mut self, enabled: bool) -> CameraResult<()> {
-        if !self.info.has_cooler {
-            return Err(CameraError::ParameterNotSupported("cooler".to_string()));
-        }
-        catch_ffi_panic("ToupTek::set_cooler", || self.handle.set_cooler(enabled))
-            .map_err(CameraError::from)?
-            .map_err(CameraError::CoolingFailed)?;
+        self.info.require_cooler()?;
+        sdk_call("ToupTek::set_cooler", CameraError::CoolingFailed, || self.handle.set_cooler(enabled))?;
         *self.cooler_on = enabled;
         Ok(())
     }
 
     fn start(&mut self, _acquisition: Acquisition) -> CameraResult<()> {
-        catch_ffi_panic("ToupTek::start_pull", || self.handle.start_pull_mode())
-            .map_err(CameraError::from)?
-            .map_err(CameraError::ExposureFailed)
+        sdk_call("ToupTek::start_pull", CameraError::ExposureFailed, || self.handle.start_pull_mode())
     }
 
     /// Only a stream is stopped: a single exposure's pull mode is left as it was.
@@ -328,12 +280,7 @@ impl SdkExposure for TouptekExposure<'_> {
     /// The SDK's own size, read once pull mode has started. Unbinned: more than a binned
     /// frame takes, but the most the SDK writes.
     fn frame_len(&mut self, config: &CaptureConfig) -> CameraResult<usize> {
-        let (w, h) = catch_ffi_panic("ToupTek::get_size", || self.handle.get_resolution())
-            .map_err(CameraError::from)?
-            .map_err(|e| CameraError::SdkError {
-                code: -1,
-                message: format!("Failed to get resolution: {}", e),
-            })?;
+        let (w, h) = sdk_call("ToupTek::get_size", CameraError::ExposureFailed, || self.handle.get_resolution())?;
         Ok((w as u32 as usize) * (h as u32 as usize) * config.format.bytes_per_pixel())
     }
 
