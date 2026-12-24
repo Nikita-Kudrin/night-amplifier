@@ -232,7 +232,7 @@ have answered mid-test.
 | `render/`          | Stretch, autostretch solver, white balance, S-curve; `display/` the f32 → RGB8 kernels and PNG |
 | `render/planetary/` | Planetary's levels, max-channel curve and per-camera daylight balance          |
 | `camera/`          | Traits + vendor SDKs + simulator                                               |
-| `planetary/` / `ser/` | Correlation alignment + percentile stacking; SER video read/write           |
+| `planetary/` / `ser/` | Correlation alignment, frame quality + best-share selection; SER video read/write |
 | `disk_writer/`     | Async bounded-queue frame writer                                               |
 | `plugins/` / `push_to/` / `mount/` | Pro-delegated trait definitions, incl. Community-side Push-To and the mount (impl in Pro) |
 | `crates/session/`  | Application layer: `AppState`, capture/guide threads, camera lifecycle, services, events |

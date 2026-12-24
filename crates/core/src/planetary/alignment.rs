@@ -14,7 +14,7 @@ use tracing::instrument;
 
 use crate::frame::Frame;
 
-use super::config::AlignmentRoi;
+use super::roi::AlignmentRoi;
 use super::quality::frame_to_luminance;
 
 /// The coarsest level keeps at least this many pixels along the window's short side.

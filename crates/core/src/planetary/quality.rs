@@ -1,8 +1,19 @@
-//! Quality metrics for frame selection in planetary stacking.
+//! How sharp a planetary frame is, for [`super::selection`] to rank it by.
 
 use crate::frame::{luminance, Frame};
 
-use super::QualityMetric;
+/// Quality metric for frame selection
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QualityMetric {
+    /// Laplacian variance (sharpness)
+    Laplacian,
+    /// Sobel gradient magnitude (edge strength)
+    Sobel,
+    /// Tenengrad (Sobel-based gradient)
+    Tenengrad,
+    /// Standard deviation (contrast)
+    StdDev,
+}
 
 /// Computes frame quality using the specified metric
 pub fn compute_quality(frame: &Frame, metric: QualityMetric) -> f32 {
@@ -12,8 +23,8 @@ pub fn compute_quality(frame: &Frame, metric: QualityMetric) -> f32 {
 
     match metric {
         QualityMetric::Laplacian => compute_laplacian_variance(&lum, width, height),
-        QualityMetric::Sobel => compute_sobel_magnitude(&lum, width, height),
-        QualityMetric::Tenengrad => compute_tenengrad(&lum, width, height),
+        QualityMetric::Sobel => mean_gradient(&lum, width, height, f32::sqrt),
+        QualityMetric::Tenengrad => mean_gradient(&lum, width, height, |squared| squared),
         QualityMetric::StdDev => compute_std_dev(&lum),
     }
 }
@@ -67,8 +78,9 @@ fn compute_laplacian_variance(lum: &[f32], width: usize, height: usize) -> f32 {
     variance.max(0.0) as f32
 }
 
-/// Computes Sobel gradient magnitude (edge strength)
-fn compute_sobel_magnitude(lum: &[f32], width: usize, height: usize) -> f32 {
+/// The mean over the frame of `of(squared Sobel gradient)`: its root for the edges' strength,
+/// itself for Tenengrad, which a few strong edges weigh more in.
+fn mean_gradient(lum: &[f32], width: usize, height: usize, of: impl Fn(f32) -> f32) -> f32 {
     let mut sum = 0.0f64;
     let mut count = 0usize;
 
@@ -88,39 +100,7 @@ fn compute_sobel_magnitude(lum: &[f32], width: usize, height: usize) -> f32 {
                 + 2.0 * lum[idx + width]
                 + lum[idx + width + 1];
 
-            let magnitude = (gx * gx + gy * gy).sqrt();
-            sum += magnitude as f64;
-            count += 1;
-        }
-    }
-
-    if count == 0 {
-        return 0.0;
-    }
-
-    (sum / count as f64) as f32
-}
-
-/// Computes Tenengrad (squared Sobel gradient)
-fn compute_tenengrad(lum: &[f32], width: usize, height: usize) -> f32 {
-    let mut sum = 0.0f64;
-    let mut count = 0usize;
-
-    for y in 1..height - 1 {
-        for x in 1..width - 1 {
-            let idx = y * width + x;
-
-            let gx = -lum[idx - width - 1] + lum[idx - width + 1] - 2.0 * lum[idx - 1]
-                + 2.0 * lum[idx + 1]
-                - lum[idx + width - 1]
-                + lum[idx + width + 1];
-
-            let gy = -lum[idx - width - 1] - 2.0 * lum[idx - width] - lum[idx - width + 1]
-                + lum[idx + width - 1]
-                + 2.0 * lum[idx + width]
-                + lum[idx + width + 1];
-
-            sum += (gx * gx + gy * gy) as f64;
+            sum += of(gx * gx + gy * gy) as f64;
             count += 1;
         }
     }
