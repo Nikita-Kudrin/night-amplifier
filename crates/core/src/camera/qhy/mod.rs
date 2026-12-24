@@ -15,7 +15,7 @@ use shim::{scan_cameras, QhyHandle};
 
 use super::device_lost::tolerate_unsupported;
 use super::error::{CameraError, CameraResult};
-use super::exposure::{Acquisition, ExposureLoop, Poll, Progress, SdkExposure};
+use super::exposure::{Acquisition, ExposureLoop, Poll, Progress, SdkExposure, WaitError};
 use super::traits::{Camera, CameraProvider};
 use super::types::{
     CameraInfo, CameraStatus, CaptureConfig, GainPresets, ImageFormat, RawFrame, SensorType,
@@ -498,12 +498,11 @@ impl SdkExposure for QhyExposure<'_> {
         };
         let error = match read {
             Ok(Ok((width, height))) => return Poll::Ready { width, height },
-            // GetQHYCCDSingleFrame usually answers READ_DIRECTLY or ERROR while not ready.
-            Ok(Err(e)) if e == "QHYCCD_READ_DIRECTLY" || e == "QHYCCD_ERROR" || e == "4294967295" => {
+            Ok(Err(WaitError::NotReady(_))) => {
                 back_off(progress);
                 return Poll::Pending;
             }
-            Ok(Err(e)) => CameraError::ExposureFailed(e),
+            Ok(Err(WaitError::Refused(e))) => CameraError::ExposureFailed(e),
             Err(e) => CameraError::ExposureFailed(e.to_string()),
         };
         let stream_ended = progress.acquisition == Acquisition::Stream;

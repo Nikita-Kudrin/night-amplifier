@@ -4,7 +4,8 @@ use std::os::raw::c_void;
 
 pub const QHYCCD_SUCCESS: u32 = 0;
 pub const QHYCCD_ERROR: u32 = 0xFFFFFFFF;
-pub const QHYCCD_READ_DIRECTLY: u32 = 0x2000;
+pub const QHYCCD_READ_DIRECTLY: u32 = 0x2001;
+pub const QHYCCD_DELAY_200MS: u32 = 0x2000;
 
 pub type QhyccdHandle = *mut c_void;
 
