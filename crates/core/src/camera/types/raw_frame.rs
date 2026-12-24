@@ -59,6 +59,13 @@ impl std::fmt::Debug for PooledBuffer {
     }
 }
 
+impl PooledBuffer {
+    /// Drops everything past the first `len` bytes; a shorter buffer stays as it is.
+    pub(crate) fn truncate(&mut self, len: usize) {
+        self.data.as_mut().unwrap().truncate(len);
+    }
+}
+
 impl Clone for PooledBuffer {
     fn clone(&self) -> Self {
         let buf = self.data.as_ref().unwrap().clone();

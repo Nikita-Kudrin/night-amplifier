@@ -105,9 +105,9 @@ pub(crate) trait SdkExposure {
     /// Runs before a stalled exposure is aborted, while the SDK still holds its counters.
     fn on_stall(&mut self, _progress: &Progress) {}
 
-    /// Bytes the frame takes — exactly, since `Frame::from_raw` refuses a buffer of any
-    /// other length; for an SDK that delivers whole frames, the size the stall budget
-    /// expects. Asked once the exposure has started: some SDKs only know it then.
+    /// Bytes the SDK may write for the frame, which comes cut to the size it was
+    /// [`Ready`](Poll::Ready) at; for an SDK that delivers whole frames, the size the stall
+    /// budget expects. Asked once the exposure has started: some SDKs only know it then.
     fn frame_len(&mut self, config: &CaptureConfig) -> CameraResult<usize>;
 
     /// Frames come as [`Poll::Delivered`], in buffers of their own: none is set aside (INDI
@@ -220,6 +220,8 @@ impl ExposureLoop {
             }
             match sdk.poll(&progress, &mut buffer) {
                 Poll::Ready { width, height } => {
+                    let pixels = width as usize * height as usize;
+                    buffer.truncate(pixels * config.format.bytes_per_pixel());
                     break RawFrame {
                         data: buffer,
                         width,

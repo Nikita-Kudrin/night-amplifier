@@ -211,3 +211,15 @@ fn the_cooler_switch_reaches_the_camera() {
     assert_eq!(take_calls(), ["put_Option(0x08, 1)", "put_Temperature(-100)", "put_Option(0x08, 0)"]);
     assert!(!camera.cooler_on);
 }
+
+/// The SDK's `get_Size`, which sizes the buffer, leaves binning out; the frame it writes does
+/// not. Handed on with the buffer's length, every binned frame was refused downstream.
+#[test]
+fn a_binned_frame_holds_its_own_pixels_and_no_more() {
+    let mut camera = camera();
+    for (bin, width, height) in [(2u8, 320, 240), (1, 640, 480)] {
+        let frame = camera.capture(&single(bin)).unwrap();
+        assert_eq!((frame.width, frame.height), (width, height));
+        assert_eq!(frame.data.len(), (width * height * 2) as usize, "at bin {bin}");
+    }
+}

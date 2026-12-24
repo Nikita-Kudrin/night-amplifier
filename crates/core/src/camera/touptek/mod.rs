@@ -325,7 +325,8 @@ impl SdkExposure for TouptekExposure<'_> {
         }
     }
 
-    /// The SDK's own size, read once pull mode has started.
+    /// The SDK's own size, read once pull mode has started. Unbinned: more than a binned
+    /// frame takes, but the most the SDK writes.
     fn frame_len(&mut self, config: &CaptureConfig) -> CameraResult<usize> {
         let (w, h) = catch_ffi_panic("ToupTek::get_size", || self.handle.get_resolution())
             .map_err(CameraError::from)?
