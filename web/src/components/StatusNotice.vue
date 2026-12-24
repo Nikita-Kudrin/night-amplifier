@@ -53,8 +53,8 @@ const emit = defineEmits<{dismiss: []}>()
   padding: 0.25rem 0.5rem;
   border-radius: var(--radius-sm);
   max-width: 300px;
-  color: var(--chip-fg);
-  background: var(--chip-bg);
+  color: var(--tone-fg);
+  background: var(--tone-bg);
 }
 
 .status-chip-text {
@@ -66,35 +66,15 @@ const emit = defineEmits<{dismiss: []}>()
   cursor: pointer;
 }
 
-.tone-success {
-  --chip-fg: var(--success);
-  --chip-bg: var(--success-bg);
-}
-
-.tone-warning {
-  --chip-fg: var(--warning);
-  --chip-bg: var(--warning-bg);
-}
-
-.tone-error {
-  --chip-fg: var(--error);
-  --chip-bg: var(--error-bg);
-}
-
-/* A cancel or a blocker is not a fault: muted, not red. */
-.tone-muted {
-  --chip-fg: var(--text-secondary);
-  --chip-bg: var(--surface-hover);
-}
-
+/* A cancel or a blocker is not a fault: muted, not red, yet still to be read. */
+.tone-muted,
 .tone-plain {
-  --chip-fg: var(--text-secondary);
-  --chip-bg: transparent;
+  --tone-fg: var(--text-secondary);
 }
 
+.tone-plain,
 .tone-primary {
-  --chip-fg: var(--primary);
-  --chip-bg: transparent;
+  --tone-bg: transparent;
 }
 
 /* Inherits the chip's click: a stray tap that stops a telescope does no harm. */

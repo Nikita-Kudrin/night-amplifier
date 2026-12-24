@@ -41,7 +41,7 @@ const count = computed(() => props.groups.reduce((sum, group) => sum + group.com
               compact
           >
             <template #extra>
-              <span v-for="licence in component.licences" :key="licence" class="pill pill-muted component-licence">
+              <span v-for="licence in component.licences" :key="licence" class="pill tone-muted component-licence">
                 {{ licence }}
               </span>
             </template>

@@ -744,23 +744,25 @@ input[type="checkbox"]:disabled {
 }
 
 /*
- * Pill: a short rounded tag, its background a tint of its tone; a tone is one class.
- * State tones use the theme; category tones only tell kinds apart.
+ * A tone: the colours of whatever says a state (a pill, an alert, a status chip or badge),
+ * which draws with `--tone-fg`, `--tone-bg` and `--tone-border`.
  */
+.tone-primary { --tone-fg: var(--primary); --tone-bg: var(--primary-bg); --tone-border: var(--primary-border); }
+.tone-success { --tone-fg: var(--success); --tone-bg: var(--success-bg); --tone-border: var(--success-border); }
+.tone-warning { --tone-fg: var(--warning); --tone-bg: var(--warning-bg); --tone-border: var(--warning-border); }
+.tone-error { --tone-fg: var(--error); --tone-bg: var(--error-bg); --tone-border: var(--error-border); }
+.tone-muted { --tone-fg: var(--text-muted); --tone-bg: var(--surface-hover); --tone-border: var(--border); }
+
+/* Pill: a short rounded tag in a tone, or in a category's hue, which only tells kinds apart. */
 .pill {
     display: inline-flex;
     align-items: center;
     padding: 0.05rem 0.375rem;
     border-radius: var(--radius-pill);
     font-weight: 500;
-    color: var(--text-secondary);
-    background: var(--surface-hover);
+    color: var(--tone-fg);
+    background: var(--tone-bg);
 }
-
-.pill-primary { color: var(--primary); background: var(--primary-bg); }
-.pill-success { color: var(--success); background: var(--success-bg); }
-.pill-warning { color: var(--warning); background: var(--warning-bg); }
-.pill-muted { color: var(--text-muted); background: var(--surface-hover); }
 
 /* A status readout's pill (cooler state, dew heater on/off). */
 .pill-status {

@@ -142,7 +142,7 @@ function formatPower(v: number | null | undefined) {
       </div>
       <div class="status-item">
         <span class="status-label">State</span>
-        <span class="pill pill-status" :class="`pill-${statusBadge.tone}`">
+        <span class="pill pill-status" :class="`tone-${statusBadge.tone}`">
           {{ statusBadge.label }}
         </span>
       </div>

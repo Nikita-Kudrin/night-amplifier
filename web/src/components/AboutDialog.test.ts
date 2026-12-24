@@ -55,7 +55,7 @@ describe('AboutDialog', () => {
         const wrapper = await mountDialog()
 
         expect(wrapper.find('.version-badge').text()).toBe('v1.2.3')
-        expect(wrapper.find('.status-badge.warning').text()).toContain('Pro License Not Active')
+        expect(wrapper.find('.status-badge.tone-warning').text()).toContain('Pro License Not Active')
     })
 
     it('shows who an active licence belongs to and how long it has left', async () => {

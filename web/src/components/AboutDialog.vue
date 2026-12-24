@@ -104,7 +104,7 @@ onMounted(fetchLicenseStatus)
         <div v-else class="license-info">
           <!-- Active License Display -->
           <div v-if="licenseStatus?.active && licenseStatus?.details" class="active-license-card">
-            <div class="status-badge success">
+            <div class="status-badge tone-success">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
               </svg>
@@ -132,7 +132,7 @@ onMounted(fetchLicenseStatus)
           
           <!-- No License Display -->
           <div v-else class="no-license-card">
-            <div class="status-badge warning">
+            <div class="status-badge tone-warning">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <circle cx="12" cy="12" r="10"></circle>
                 <line x1="12" y1="8" x2="12" y2="12"></line>
@@ -289,23 +289,14 @@ onMounted(fetchLicenseStatus)
   font-weight: 600;
   font-size: var(--fs-lg);
   margin-bottom: 1rem;
+  color: var(--tone-fg);
+  background: var(--tone-bg);
+  border: 1px solid var(--tone-border);
 }
 
 .status-badge svg {
   width: 18px;
   height: 18px;
-}
-
-.status-badge.success {
-  background: var(--success-bg);
-  color: var(--success);
-  border: 1px solid var(--success-border);
-}
-
-.status-badge.warning {
-  background: var(--warning-bg);
-  color: var(--warning);
-  border: 1px solid var(--warning-border);
 }
 
 .license-details {
