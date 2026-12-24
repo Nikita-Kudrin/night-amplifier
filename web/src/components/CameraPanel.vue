@@ -249,14 +249,14 @@ async function handleRemoveSimulatedCamera(cam: ListedCamera) {
               <span v-if="roleLabel(cam)" class="pill role-pill" :class="cam.role && ROLE_TONES[cam.role]">{{
                   roleLabel(cam)
                 }}</span>
-              <span v-if="phaseLabel(cam)" class="pill pill-warning phase-pill">
+              <span v-if="phaseLabel(cam)" class="pill tone-warning phase-pill">
                 <BaseSpinner v-if="isWarmingUp(cam)" size="sm" light class="warmup-spinner" aria-hidden="true" />
                 {{ phaseLabel(cam) }}
               </span>
               <span v-if="sensorModePill(cam)" class="pill category-purple sensor-mode-pill">{{
                   sensorModePill(cam)
                 }}</span>
-              <span v-if="temperaturePill(cam)" class="pill pill-primary temp-pill">{{
+              <span v-if="temperaturePill(cam)" class="pill tone-primary temp-pill">{{
                   temperaturePill(cam)
                 }}</span>
             </template>
