@@ -56,7 +56,7 @@ impl CaptureService {
             state.cancel_active_exposure(CameraRole::Main).await;
         }
         Self::stop_guide(state).await;
-        while !matches!(state.capture_state(), CaptureState::Idle | CaptureState::Error) {
+        while state.capture_state().in_session() {
             if tokio::time::Instant::now() >= deadline {
                 warn!("Exiting before the capture finished stopping; its stack may not be saved");
                 break;
