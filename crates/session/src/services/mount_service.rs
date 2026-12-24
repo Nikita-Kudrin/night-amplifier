@@ -13,7 +13,6 @@ use night_amplifier_core::mount::{
 };
 
 use super::{IndiService, PushToService};
-use crate::events::ServerEvent;
 use crate::state::{AppState, CameraRole, CaptureState, IndiDetectionStatus, IndiServerMode};
 
 /// How long a run waits for a plate solve, or three exposures if those are longer.
@@ -175,8 +174,7 @@ fn server(state: &AppState) -> MountResult<MountServer> {
 fn remember(state: &AppState, device: Option<String>) {
     let changed = state.settings.update(|settings| std::mem::replace(&mut settings.mount.device, device.clone()) != device);
     if changed {
-        state.save_settings();
-        let _ = state.events.send(ServerEvent::SettingsUpdated);
+        state.publish_settings();
     }
 }
 
