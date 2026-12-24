@@ -134,7 +134,7 @@ function saveMinAltitude(value: number) {
           How is {{ unreached }} connected? <BaseInfoIcon :message="HELP_TEXTS.telescope_port"/>
         </p>
         <div class="telescope-row">
-          <select v-model="portKind" class="input input-dense port-kind" aria-label="Connection">
+          <select v-model="portKind" class="select select-dense port-kind" aria-label="Connection">
             <option value="serial">USB</option>
             <option value="network">Network</option>
           </select>
@@ -191,7 +191,7 @@ function saveMinAltitude(value: number) {
         </div>
         <label class="telescope-row">
           <span class="telescope-option">Lowest target <BaseInfoIcon :message="HELP_TEXTS.telescope_min_altitude"/></span>
-          <span class="min-altitude">
+          <span class="input-with-unit min-altitude">
             <NumberField
                 class="input input-dense" :min="MIN_ALTITUDE_LIMITS.min" :max="MIN_ALTITUDE_LIMITS.max"
                 :step="MIN_ALTITUDE_LIMITS.step" :model-value="minAltitude" :commit="saveMinAltitude"
@@ -277,14 +277,6 @@ function saveMinAltitude(value: number) {
 }
 
 .telescope-row .min-altitude {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
   flex: 0 0 5rem;
-}
-
-.input-unit {
-  font-size: var(--fs-sm);
-  color: var(--text-secondary);
 }
 </style>

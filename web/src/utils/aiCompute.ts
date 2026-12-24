@@ -6,14 +6,6 @@ import type {AiComputePreference, AiComputeReport, ComputeRung, RungReport} from
 import type {Option} from '../constants'
 import {formatMs} from './format'
 
-/** An AI compute choice as the selector shows it; a disabled one says why. */
-export interface AiComputeOption {
-    value: AiComputePreference
-    label: string
-    disabled: boolean
-    reason: string | null
-}
-
 /** A rung this computer cannot use, as the panel lists it. */
 export interface UnusableRung {
     rung: ComputeRung
@@ -52,20 +44,20 @@ export function isMeasuring(report: Report): boolean {
     return report?.state === 'checking' || report?.state === 'benchmarking'
 }
 
-export function aiComputeOptions(report: Report): AiComputeOption[] {
+export function aiComputeOptions(report: Report): Option<AiComputePreference>[] {
     const ready = isReady(report)
     const auto = ready && report.auto
         ? `Auto — ${rungLabel(report.auto)}${timing(rungReport(report, report.auto))}`
         : isMeasuring(report) ? 'Auto (checking hardware…)' : 'Auto'
-    const rungs = AI_COMPUTE_RUNGS.map(({value, label}): AiComputeOption => {
-        if (!ready) return {value, label, disabled: false, reason: null}
+    const rungs = AI_COMPUTE_RUNGS.map(({value, label}): Option<AiComputePreference> => {
+        if (!ready) return {value, label}
         const rung = rungReport(report, value)
         if (rung?.usable) {
-            return {value, label: `${label} — ${rung.device}${timing(rung)}`, disabled: false, reason: null}
+            return {value, label: `${label} — ${rung.device}${timing(rung)}`}
         }
-        return {value, label: `${label} — not available`, disabled: true, reason: rung?.reason ?? 'Not found'}
+        return {value, label: `${label} — not available`, disabled: true, title: rung?.reason ?? 'Not found'}
     })
-    return [{value: 'auto', label: auto, disabled: false, reason: null}, ...rungs]
+    return [{value: 'auto', label: auto}, ...rungs]
 }
 
 function timing(rung: RungReport | null): string {

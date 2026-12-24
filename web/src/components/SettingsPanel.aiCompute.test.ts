@@ -51,7 +51,7 @@ describe('SettingsPanel AI compute', () => {
             ],
         })
 
-        const select = (wrapper: VueWrapper) => wrapper.find<HTMLSelectElement>('[data-test="ai-compute-select"]')
+        const select = (wrapper: VueWrapper) => wrapper.find<HTMLSelectElement>('#ai-compute-select')
 
         beforeEach(() => {
             resetAiCompute()

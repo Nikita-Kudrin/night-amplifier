@@ -264,7 +264,7 @@ const HELP = HELP_TEXTS
         </label>
         <select
             v-model="selectedStackingType"
-            class="select type-select"
+            class="select select-dense type-select"
             :disabled="isEditingGuide || isCapturing || isStopping"
             @change="applyStackingType"
         >
@@ -354,7 +354,7 @@ const HELP = HELP_TEXTS
           <select
               v-if="autoStretch && !planetary"
               v-model="stretchAggressiveness"
-              class="select aggressiveness-select"
+              class="select select-dense aggressiveness-select"
               :disabled="showCometLock"
               @change="applyStretchAggressiveness"
           >
@@ -400,17 +400,6 @@ const HELP = HELP_TEXTS
   display: flex;
   align-items: center;
   gap: 0.5rem;
-}
-
-.type-select {
-  width: 100%;
-  padding: 0.375rem 0.5rem;
-  font-size: var(--fs-md);
-}
-
-.type-select:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
 }
 
 .btn-capture {
@@ -467,8 +456,6 @@ const HELP = HELP_TEXTS
 
 .aggressiveness-select {
   flex: 1;
-  padding: 0.25rem 0.5rem;
-  font-size: var(--fs-sm);
 }
 
 .capture-header-row {
