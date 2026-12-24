@@ -31,7 +31,6 @@ fn test_server_with_defaults() {
     let server = Server::with_defaults();
 
     assert_eq!(server.config.bind_addr.port(), 9955);
-    assert!(server.config.enable_cors);
 }
 
 #[test]

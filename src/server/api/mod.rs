@@ -84,15 +84,8 @@ pub fn create_router() -> Router<Arc<AppState>> {
             "/push-to/target",
             post(push_to::set_push_to_target).delete(push_to::clear_push_to_target),
         )
-        .route("/push-to/direction", get(push_to::get_push_to_direction))
         .route("/push-to/cancel", post(push_to::cancel_push_to_solve))
         .route("/push-to/catalog/search", get(push_to::search_catalog))
-        .route(
-            "/push-to/catalog/messier",
-            get(push_to::get_messier_catalog),
-        )
-        .route("/push-to/catalog/ngc", get(push_to::get_ngc_catalog))
-        .route("/push-to/catalog/ic", get(push_to::get_ic_catalog))
         .route("/push-to/config", post(push_to::update_push_to_config))
         // Telescope mount: a GoTo is `push-to/target` with one connected
         .route("/mount/status", get(mount::get_mount_status))

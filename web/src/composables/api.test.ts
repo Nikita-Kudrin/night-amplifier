@@ -74,7 +74,7 @@ const CALLS: Call[] = [
     // @ts-expect-error -- no name parameter
     call('setTargetByCoordinates', [10.5, 41.2, 'M31'], '/api/push-to/target', 'POST', {ra_degrees: 10.5, dec_degrees: 41.2}),
     call('clearTarget', [], '/api/push-to/target', 'DELETE'),
-    call('updatePushToConfig', [{fov_degrees: 1.2}], '/api/push-to/config', 'POST', {fov_degrees: 1.2}),
+    call('updatePushToConfig', [{database_path: '/astap/g05_database'}], '/api/push-to/config', 'POST', {database_path: '/astap/g05_database'}),
     call('cancelPushToSolve', [], '/api/push-to/cancel', 'POST'),
     call('listTelescopes', [], '/api/mount/devices', 'GET'),
     call('connectTelescope', ['EQMod Mount'], '/api/mount/connect', 'POST', {device: 'EQMod Mount', port: null}),

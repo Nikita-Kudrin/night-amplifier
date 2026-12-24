@@ -101,14 +101,6 @@ impl PushToSolverPlugin for FakePushTo {
         Ok(())
     }
 
-    async fn get_direction(&self) -> Option<PushToDirectionResponse> {
-        None
-    }
-
-    async fn set_fov(&self, _: f32) -> PushToResult<()> {
-        Ok(())
-    }
-
     async fn set_telescope_settings(&self, _: TelescopeSettings) -> PushToResult<()> {
         Ok(())
     }
@@ -136,10 +128,6 @@ fn entry(position: (f64, f64)) -> CatalogEntryResponse {
 impl PushToCatalogPlugin for FakePushTo {
     async fn search_catalog(&self, _: &str, _: usize) -> Vec<CatalogEntryResponse> {
         vec![entry((10.68, 41.27))]
-    }
-
-    async fn get_catalog_by_type(&self, _: &str) -> Vec<CatalogEntryResponse> {
-        Vec::new()
     }
 
     async fn set_target_by_name(&self, name: &str) -> PushToResult<CatalogEntryResponse> {
