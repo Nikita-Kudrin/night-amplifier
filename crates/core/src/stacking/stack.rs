@@ -448,10 +448,6 @@ impl MasterStack {
         }
         self.config = config;
     }
-
-    pub fn memory_usage(&self) -> usize {
-        self.pixels.len() * std::mem::size_of::<IncrementalPixel>()
-    }
 }
 
 /// Needs the accumulator's private pixels: without the rejection plugin nothing in

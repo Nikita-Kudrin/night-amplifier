@@ -67,14 +67,6 @@ pub const DEFAULT_PREVIEW_RESOLUTION: Resolution = Resolution::Native;
 /// Processing Resolution, so a fresh install loses no detail it did not choose to.
 pub const DEFAULT_STREAMING_RESOLUTION: Resolution = Resolution::Native;
 
-pub fn default_preview_resolution() -> Resolution {
-    DEFAULT_PREVIEW_RESOLUTION
-}
-
-pub fn default_streaming_resolution() -> Resolution {
-    DEFAULT_STREAMING_RESOLUTION
-}
-
 /// The subset of [`Resolution`] the lossless eyepiece stream offers. No 1080p: the eyepiece
 /// screens this view exists for are at least 1440 px on their short edge, and a variant
 /// that cannot be stored cannot be selected by a stale client either — `serde` rejects it.

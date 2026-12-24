@@ -238,9 +238,6 @@ pub enum ServerEvent {
         last_rejection_reason: Option<String>,
     },
 
-    /// Warning message
-    Warning { message: String },
-
     /// The sync snapshot just sent is complete: the client re-reads every
     /// [`TopicKind::Refetch`] topic. `dropped` counts the events a lagged client missed.
     Synced { cause: SyncCause, dropped: u64 },
@@ -399,7 +396,6 @@ pub enum CaptureStateDto {
     Starting,
     Capturing,
     Stopping,
-    Error,
     Recovering,
 }
 
@@ -410,7 +406,6 @@ impl From<CaptureState> for CaptureStateDto {
             CaptureState::Starting => CaptureStateDto::Starting,
             CaptureState::Capturing => CaptureStateDto::Capturing,
             CaptureState::Stopping => CaptureStateDto::Stopping,
-            CaptureState::Error => CaptureStateDto::Error,
             CaptureState::Recovering => CaptureStateDto::Recovering,
         }
     }
@@ -611,12 +606,6 @@ impl ServerEvent {
         }
     }
 
-    pub fn warning(message: impl Into<String>) -> Self {
-        ServerEvent::Warning {
-            message: message.into(),
-        }
-    }
-
     pub fn frame_dropped(dropped_count: u64, delivered_count: u64) -> Self {
         ServerEvent::FrameDropped {
             dropped_count,
@@ -794,15 +783,6 @@ mod tests {
         let json: serde_json::Value = serde_json::from_str(&event.to_json()).unwrap();
 
         assert_eq!(json["type"], "disk_writer_warning_cleared");
-    }
-
-    #[test]
-    fn test_warning_serialization() {
-        let event = ServerEvent::warning("Disk nearly full");
-        let json: serde_json::Value = serde_json::from_str(&event.to_json()).unwrap();
-
-        assert_eq!(json["type"], "warning");
-        assert_eq!(json["message"], "Disk nearly full");
     }
 
     #[test]

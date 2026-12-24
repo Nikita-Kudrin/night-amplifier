@@ -45,8 +45,6 @@ pub enum InstallStage {
     ExtractingDatabase,
     /// Database completed (all done)
     DatabaseCompleted,
-    /// Catalog files (used for OpenNGC catalog)
-    CatalogFiles,
 }
 
 impl InstallStage {
@@ -59,7 +57,6 @@ impl InstallStage {
             Self::DownloadingDatabase => 20.0,
             Self::ExtractingDatabase => 90.0,
             Self::DatabaseCompleted => 100.0,
-            Self::CatalogFiles => 0.0,
         }
     }
 
@@ -72,7 +69,6 @@ impl InstallStage {
             Self::DownloadingDatabase => 70.0, // 20-90%
             Self::ExtractingDatabase => 10.0,  // 90-100%
             Self::DatabaseCompleted => 0.0,    // checkpoint
-            Self::CatalogFiles => 100.0,       // independent process
         }
     }
 }

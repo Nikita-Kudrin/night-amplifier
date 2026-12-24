@@ -178,7 +178,7 @@ impl CaptureService {
                 Some(ApiError::CaptureInProgress)
             }
             CaptureState::Stopping => Some(ApiError::CaptureStillStopping),
-            CaptureState::Idle | CaptureState::Error => None,
+            CaptureState::Idle => None,
         };
         if let Some(refused) = refusal(state.capture_state()) {
             return Err(refused);

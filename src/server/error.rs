@@ -75,10 +75,7 @@ impl HttpStatus for PushToError {
             | PushToError::SolveFailed(_)
             | PushToError::NotEnoughStars { .. }
             | PushToError::PoorFrameQuality(_)
-            | PushToError::NotSettled(_)
             | PushToError::InstallFailed(_)
-            | PushToError::ExtractionFailed(_)
-            | PushToError::ChecksumMismatch { .. }
             | PushToError::IoError(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }

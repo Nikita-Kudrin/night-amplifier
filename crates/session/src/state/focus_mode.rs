@@ -523,11 +523,7 @@ mod tests {
     /// no frame taken under the mode can follow.
     #[test]
     fn a_capture_taking_no_new_frames_never_conflicts() {
-        for state in [
-            CaptureState::Idle,
-            CaptureState::Stopping,
-            CaptureState::Error,
-        ] {
+        for state in [CaptureState::Idle, CaptureState::Stopping] {
             assert!(
                 !conflicts_with_capture(CaptureMode::Stacking, StackingType::DeepSky, state),
                 "{state:?}"

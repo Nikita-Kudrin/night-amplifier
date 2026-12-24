@@ -546,14 +546,7 @@ export const CAMERA_ROLE_VALUES = ['main', 'guide'] as const
 export type CameraRole = (typeof CAMERA_ROLE_VALUES)[number]
 
 /** DTO for CaptureState serialization */
-export const CAPTURE_STATE_VALUES = [
-    'Idle',
-    'Starting',
-    'Capturing',
-    'Stopping',
-    'Error',
-    'Recovering',
-] as const
+export const CAPTURE_STATE_VALUES = ['Idle', 'Starting', 'Capturing', 'Stopping', 'Recovering'] as const
 export type CaptureState = (typeof CAPTURE_STATE_VALUES)[number]
 
 export interface CometCapabilities {

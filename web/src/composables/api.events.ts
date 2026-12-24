@@ -285,12 +285,6 @@ export interface CaptureCountsEvent {
     last_rejection_reason: string | null
 }
 
-/** Warning message */
-export interface WarningEvent {
-    type: 'warning'
-    message: string
-}
-
 /**
  * The sync snapshot just sent is complete: the client re-reads every
  * [`TopicKind::Refetch`] topic. `dropped` counts the events a lagged client missed.
@@ -568,7 +562,6 @@ export type ServerEvent =
     | StorageSyncEvent
     | FrameDroppedEvent
     | CaptureCountsEvent
-    | WarningEvent
     | SyncedEvent
     | PlateSolvingStartedEvent
     | PlateSolvingProgressEvent
@@ -639,7 +632,6 @@ export const INSTALL_STAGE_VALUES = [
     'downloading_database',
     'extracting_database',
     'database_completed',
-    'catalog_files',
 ] as const
 export type InstallStage = (typeof INSTALL_STAGE_VALUES)[number]
 
@@ -725,7 +717,6 @@ export const SERVER_EVENTS = {
     storage_sync: {topic: 'storage_sync', kind: 'value'},
     frame_dropped: {topic: 'capture_counts', kind: 'value'},
     capture_counts: {topic: 'capture_counts', kind: 'value'},
-    warning: {topic: null, kind: 'notice'},
     synced: {topic: null, kind: 'notice'},
     plate_solving_started: {topic: 'push_to_solve', kind: 'value'},
     plate_solving_progress: {topic: 'push_to_solve', kind: 'value'},
