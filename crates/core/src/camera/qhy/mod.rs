@@ -13,9 +13,9 @@ use crate::CfaPattern;
 use ffi_types::ControlId;
 use shim::{scan_cameras, QhyHandle};
 
-use super::device_lost::tolerate_unsupported;
 use super::error::{CameraError, CameraResult};
-use super::exposure::{Acquisition, ExposureLoop, Poll, Progress, SdkExposure};
+use super::exposure::{Acquisition, ExposureLoop, Poll, Progress, SdkExposure, WaitError};
+use super::sdk_call::{sdk_call, sdk_reading, sdk_setting};
 use super::traits::{Camera, CameraProvider};
 use super::types::{
     CameraInfo, CameraStatus, CaptureConfig, GainPresets, ImageFormat, RawFrame, SensorType,
@@ -46,17 +46,13 @@ impl CameraProvider for QhyProvider {
     }
 
     fn camera_count(&self) -> CameraResult<usize> {
-        let cameras = catch_ffi_panic("QHY::scan_cameras", scan_cameras)
-            .map_err(CameraError::from)?
-            .unwrap_or_default();
+        let cameras = catch_ffi_panic("QHY::scan_cameras", scan_cameras)?.unwrap_or_default();
         Ok(cameras.len())
     }
 
     /// Every scanned device, in scan order so positions match `open(index)`.
     fn list_cameras(&self) -> CameraResult<Vec<CameraInfo>> {
-        let ids = catch_ffi_panic("QHY::scan_cameras", scan_cameras)
-            .map_err(CameraError::from)?
-            .unwrap_or_default();
+        let ids = catch_ffi_panic("QHY::scan_cameras", scan_cameras)?.unwrap_or_default();
         Ok(ids
             .iter()
             .enumerate()
@@ -67,9 +63,7 @@ impl CameraProvider for QhyProvider {
     /// From the scan alone: `list_cameras` opens every device. The QHY id string is
     /// model plus serial, so it serves as both.
     fn identities(&self) -> CameraResult<Vec<crate::camera::DeviceIdentity>> {
-        let ids = catch_ffi_panic("QHY::scan_cameras", scan_cameras)
-            .map_err(CameraError::from)?
-            .unwrap_or_default();
+        let ids = catch_ffi_panic("QHY::scan_cameras", scan_cameras)?.unwrap_or_default();
         Ok(ids
             .into_iter()
             .map(|id| {
@@ -109,9 +103,7 @@ fn camera_info_from_id(id: &str, index: i32) -> CameraInfo {
 }
 
 fn build_camera_info(camera: &QhyHandle, id: &str, index: i32) -> CameraResult<CameraInfo> {
-    let chip = catch_ffi_panic("QHY::chip_info", || camera.chip_info())
-        .map_err(CameraError::from)?
-        .map_err(CameraError::OpenFailed)?;
+    let chip = sdk_call("QHY::chip_info", CameraError::OpenFailed, || camera.chip_info())?;
 
     let mut info = CameraInfo {
         max_width: chip.img_w,
@@ -150,10 +142,14 @@ pub struct QhyCamera {
 }
 
 impl QhyCamera {
+    /// The exposure loop and the SDK calls it drives, borrowed from this camera at once.
+    fn adapter(&mut self) -> (&mut ExposureLoop, QhyExposure<'_>) {
+        let Self { camera, info, exposure } = self;
+        (exposure, QhyExposure { camera, info })
+    }
+
     pub fn open(index: usize) -> CameraResult<Self> {
-        let ids = catch_ffi_panic("QHY::scan_cameras", scan_cameras)
-            .map_err(CameraError::from)?
-            .unwrap_or_default();
+        let ids = catch_ffi_panic("QHY::scan_cameras", scan_cameras)?.unwrap_or_default();
 
         if index >= ids.len() {
             return Err(CameraError::InvalidCameraIndex {
@@ -163,9 +159,7 @@ impl QhyCamera {
         }
 
         let id = &ids[index];
-        let camera = catch_ffi_panic("QHY::open_camera", || QhyHandle::open(id))
-            .map_err(CameraError::from)?
-            .map_err(CameraError::OpenFailed)?;
+        let camera = sdk_call("QHY::open_camera", CameraError::OpenFailed, || QhyHandle::open(id))?;
 
         let info = build_camera_info(&camera, id, index as i32)?;
 
@@ -186,22 +180,6 @@ impl QhyCamera {
             .set_resolution(0, 0, slf.info.max_width, slf.info.max_height);
 
         Ok(slf)
-    }
-
-    pub fn open_by_name(name: &str) -> CameraResult<Self> {
-        let ids = catch_ffi_panic("QHY::scan_cameras", scan_cameras)
-            .map_err(CameraError::from)?
-            .unwrap_or_default();
-
-        for (i, id) in ids.iter().enumerate() {
-            if id.contains(name) {
-                return Self::open(i);
-            }
-        }
-        Err(CameraError::OpenFailed(format!(
-            "Camera '{}' not found",
-            name
-        )))
     }
 }
 
@@ -226,42 +204,17 @@ impl Camera for QhyCamera {
     }
 
     fn status(&self) -> CameraResult<CameraStatus> {
-        // Every read goes through `tolerate_unsupported`: a parameter this
-        // model does not expose falls back, but a lost device propagates so the
-        // fault detector can see it. See `camera::device_lost`.
-        let temp = tolerate_unsupported(
-            catch_ffi_panic("QHY::current_temp", || self.camera.current_temperature())
-                .map_err(CameraError::from)?,
-            0.0,
-        )?;
+        let temp = sdk_reading("QHY::current_temp", 0.0, || self.camera.current_temperature())?;
 
-        let pwm = tolerate_unsupported(
-            catch_ffi_panic("QHY::cooler_power", || self.camera.cooler_power())
-                .map_err(CameraError::from)?,
-            0.0,
-        )?;
+        let pwm = sdk_reading("QHY::cooler_power", 0.0, || self.camera.cooler_power())?;
 
-        let current_gain = tolerate_unsupported(
-            catch_ffi_panic("QHY::get_gain", || self.camera.get_param(ControlId::Gain))
-                .map_err(CameraError::from)?,
-            0.0,
-        )? as i32;
+        let current_gain = sdk_reading("QHY::get_gain", 0.0, || self.camera.get_param(ControlId::Gain))? as i32;
 
-        let current_offset = tolerate_unsupported(
-            catch_ffi_panic("QHY::get_offset", || {
-                self.camera.get_param(ControlId::Offset)
-            })
-            .map_err(CameraError::from)?,
-            0.0,
-        )? as i32;
+        let current_offset = sdk_reading("QHY::get_offset", 0.0, || self.camera.get_param(ControlId::Offset))? as i32;
 
-        let current_exposure_us = tolerate_unsupported(
-            catch_ffi_panic("QHY::get_exposure", || {
-                self.camera.get_param(ControlId::Exposure)
-            })
-            .map_err(CameraError::from)?,
-            0.0,
-        )? as u64;
+        let current_exposure_us = sdk_reading("QHY::get_exposure", 0.0, || {
+            self.camera.get_param(ControlId::Exposure)
+        })? as u64;
 
         let cooler_on = pwm > 0.0;
 
@@ -278,31 +231,11 @@ impl Camera for QhyCamera {
     }
 
     fn set_target_temperature(&mut self, temp_c: f64) -> CameraResult<()> {
-        if !self.info.has_cooler {
-            return Err(CameraError::ParameterNotSupported("cooler".to_string()));
-        }
-        catch_ffi_panic("QHY::set_temp", || {
-            self.camera.set_target_temperature(temp_c)
-        })
-        .map_err(CameraError::from)?
-        .map_err(CameraError::CoolingFailed)
+        self.adapter().1.set_target_temperature(temp_c)
     }
 
     fn set_cooler(&mut self, enabled: bool) -> CameraResult<()> {
-        if !self.info.has_cooler {
-            return Err(CameraError::ParameterNotSupported("cooler".to_string()));
-        }
-        if !enabled {
-            // Disable TEC by setting manual PWM to 0
-            catch_ffi_panic("QHY::set_manual_pwm", || {
-                self.camera.set_param(ControlId::ManualPWM, 0.0)
-            })
-            .map_err(CameraError::from)?
-            .map_err(CameraError::CoolingFailed)?;
-        }
-        // When enabling, the actual target is set by set_target_temperature
-        // which calls SetQHYCCDParam(Cooler, temp) and switches to auto mode.
-        Ok(())
+        self.adapter().1.set_cooler(enabled)
     }
 
     fn set_dew_heater(&mut self, _enabled: bool, _power: i32) -> CameraResult<()> {
@@ -310,8 +243,8 @@ impl Camera for QhyCamera {
     }
 
     fn capture(&mut self, config: &CaptureConfig) -> CameraResult<RawFrame> {
-        let Self { camera, info, exposure } = self;
-        exposure.capture(&mut QhyExposure { camera, info }, config)
+        let (exposure, mut sdk) = self.adapter();
+        exposure.capture(&mut sdk, config)
     }
 
     fn invalidate_config_cache(&mut self) {
@@ -319,8 +252,8 @@ impl Camera for QhyCamera {
     }
 
     fn end_stream(&mut self) {
-        let Self { camera, info, exposure } = self;
-        exposure.end_stream(&mut QhyExposure { camera, info });
+        let (exposure, mut sdk) = self.adapter();
+        exposure.end_stream(&mut sdk);
     }
 
     fn cancel(&self) {
@@ -349,66 +282,14 @@ fn apply_capture_config(
 ) -> CameraResult<()> {
     let (exposure_us, gain, offset) = (config.exposure_us, config.gain, config.offset);
     let (bin, bits) = (config.bin as u32, bit_depth(config));
-    catch_ffi_panic("QHY::set_exposure", || {
-        camera
-            .set_param(ControlId::Exposure, exposure_us as f64)
-    })
-    .map_err(CameraError::from)?
-    .map_err(|e| CameraError::SdkError {
-        code: -1,
-        message: format!("Failed to set exposure: {}", e),
-    })?;
-
-    catch_ffi_panic("QHY::set_gain", || {
-        camera.set_param(ControlId::Gain, gain as f64)
-    })
-    .map_err(CameraError::from)?
-    .map_err(|e| CameraError::SdkError {
-        code: -1,
-        message: format!("Failed to set gain: {}", e),
-    })?;
-
-    catch_ffi_panic("QHY::set_offset", || {
-        camera.set_param(ControlId::Offset, offset as f64)
-    })
-    .map_err(CameraError::from)?
-    .map_err(|e| CameraError::SdkError {
-        code: -1,
-        message: format!("Failed to set offset: {}", e),
-    })?;
-
-    catch_ffi_panic("QHY::set_resolution", || {
-        camera.set_resolution(x, y, w, h)
-    })
-    .map_err(CameraError::from)?
-    .map_err(|e| CameraError::SdkError {
-        code: -1,
-        message: format!("Failed to set resolution: {}", e),
-    })?;
-
-    catch_ffi_panic("QHY::set_bin", || camera.set_bin(bin))
-        .map_err(CameraError::from)?
-        .map_err(|e| CameraError::SdkError {
-            code: -1,
-            message: format!("Failed to set bin mode: {}", e),
-        })?;
-
-    catch_ffi_panic("QHY::set_bits", || camera.set_bits(bits))
-        .map_err(CameraError::from)?
-        .map_err(|e| CameraError::SdkError {
-            code: -1,
-            message: format!("Failed to set bit mode: {}", e),
-        })?;
+    sdk_setting("QHY::set_exposure", "exposure", || camera.set_param(ControlId::Exposure, exposure_us as f64))?;
+    sdk_setting("QHY::set_gain", "gain", || camera.set_param(ControlId::Gain, gain as f64))?;
+    sdk_setting("QHY::set_offset", "offset", || camera.set_param(ControlId::Offset, offset as f64))?;
+    sdk_setting("QHY::set_resolution", "resolution", || camera.set_resolution(x, y, w, h))?;
+    sdk_setting("QHY::set_bin", "bin mode", || camera.set_bin(bin))?;
+    sdk_setting("QHY::set_bits", "bit mode", || camera.set_bits(bits))?;
 
     Ok(())
-}
-
-/// The sensor window `config` reads out: its ROI, or the whole binned sensor.
-fn frame_window(config: &CaptureConfig, info: &CameraInfo) -> (u32, u32, u32, u32) {
-    let bin = config.bin as u32;
-    config
-        .roi
-        .unwrap_or((0, 0, info.max_width / bin, info.max_height / bin))
 }
 
 fn bit_depth(config: &CaptureConfig) -> u32 {
@@ -430,23 +311,38 @@ impl SdkExposure for QhyExposure<'_> {
     }
 
     fn apply(&mut self, config: &CaptureConfig) -> CameraResult<()> {
-        apply_capture_config(self.camera, config, frame_window(config, self.info))
+        apply_capture_config(self.camera, config, config.frame_window(self.info))
+    }
+
+    fn set_target_temperature(&mut self, temp_c: f64) -> CameraResult<()> {
+        self.info.require_cooler()?;
+        sdk_call("QHY::set_temp", CameraError::CoolingFailed, || self.camera.set_target_temperature(temp_c))
+    }
+
+    fn set_cooler(&mut self, enabled: bool) -> CameraResult<()> {
+        self.info.require_cooler()?;
+        if !enabled {
+            // Disable TEC by setting manual PWM to 0
+            sdk_call("QHY::set_manual_pwm", CameraError::CoolingFailed, || {
+                self.camera.set_param(ControlId::ManualPWM, 0.0)
+            })?;
+        }
+        // When enabling, the actual target is set by set_target_temperature
+        // which calls SetQHYCCDParam(Cooler, temp) and switches to auto mode.
+        Ok(())
     }
 
     fn start(&mut self, acquisition: Acquisition) -> CameraResult<()> {
-        let started = match acquisition {
+        match acquisition {
             Acquisition::Stream => {
                 let _ = catch_ffi_panic("QHY::set_stream_mode", || self.camera.set_stream_mode(1));
                 let _ = catch_ffi_panic("QHY::init", || self.camera.init());
-                catch_ffi_panic("QHY::start_live", || self.camera.start_live())
+                sdk_call("QHY::start_live", CameraError::ExposureFailed, || self.camera.start_live())
             }
             Acquisition::Single => {
-                catch_ffi_panic("QHY::start_single", || self.camera.start_single_frame())
+                sdk_call("QHY::start_single", CameraError::ExposureFailed, || self.camera.start_single_frame())
             }
-        };
-        started
-            .map_err(CameraError::from)?
-            .map_err(CameraError::ExposureFailed)
+        }
     }
 
     /// Back to single-frame mode, which a cancel or a stall does not need: those only stop
@@ -465,12 +361,7 @@ impl SdkExposure for QhyExposure<'_> {
     }
 
     fn frame_len(&mut self, config: &CaptureConfig) -> CameraResult<usize> {
-        let (_, _, w, h) = frame_window(config, self.info);
-        let mut len = (w * h * (bit_depth(config) / 8)) as usize;
-        if self.info.sensor_type == SensorType::Color && config.format == ImageFormat::Rgb24 {
-            len *= 3;
-        }
-        Ok(len)
+        Ok(config.frame_bytes(self.info))
     }
 
     fn poll(&mut self, progress: &Progress, buffer: &mut [u8]) -> Poll {
@@ -484,12 +375,11 @@ impl SdkExposure for QhyExposure<'_> {
         };
         let error = match read {
             Ok(Ok((width, height))) => return Poll::Ready { width, height },
-            // GetQHYCCDSingleFrame usually answers READ_DIRECTLY or ERROR while not ready.
-            Ok(Err(e)) if e == "QHYCCD_READ_DIRECTLY" || e == "QHYCCD_ERROR" || e == "4294967295" => {
+            Ok(Err(WaitError::NotReady(_))) => {
                 back_off(progress);
                 return Poll::Pending;
             }
-            Ok(Err(e)) => CameraError::ExposureFailed(e),
+            Ok(Err(WaitError::Refused(e))) => CameraError::ExposureFailed(e),
             Err(e) => CameraError::ExposureFailed(e.to_string()),
         };
         let stream_ended = progress.acquisition == Acquisition::Stream;

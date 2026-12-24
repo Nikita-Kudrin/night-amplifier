@@ -55,6 +55,8 @@ pub struct CameraControls {
     /// While set, the temperature `status()` reports, over [`FakeCamera::reporting_temperature`]:
     /// a camera that stops answering mid-session reads -300 °C.
     pub temperature_c: Mutex<Option<f64>>,
+    /// The next this-many `set_target_temperature()` calls fail, the camera still there.
+    pub target_failures: AtomicUsize,
     /// How long `end_stream()` takes.
     pub end_stream_delay_ms: AtomicU64,
     /// Runs inside the next `set_dew_heater` call, the last step of installing a camera.
@@ -63,10 +65,13 @@ pub struct CameraControls {
     pub frames: AtomicUsize,
     pub closes: AtomicUsize,
     pub stream_ends: AtomicUsize,
+    pub config_resets: AtomicUsize,
     pub drops: AtomicUsize,
     pub status_reads: AtomicUsize,
     /// The cooler setpoint each exposure was asked to hold.
     pub setpoints: Mutex<Vec<Option<f64>>>,
+    /// Every setpoint `set_target_temperature` accepted.
+    pub cooler_targets: Mutex<Vec<f64>>,
     /// Every `(enabled, power)` the dew heater was driven with.
     pub dew_heater: Mutex<Vec<(bool, i32)>>,
 }
@@ -112,6 +117,7 @@ pub struct FakeCamera {
     frames_after_script: Option<usize>,
     when_spent: Option<Box<dyn Fn() + Send + Sync>>,
     close_blocks_until: Option<Arc<AtomicBool>>,
+    closed: bool,
     during_exposure: Option<Box<dyn FnMut() + Send>>,
     on_frame: Option<Box<dyn FnMut(usize) + Send>>,
 }
@@ -142,6 +148,7 @@ impl FakeCamera {
             frames_after_script: None,
             when_spent: None,
             close_blocks_until: None,
+            closed: false,
             during_exposure: None,
             on_frame: None,
         }
@@ -215,6 +222,8 @@ impl FakeCamera {
         self
     }
 
+    /// `close()` hangs until `release` is raised, and so does dropping the camera unclosed:
+    /// a vendor handle closes itself then.
     pub fn close_blocks_until(mut self, release: Arc<AtomicBool>) -> Self {
         self.close_blocks_until = Some(release);
         self
@@ -258,6 +267,15 @@ impl FakeCamera {
         Ok(())
     }
 
+    fn wait_out_close(&self) {
+        let Some(release) = &self.close_blocks_until else {
+            return;
+        };
+        while !release.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
     fn cancelled(&self) -> bool {
         self.cancellable && self.cancel_flag.load(Ordering::SeqCst)
     }
@@ -296,6 +314,9 @@ impl FakeCamera {
 
 impl Drop for FakeCamera {
     fn drop(&mut self) {
+        if !self.closed {
+            self.wait_out_close();
+        }
         self.controls.drops.fetch_add(1, Ordering::SeqCst);
     }
 }
@@ -324,8 +345,13 @@ impl Camera for FakeCamera {
         })
     }
 
-    fn set_target_temperature(&mut self, _temp_c: f64) -> CameraResult<()> {
-        self.controls.check_alive()
+    fn set_target_temperature(&mut self, temp_c: f64) -> CameraResult<()> {
+        self.controls.check_alive()?;
+        if take_one(&self.controls.target_failures) {
+            return Err(CameraError::CoolingFailed("scripted failure".to_string()));
+        }
+        self.controls.cooler_targets.lock().unwrap().push(temp_c);
+        Ok(())
     }
 
     fn set_cooler(&mut self, _enabled: bool) -> CameraResult<()> {
@@ -370,6 +396,10 @@ impl Camera for FakeCamera {
         }
     }
 
+    fn invalidate_config_cache(&mut self) {
+        self.controls.config_resets.fetch_add(1, Ordering::SeqCst);
+    }
+
     fn end_stream(&mut self) {
         let delay = Duration::from_millis(self.controls.end_stream_delay_ms.load(Ordering::SeqCst));
         std::thread::sleep(delay);
@@ -386,11 +416,8 @@ impl Camera for FakeCamera {
 
     fn close(&mut self) -> CameraResult<()> {
         self.controls.closes.fetch_add(1, Ordering::SeqCst);
-        if let Some(release) = &self.close_blocks_until {
-            while !release.load(Ordering::SeqCst) {
-                std::thread::sleep(Duration::from_millis(5));
-            }
-        }
+        self.closed = true;
+        self.wait_out_close();
         Ok(())
     }
 

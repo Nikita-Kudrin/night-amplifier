@@ -9,6 +9,7 @@ use crate::camera::WARMUP_TIMEOUT;
 use crate::error::{ApiError, ApiResult};
 use crate::events::ServerEvent;
 use crate::state::{AppState, CameraPhase, CameraRole, CaptureState, MonitorCmd};
+use night_amplifier_core::camera::Camera;
 
 /// A warm-up's hard deadline, kept here rather than by the monitor: a monitor that is
 /// wedged, paused, or polling a camera that never answers cannot end a warm-up, and on
@@ -32,8 +33,11 @@ const CAPTURE_STOP_WAIT: Duration = Duration::from_secs(5);
 #[cfg(test)]
 pub(in crate::camera) const CAPTURE_STOP_WAIT: Duration = Duration::from_secs(3);
 
-/// Budget for switching a camera's cooler off and closing it without a warm-up.
+/// Budget for closing a camera, its cooler switched off first where there is no warm-up.
+#[cfg(not(test))]
 const RELEASE_TIMEOUT: Duration = Duration::from_secs(5);
+#[cfg(test)]
+const RELEASE_TIMEOUT: Duration = Duration::from_millis(500);
 
 /// Whether a Disconnect of a cooled camera warms it up first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -157,7 +161,7 @@ async fn disconnect_to_the_end(
     // important because the monitor may not have polled yet on fresh connects.
     let cooler_enabled_in_settings = state.settings.snapshot().profile_for(role).cooler_enabled;
     let cooler_reported_on = state
-        .get_camera_status(&camera_name)
+        .get_camera_status(role, &camera_name)
         .map(|s| s.cooler_on)
         .unwrap_or(false);
     if !(cooler_enabled_in_settings || cooler_reported_on) {
@@ -312,8 +316,7 @@ async fn track_warmup(state: &Arc<AppState>, role: CameraRole, camera_name: &str
     });
 }
 
-/// End the session now: cooler off on the way out, then close — bounded, on a thread of
-/// its own, because the cameras this is for are the ones that may not answer.
+/// End the session now: cooler off on the way out, then close.
 async fn disconnect_without_warmup(state: &Arc<AppState>, role: CameraRole, camera_name: &str) {
     // The monitor first, so it neither polls the handle away nor reads the slot emptied
     // below as a lost handle.
@@ -329,29 +332,41 @@ async fn disconnect_without_warmup(state: &Arc<AppState>, role: CameraRole, came
         None
     };
     if let Some(camera) = camera {
-        let released = state
-            .slot(role)
-            .sdk_calls
-            .run_bounded(RELEASE_TIMEOUT, move || {
-                let mut camera = camera;
-                if camera.info().has_cooler {
-                    if let Err(e) = camera.set_cooler(false) {
-                        warn!(error = %e, "Could not switch the cooler off before closing");
-                    }
-                }
-                if let Err(e) = camera.close() {
-                    warn!(error = %e, "camera.close() failed — dropping anyway");
-                }
-            })
-            .await;
-        if released.is_err() {
-            warn!(
-                camera_name,
-                "The camera did not answer while being switched off; its handle closes when the call returns"
-            );
-        }
+        let cooler_off = camera.info().has_cooler;
+        release(state, role, camera_name, camera, cooler_off).await;
     }
     finalize_disconnect(state, role, camera_name, DisconnectCause::Requested).await;
+}
+
+/// Close a handle that is out of its slot, its cooler switched off first if `cooler_off`.
+///
+/// Bounded, and off the runtime: a vendor close can hang for minutes. One past the budget
+/// stays counted in the slot's `sdk_calls`, so a reopen waits for it.
+async fn release(
+    state: &Arc<AppState>,
+    role: CameraRole,
+    camera_name: &str,
+    camera: Box<dyn Camera>,
+    cooler_off: bool,
+) {
+    let released = state
+        .slot(role)
+        .sdk_calls
+        .run_bounded(RELEASE_TIMEOUT, move || {
+            let mut camera = camera;
+            if cooler_off {
+                if let Err(e) = camera.set_cooler(false) {
+                    warn!(error = %e, "Could not switch the cooler off before closing");
+                }
+            }
+            if let Err(e) = camera.close() {
+                warn!(error = %e, "camera.close() failed — dropping anyway");
+            }
+        })
+        .await;
+    if released.is_err() {
+        warn!(camera_name, "The camera did not answer its close; the handle goes when the call returns");
+    }
 }
 
 /// Close the handle, drop state, broadcast `CameraDisconnected`, and
@@ -391,17 +406,9 @@ pub async fn finalize_disconnect(
     // A camera that has left has no picture to show; a suspended one keeps its own above.
     state.stream(role).clear();
 
-    // Close and drop the handle.
-    if let Some(mut cam) = state
-        .slot(role)
-        .handle
-        .lock()
-        .expect("camera handle mutex poisoned")
-        .take()
-    {
-        if let Err(e) = cam.close() {
-            warn!(error = %e, "camera.close() failed — dropping anyway");
-        }
+    let camera = state.slot(role).handle.lock().expect("camera handle mutex poisoned").take();
+    if let Some(camera) = camera {
+        release(state, role, camera_name, camera, false).await;
     }
     state.clear_camera_token(role).await;
     // A hardware call queued for this slot's owner — the dew heater switch, so far —

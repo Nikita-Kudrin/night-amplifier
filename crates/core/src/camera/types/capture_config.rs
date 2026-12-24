@@ -134,7 +134,18 @@ impl Default for CaptureConfig {
     }
 }
 
+/// What a config asks of the cooler.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct CoolerSetting {
+    pub enabled: bool,
+    pub target_c: Option<f64>,
+}
+
 impl CaptureConfig {
+    pub(crate) fn cooler(&self) -> CoolerSetting {
+        CoolerSetting { enabled: self.cooler_enabled, target_c: self.target_temp_c }
+    }
+
     /// Whether the shim runs a continuous video stream: for exposures up to one second,
     /// unless [`CaptureConfig::acquisition`] says otherwise.
     pub fn is_continuous(&self) -> bool {
@@ -147,30 +158,30 @@ impl CaptureConfig {
 
     /// Width and height of the frame this config reads from `info`'s sensor.
     pub fn frame_dimensions(&self, info: &CameraInfo) -> (u32, u32) {
-        self.dimensions_on(info.max_width, info.max_height)
+        self.dimensions_on(info, (info.max_width, info.max_height))
     }
 
-    fn dimensions_on(&self, max_width: u32, max_height: u32) -> (u32, u32) {
-        if let Some((_, _, w, h)) = self.roi {
-            return (w, h);
-        }
+    /// Where on the sensor that frame starts, and its size, all in binned pixels.
+    pub(crate) fn frame_window(&self, info: &CameraInfo) -> (u32, u32, u32, u32) {
+        let (x, y) = self.roi.map_or((0, 0), |(x, y, _, _)| (x, y));
+        let (width, height) = self.frame_dimensions(info);
+        (x, y, width, height)
+    }
+
+    fn dimensions_on(&self, info: &CameraInfo, (max_width, max_height): (u32, u32)) -> (u32, u32) {
         let bin = u32::from(self.bin.max(1));
-        (max_width / bin, max_height / bin)
+        let (width, height) = self.roi.map_or((max_width / bin, max_height / bin), |(_, _, w, h)| (w, h));
+        let (step_x, step_y) = info.frame_step;
+        (width - width % step_x.max(1), height - height % step_y.max(1))
     }
 
     /// Bytes of sensor data one frame of this config transfers, or the most it may on a sensor
     /// whose size is not known yet: at 0 bytes its first frame got no time to arrive.
     pub fn frame_bytes(&self, info: &CameraInfo) -> usize {
-        let (max_width, max_height) = info.sensor_size_or_largest();
-        let (width, height) = self.dimensions_on(max_width, max_height);
-        let bytes_per_pixel = match self.format {
-            ImageFormat::Raw8 => 1,
-            ImageFormat::Raw16 => 2,
-            ImageFormat::Rgb24 => 3,
-        };
+        let (width, height) = self.dimensions_on(info, info.sensor_size_or_largest());
         (width as usize)
             .saturating_mul(height as usize)
-            .saturating_mul(bytes_per_pixel)
+            .saturating_mul(self.format.bytes_per_pixel())
     }
 
     /// How long a shim waits for a frame before declaring the stream stalled and restarting it in
@@ -369,13 +380,18 @@ impl CaptureConfig {
     }
 
     /// Whether this config differs from the last one applied to hardware and must be
-    /// re-sent. Backends call this at the top of `capture()` to skip redundant
-    /// blocking FFI/network round trips when nothing changed (the common case in a
-    /// live-stacking session). Compares the whole struct by value, not per-field —
-    /// per-field would tie `CaptureConfig` to which fields each backend actually
-    /// uses; the cost is one extra reapply after a field changes that a backend
-    /// happens to ignore, not a recurring one.
+    /// re-sent, which stops a running stream: `ExposureLoop` skips it for an unchanged one.
+    /// All fields count, used by a backend or not, but the cooler's: those are applied on
+    /// their own, or every degree of a ramp would restart the stream.
     pub fn should_reapply(&self, cached: Option<&CaptureConfig>) -> bool {
-        cached != Some(self)
+        let Some(cached) = cached else {
+            return true;
+        };
+        let but_for_the_cooler = CaptureConfig {
+            target_temp_c: cached.target_temp_c,
+            cooler_enabled: cached.cooler_enabled,
+            ..self.clone()
+        };
+        but_for_the_cooler != *cached
     }
 }

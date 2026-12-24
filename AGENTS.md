@@ -374,6 +374,9 @@ the server sends no display text the UI does not show.
 - **Vendor SDKs are dlopen'd, never linked or shipped**: an unused `#[link]` breaks every build without that SDK,
   and QHY grants no redistribution. QHY/ToupTek/SVBony bind eagerly, since a lazy unresolved symbol kills the
   process at first call. C `long` is 32-bit on Windows, widen with `i64::from`.
+  Calls go through `sdk_call`, `sdk_setting` or `sdk_reading`; "no frame yet" is told by code (`WaitError`), never by
+  text. ZWO's and ToupTek's handles take their function table, so a test scripts one (`sdk::fake`) and reads what it
+  was sent (`call_log`).
 - **Guide camera is one thread, not the pipeline**: nothing stacked/queued, started by `connect` so solving/preview
   work *while* framing. Post-processing runs only while `guide_stream.has_viewers()`; solving/raw saving sit above
   both early exits. Raw saving is a debug-mode diagnostic (`saves_guide_raw_frames(state.debug_mode())`): outside
@@ -385,11 +388,17 @@ the server sends no display text the UI does not show.
   once the lease has closed. QHY's frame calls take no length and may write `GetQHYCCDMemLength` bytes, past the
   ROI's frame; a smaller buffer reads through a scratch copy. ToupTek refuses a buffer under its RAW frame.
 - **Vendor closes take a device *index*, not a handle** — a stuck call's late `Drop` can close a reconnected
-  camera; every close goes through `lease.begin_close()`, and an abandoned handle is never closed eagerly.
+  camera; every close goes through `lease.begin_close()`, and an abandoned handle is never closed eagerly. A close
+  can hang for minutes: `release` bounds a Disconnect's (5 s), `release_faulted_handle` never waits, and both count it
+  in `sdk_calls`, which a Connect and a reopen wait on.
   `{provider}_{index}` ids follow USB enumeration order, so a guide reconnect can install the *imaging* camera —
   recovery keeps a device's **recorded id** even if the index moved.
 - **Vendor capture loops share `camera::exposure::ExposureLoop`**, INDI's too: a vendor implements `SdkExposure`
   (apply, start, abort, poll, plus its quirks) and the loop owns re-apply, stream/single switching, cancel and stall.
+  It sends a config's cooler setting apart from the rest, the stream left running, and retries a refused one every
+  2 s: a capture or guide loop holds the handle, so its config is the only way a ramp step reaches the camera, and
+  four of six backends once left it out. A frame's size comes from `CaptureConfig::frame_dimensions` alone, cut to
+  the SDK's `CameraInfo::frame_step`: half of an ASI2600's 6248 is 3124, which ZWO refuses.
   The stall clock starts on entering `capture`, re-apply included (`CaptureConfig::stall_budget` says why). A stream
   is always stopped *before* a config is applied — SVBony's header demands it for the ROI, ToupTek's for the
   resolution — and when a loop hands its handle back (`Camera::end_stream`, bounded in

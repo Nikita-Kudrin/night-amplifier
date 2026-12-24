@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use super::ffi_types::*;
 use super::sdk::QhySdk;
+use crate::camera::exposure::WaitError;
 use crate::camera::DeviceLease;
 
 /// Provider key for [`DeviceLease`] slots. QHY closes by opaque pointer, so the lease is the
@@ -309,14 +310,14 @@ impl QhyHandle {
         let (sdk, handle) = self.open_sdk()?;
         // SAFETY: `handle` is open (`open_sdk`).
         let res = unsafe { sdk.api.ExpQHYCCDSingleFrame(handle) };
-        if res == QHYCCD_SUCCESS || res == QHYCCD_READ_DIRECTLY {
+        if matches!(res, QHYCCD_SUCCESS | QHYCCD_READ_DIRECTLY | QHYCCD_DELAY_200MS) {
             Ok(())
         } else {
             Err(format!("ExpQHYCCDSingleFrame failed: {}", res))
         }
     }
 
-    pub fn get_single_frame(&self, buf: &mut [u8]) -> Result<(u32, u32), String> {
+    pub fn get_single_frame(&self, buf: &mut [u8]) -> Result<(u32, u32), WaitError> {
         let (res, w, h) = self.read_frame(buf, |sdk, handle, size, out| {
             // SAFETY: `handle` is open and `out` holds `GetQHYCCDMemLength` bytes (`read_frame`),
             // the most the SDK writes; the rest are live fields of `size`.
@@ -326,15 +327,7 @@ impl QhyHandle {
             }
         })?;
 
-        if res == QHYCCD_SUCCESS {
-            Ok((w, h))
-        } else if res == QHYCCD_READ_DIRECTLY {
-            Err("QHYCCD_READ_DIRECTLY".to_string())
-        } else if res == QHYCCD_ERROR {
-            Err("QHYCCD_ERROR".to_string())
-        } else {
-            Err(format!("GetQHYCCDSingleFrame failed: {}", res))
-        }
+        frame_wait("GetQHYCCDSingleFrame", res).map(|()| (w, h))
     }
 
     /// A `GetQHYCCD*Frame` call through a buffer it cannot overrun. The call takes no length,
@@ -344,8 +337,8 @@ impl QhyHandle {
         &self,
         buf: &mut [u8],
         read: impl FnOnce(&QhySdk, QhyccdHandle, &mut FrameSize, *mut u8) -> u32,
-    ) -> Result<(u32, u32, u32), String> {
-        let (sdk, handle) = self.open_sdk()?;
+    ) -> Result<(u32, u32, u32), WaitError> {
+        let (sdk, handle) = self.open_sdk().map_err(WaitError::Refused)?;
         // SAFETY: `handle` is open (`open_sdk`).
         let capacity = unsafe { sdk.api.GetQHYCCDMemLength(handle) } as usize;
         let mut size = FrameSize::default();
@@ -376,7 +369,7 @@ impl QhyHandle {
         }
     }
 
-    pub fn get_live_frame(&self, buf: &mut [u8]) -> Result<(u32, u32), String> {
+    pub fn get_live_frame(&self, buf: &mut [u8]) -> Result<(u32, u32), WaitError> {
         let (res, w, h) = self.read_frame(buf, |sdk, handle, size, out| {
             // SAFETY: `handle` is open and `out` holds `GetQHYCCDMemLength` bytes (`read_frame`),
             // the most the SDK writes; the rest are live fields of `size`.
@@ -386,13 +379,7 @@ impl QhyHandle {
             }
         })?;
 
-        if res == QHYCCD_SUCCESS {
-            Ok((w, h))
-        } else if res == QHYCCD_READ_DIRECTLY || res == QHYCCD_ERROR {
-            Err(res.to_string())
-        } else {
-            Err(format!("GetQHYCCDLiveFrame failed: {}", res))
-        }
+        frame_wait("GetQHYCCDLiveFrame", res).map(|()| (w, h))
     }
 
     pub fn cancel(&self) -> Result<(), String> {
@@ -427,6 +414,18 @@ struct FrameSize {
     h: u32,
     bpp: u32,
     channels: u32,
+}
+
+/// What a `GetQHYCCD*Frame` answer says of the frame. Both answer the generic `QHYCCD_ERROR`
+/// while there is none yet, as well as the two "not now" codes, so a real failure is told
+/// only by the stall budget running out.
+fn frame_wait(call: &str, code: u32) -> Result<(), WaitError> {
+    let failed = || format!("{call} failed: {code:#x}");
+    match code {
+        QHYCCD_SUCCESS => Ok(()),
+        QHYCCD_ERROR | QHYCCD_READ_DIRECTLY | QHYCCD_DELAY_200MS => Err(WaitError::NotReady(failed())),
+        _ => Err(WaitError::Refused(failed())),
+    }
 }
 
 /// Runs `read` on at least `capacity` bytes and leaves the frame's first `buf.len()` bytes in
@@ -573,6 +572,17 @@ mod tests {
         assert!(refused.is_err());
         assert!(!opened);
         assert!(holder.begin_close());
+    }
+
+    /// The codes of `qhyccderr.h`, spelled out: `READ_DIRECTLY` was bound to the value of
+    /// `DELAY_200MS`, so the real one ended the exposure.
+    #[test]
+    fn a_frame_not_ready_yet_is_waited_for() {
+        for code in [0x2001, 0x2000, 0xFFFF_FFFF] {
+            assert!(matches!(frame_wait("GetQHYCCDLiveFrame", code), Err(WaitError::NotReady(_))), "{code:#x}");
+        }
+        assert_eq!(frame_wait("GetQHYCCDLiveFrame", 0), Ok(()));
+        assert!(matches!(frame_wait("GetQHYCCDLiveFrame", 1), Err(WaitError::Refused(_))));
     }
 
     /// A frame the SDK writes past the caller's buffer lands in scratch, never beyond `buf`.

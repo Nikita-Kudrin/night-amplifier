@@ -114,3 +114,7 @@ impl ZwoSdk {
         .as_ref()
     }
 }
+
+#[cfg(test)]
+#[path = "fake_sdk.rs"]
+pub(super) mod fake;

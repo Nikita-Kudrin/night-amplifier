@@ -90,6 +90,7 @@ pub(super) fn camera_info(device: &IndiDevice, index: usize) -> CameraInfo {
         pixel_size_x_um: value("CCD_INFO", "CCD_PIXEL_SIZE_X").unwrap_or(0.0),
         pixel_size_y_um: value("CCD_INFO", "CCD_PIXEL_SIZE_Y").unwrap_or(0.0),
         supported_bins,
+        frame_step: (1, 1), // the driver cuts its own; `exposure::is_trimmed` allows for it
         has_cooler: device.properties.contains_key("CCD_TEMPERATURE"),
         sensor_type: if bayer_pattern.is_some() { SensorType::Color } else { SensorType::Mono },
         bayer_pattern,

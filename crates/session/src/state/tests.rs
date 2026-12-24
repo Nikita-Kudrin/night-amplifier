@@ -143,9 +143,9 @@ async fn test_update_camera_status_caches_and_broadcasts() {
         dew_heater_on: false,
     };
 
-    state.update_camera_status("Test Cam", status.clone(), Some(-10.0));
+    state.update_camera_status(CameraRole::Main, "Test Cam", status.clone(), Some(-10.0));
 
-    let cached = state.get_camera_status("Test Cam").unwrap();
+    let cached = state.get_camera_status(CameraRole::Main, "Test Cam").unwrap();
     assert_eq!(cached.temperature_c, -5.0);
     assert_eq!(cached.cooler_power, Some(60.0));
     assert!(cached.cooler_on);
@@ -205,16 +205,16 @@ async fn an_implausible_temperature_is_neither_cached_nor_broadcast() {
         ..Default::default()
     };
 
-    state.update_camera_status("Ares", glitch, Some(0.0));
+    state.update_camera_status(CameraRole::Main, "Ares", glitch, Some(0.0));
 
-    assert!(state.get_camera_status("Ares").is_none());
+    assert!(state.get_camera_status(CameraRole::Main, "Ares").is_none());
     assert!(subscriber.try_recv().is_err(), "the glitch was broadcast");
 }
 
 #[tokio::test]
 async fn test_get_camera_status_returns_none_for_unknown() {
     let (state, _disk_writer) = AppState::new_for_testing();
-    assert!(state.get_camera_status("Unknown").is_none());
+    assert!(state.get_camera_status(CameraRole::Main, "Unknown").is_none());
 }
 
 #[tokio::test]

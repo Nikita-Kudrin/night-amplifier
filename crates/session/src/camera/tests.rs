@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use night_amplifier_core::camera::testing::{CameraControls, FakeCamera};
+use night_amplifier_core::camera::testing::{CameraControls, FakeCamera, FakeCatalog};
 use night_amplifier_core::camera::{
     Camera, CameraError, CameraInfo, CameraResult, CameraStatus, CaptureConfig, GainPresets,
     SensorType,
@@ -1252,7 +1252,7 @@ async fn target_change_mid_precool_restarts_ramp() {
         };
         // We can't directly read mock's target_temp_c without the Arc handle,
         // but we can check the camera_status cache that the monitor publishes.
-        if let Some(status) = state.get_camera_status(&name) {
+        if let Some(status) = state.get_camera_status(CameraRole::Main, &name) {
             // cooler should still be on and temperature should be tracking
             // toward the new target (above -15).
             if status.cooler_on && status.temperature_c > -14.0 {
@@ -1605,7 +1605,7 @@ async fn enabling_saving_mid_capture_opens_a_session() {
 #[tokio::test]
 async fn one_incident_counts_once() {
     use crate::camera::health::{
-        clear_fault_streak, record_fault, FaultKind, PERSISTENT_FAULT_THRESHOLD,
+        record_fault, FaultKind, PERSISTENT_FAULT_THRESHOLD,
     };
 
     let (state, _dw) = AppState::new_for_testing();
@@ -1620,7 +1620,7 @@ async fn one_incident_counts_once() {
         );
     }
 
-    clear_fault_streak(&state, CameraRole::Main, name);
+    state.roster.clear_fault_streak(CameraRole::Main, name);
     assert_eq!(record_fault(&state, CameraRole::Main, name, FaultKind::Timeout), 1);
 }
 
@@ -2455,6 +2455,110 @@ async fn a_guide_loop_that_panics_does_not_leave_the_camera_claimed() {
 
     assert!(released, "a dead loop is still registered as running");
     assert_ne!(phase, CameraPhase::Guiding, "the slot still names a dead loop as its owner");
+}
+
+/// A camera whose `close()` hangs until the returned flag is raised, idle in `role`.
+fn install_hanging_camera(state: &Arc<AppState>, role: CameraRole) -> (ConnectedCameraInfo, Arc<CameraControls>, Arc<AtomicBool>) {
+    let release = Arc::new(AtomicBool::new(false));
+    let camera = FakeCamera::new("Hanging").close_blocks_until(Arc::clone(&release));
+    let controls = camera.controls();
+    let info = ConnectedCameraInfo {
+        id: "mock_0".to_string(),
+        provider: "Mock".to_string(),
+        index: 0,
+        role,
+        info: camera.info().clone(),
+    };
+    state.roster.install(info.clone(), role == CameraRole::Main);
+    *state.slot(role).handle.lock().unwrap() = Some(Box::new(camera));
+    state.set_camera_phase(role, &info.info.name, CameraPhase::Idle);
+    (info, controls, release)
+}
+
+/// A vendor close can hang for minutes on a wedged bus. Run inline, with the handle's
+/// mutex held, it kept the observer's Disconnect from ever answering.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_hung_close_does_not_hold_up_the_disconnect() {
+    let state = Arc::new(AppState::new_for_testing().0);
+    let (_info, controls, release) = install_hanging_camera(&state, CameraRole::Main);
+
+    let answer = tokio::time::timeout(
+        Duration::from_secs(5),
+        lifecycle::disconnect(&state, "mock_0", lifecycle::WarmupPolicy::WhenPossible),
+    )
+    .await;
+    let slot = state.slot(CameraRole::Main);
+    let still_closing = slot.sdk_calls.in_flight();
+    release.store(true, Ordering::SeqCst);
+
+    assert_eq!(answer.expect("the disconnect waited for the close").unwrap(), lifecycle::DisconnectOutcome::Disconnected);
+    assert!(state.roster.is_empty());
+    assert_eq!(still_closing, 1, "a reconnect has to wait for the close that is still running");
+    assert!(slot.sdk_calls.wait_drained(Duration::from_secs(2)).await);
+    assert_eq!(controls.closes.load(Ordering::SeqCst), 1);
+}
+
+/// The close that outlasted its Disconnect would take a camera opened meanwhile down with it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_connect_waits_for_the_close_a_disconnect_left_running() {
+    let mut state = AppState::new_for_testing().0;
+    let closing = Arc::clone(&state.slot(CameraRole::Main).sdk_calls);
+    let calls_at_open = Arc::new(Mutex::new(Vec::new()));
+    let (calls, seen) = (Arc::clone(&closing), Arc::clone(&calls_at_open));
+    let catalog = FakeCatalog::with(move || {
+        seen.lock().unwrap().push(calls.in_flight());
+        FakeCamera::new("Fake")
+    });
+    calls_at_open.lock().unwrap().clear();
+    let id = catalog.camera_id();
+    state.device_catalog = Arc::new(catalog);
+    let state = Arc::new(state);
+
+    let close = closing.begin();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(100));
+        drop(close);
+    });
+    lifecycle::connect(&state, &id, CameraRole::Main).await.unwrap();
+    lifecycle::disconnect(&state, &id, lifecycle::WarmupPolicy::Skip).await.unwrap();
+
+    assert_eq!(*calls_at_open.lock().unwrap(), [0]);
+}
+
+/// The guide loop dropped a lost camera's handle on its own thread, still registered: a
+/// close that hung there kept recovery from ever hearing of the loss.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_hung_close_does_not_keep_a_lost_guide_camera_from_recovery() {
+    let state = Arc::new(AppState::new_for_testing().0);
+    state.settings.update(|s| s.auto_reconnect = false);
+    let (info, controls, release) = install_hanging_camera(&state, CameraRole::Guide);
+    controls.lost.store(1, Ordering::SeqCst);
+
+    assert!(crate::capture::guide_task::start(&state, &info));
+    let gone = camera_gone(&state, Duration::from_secs(5)).await;
+    let still_closing = state.slot(CameraRole::Guide).sdk_calls.in_flight();
+    release.store(true, Ordering::SeqCst);
+
+    assert!(gone, "the loss was never handed over");
+    assert_eq!(still_closing, 1);
+}
+
+/// Status was kept by name, which two bodies of one model share: whichever was read last was
+/// the temperature, the cooler and the ramp start of both.
+#[tokio::test]
+async fn a_cooled_guide_twin_does_not_warm_up_an_uncooled_imaging_twin() {
+    let state = Arc::new(AppState::new_for_testing().0);
+    let name = "Ares-C PRO";
+    install_camera(&state, CameraRole::Main, "mock_0", name, CameraPhase::Idle).await;
+    install_camera(&state, CameraRole::Guide, "mock_1", name, CameraPhase::Idle).await;
+    let sample = |temperature_c, cooler_on| CameraStatus { temperature_c, cooler_on, ..Default::default() };
+    state.update_camera_status(CameraRole::Main, name, sample(18.0, false), None);
+    state.update_camera_status(CameraRole::Guide, name, sample(-10.0, true), None);
+
+    let outcome = lifecycle::disconnect(&state, "mock_0", lifecycle::WarmupPolicy::WhenPossible).await.unwrap();
+    assert_eq!(outcome, lifecycle::DisconnectOutcome::Disconnected);
+    let guide = state.get_camera_status(CameraRole::Guide, name).map(|status| status.temperature_c);
+    assert_eq!(guide, Some(-10.0), "the guide's reading left with the imaging twin");
 }
 
 /// Two bodies of one model share a name, and the fault streak is keyed by name. A stall

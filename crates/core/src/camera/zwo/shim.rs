@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::os::raw::{c_int, c_long};
 
 use super::ffi_types::*;
-use super::sdk::ZwoSdk;
+use super::sdk::{ZwoSdk, ZwoSdkApi};
 use crate::camera::device_lost;
 use crate::camera::DeviceLease;
 use crate::ffi_safety::{fixed_c_str, from_sdk_long};
@@ -118,6 +118,7 @@ impl CameraInfoASI {
 }
 
 pub struct Camera {
+    api: &'static ZwoSdkApi,
     camera_id: c_int,
     /// Proof this handle still owns `camera_id`. Gates every `ASICloseCamera`.
     lease: DeviceLease,
@@ -126,13 +127,20 @@ pub struct Camera {
 impl Camera {
     pub fn open(camera_id: i32) -> Result<(Self, CameraInfoASI), String> {
         let sdk = ZwoSdk::try_load().ok_or("ZWO SDK not loaded")?;
+        Self::open_with(&sdk.api, camera_id)
+    }
+
+    /// [`Self::open`] through a given table of SDK functions, which a test scripts.
+    pub(super) fn open_with(api: &'static ZwoSdkApi, camera_id: i32) -> Result<(Self, CameraInfoASI), String> {
         // SAFETY: plain-value arguments to an SDK function bound with this signature.
-        let err = unsafe { sdk.api.ASIOpenCamera(camera_id) };
+        let err = unsafe { api.ASIOpenCamera(camera_id) };
         if err != ASI_ERROR_CODE_ASI_SUCCESS {
             return Err(asi_err("ASIOpenCamera", err));
         }
+        // Open from here on: a failure below drops `camera`, which closes it through its lease.
+        let camera = Self { api, camera_id, lease: DeviceLease::acquire(PROVIDER, camera_id) };
         // SAFETY: plain-value arguments to an SDK function bound with this signature.
-        let err = unsafe { sdk.api.ASIInitCamera(camera_id) };
+        let err = unsafe { api.ASIInitCamera(camera_id) };
         if err != ASI_ERROR_CODE_ASI_SUCCESS {
             return Err(asi_err("ASIInitCamera", err));
         }
@@ -140,17 +148,11 @@ impl Camera {
         // `ASIGetCameraProperty` takes a list *index*, and a camera id stops matching its
         // index once the bus re-enumerates — which read another camera's name and failed
         // the reopened camera's identity check.
-        let info_asi = get_camera_properties()
-            .and_then(|mut cameras| cameras.remove(&camera_id))
+        let info_asi = listed_properties(api)
+            .remove(&camera_id)
             .ok_or_else(|| format!("ASIGetCameraProperty: camera id {camera_id} is not listed"))?;
 
-        Ok((
-            Self {
-                camera_id,
-                lease: DeviceLease::acquire(PROVIDER, camera_id),
-            },
-            info_asi,
-        ))
+        Ok((camera, info_asi))
     }
 
     pub fn close(&self) -> Result<(), String> {
@@ -159,9 +161,8 @@ impl Camera {
         if !self.lease.begin_close() {
             return Ok(());
         }
-        let sdk = ZwoSdk::try_load().ok_or("ZWO SDK not loaded")?;
         // SAFETY: plain-value arguments to an SDK function bound with this signature.
-        let err = unsafe { sdk.api.ASICloseCamera(self.camera_id) };
+        let err = unsafe { self.api.ASICloseCamera(self.camera_id) };
         if err == ASI_ERROR_CODE_ASI_SUCCESS {
             Ok(())
         } else {
@@ -175,11 +176,9 @@ impl Camera {
         value: c_long,
         auto: ASI_BOOL,
     ) -> Result<(), String> {
-        let sdk = ZwoSdk::try_load().ok_or("ZWO SDK not loaded")?;
         // SAFETY: plain-value arguments to an SDK function bound with this signature.
         let err = unsafe {
-            sdk.api
-                .ASISetControlValue(self.camera_id, control_type as c_int, value, auto)
+            self.api.ASISetControlValue(self.camera_id, control_type as c_int, value, auto)
         };
         if err == ASI_ERROR_CODE_ASI_SUCCESS {
             Ok(())
@@ -192,13 +191,11 @@ impl Camera {
         &self,
         control_type: ASI_CONTROL_TYPE,
     ) -> Result<(c_long, ASI_BOOL), String> {
-        let sdk = ZwoSdk::try_load().ok_or("ZWO SDK not loaded")?;
         let mut value: c_long = 0;
         let mut auto: ASI_BOOL = ASI_BOOL_ASI_FALSE;
         // SAFETY: `value`, `auto` are live locals the SDK writes during the call.
         let err = unsafe {
-            sdk.api
-                .ASIGetControlValue(self.camera_id, control_type as c_int, &mut value, &mut auto)
+            self.api.ASIGetControlValue(self.camera_id, control_type as c_int, &mut value, &mut auto)
         };
         if err == ASI_ERROR_CODE_ASI_SUCCESS {
             Ok((value, auto))
@@ -284,7 +281,6 @@ impl Camera {
     }
 
     pub fn set_image_fmt(&self, format: ASI_IMG_TYPE) -> Result<(), String> {
-        let sdk = ZwoSdk::try_load().ok_or("ZWO SDK not loaded")?;
         let mut width = 0;
         let mut height = 0;
         let mut bin = 1;
@@ -292,7 +288,7 @@ impl Camera {
         // SAFETY: `width`, `height`, `bin`, `old_format` are live locals the SDK writes during the
         // call.
         unsafe {
-            sdk.api.ASIGetROIFormat(
+            self.api.ASIGetROIFormat(
                 self.camera_id,
                 &mut width,
                 &mut height,
@@ -302,8 +298,7 @@ impl Camera {
         };
         // SAFETY: plain-value arguments to an SDK function bound with this signature.
         let err = unsafe {
-            sdk.api
-                .ASISetROIFormat(self.camera_id, width, height, bin, format)
+            self.api.ASISetROIFormat(self.camera_id, width, height, bin, format)
         };
         if err == ASI_ERROR_CODE_ASI_SUCCESS {
             Ok(())
@@ -313,7 +308,6 @@ impl Camera {
     }
 
     pub fn set_roi(&self, x: i32, y: i32, width: i32, height: i32, bin: i32) -> Result<(), String> {
-        let sdk = ZwoSdk::try_load().ok_or("ZWO SDK not loaded")?;
         let mut old_width = 0;
         let mut old_height = 0;
         let mut old_bin = 1;
@@ -321,7 +315,7 @@ impl Camera {
         // SAFETY: `old_width`, `old_height`, `old_bin`, `format` are live locals the SDK writes
         // during the call.
         unsafe {
-            sdk.api.ASIGetROIFormat(
+            self.api.ASIGetROIFormat(
                 self.camera_id,
                 &mut old_width,
                 &mut old_height,
@@ -331,15 +325,14 @@ impl Camera {
         };
 
         // SAFETY: plain-value arguments to an SDK function bound with this signature.
-        let err = unsafe { sdk.api.ASISetStartPos(self.camera_id, x, y) };
+        let err = unsafe { self.api.ASISetStartPos(self.camera_id, x, y) };
         if err != ASI_ERROR_CODE_ASI_SUCCESS {
             return Err(asi_err("ASISetStartPos", err));
         }
 
         // SAFETY: plain-value arguments to an SDK function bound with this signature.
         let err = unsafe {
-            sdk.api
-                .ASISetROIFormat(self.camera_id, width, height, bin, format)
+            self.api.ASISetROIFormat(self.camera_id, width, height, bin, format)
         };
         if err == ASI_ERROR_CODE_ASI_SUCCESS {
             Ok(())
@@ -349,9 +342,8 @@ impl Camera {
     }
 
     pub fn start_capture(&self) -> Result<(), String> {
-        let sdk = ZwoSdk::try_load().ok_or("ZWO SDK not loaded")?;
         // SAFETY: plain-value arguments to an SDK function bound with this signature.
-        let err = unsafe { sdk.api.ASIStartExposure(self.camera_id, ASI_BOOL_ASI_FALSE) };
+        let err = unsafe { self.api.ASIStartExposure(self.camera_id, ASI_BOOL_ASI_FALSE) };
         if err == ASI_ERROR_CODE_ASI_SUCCESS {
             Ok(())
         } else {
@@ -360,9 +352,8 @@ impl Camera {
     }
 
     pub fn stop_capture(&self) -> Result<(), String> {
-        let sdk = ZwoSdk::try_load().ok_or("ZWO SDK not loaded")?;
         // SAFETY: plain-value arguments to an SDK function bound with this signature.
-        let err = unsafe { sdk.api.ASIStopExposure(self.camera_id) };
+        let err = unsafe { self.api.ASIStopExposure(self.camera_id) };
         if err == ASI_ERROR_CODE_ASI_SUCCESS {
             Ok(())
         } else {
@@ -371,10 +362,9 @@ impl Camera {
     }
 
     pub fn is_image_ready(&self) -> Result<bool, String> {
-        let sdk = ZwoSdk::try_load().ok_or("ZWO SDK not loaded")?;
         let mut status = ASI_EXPOSURE_STATUS_ASI_EXP_IDLE;
         // SAFETY: `status` is a live local the SDK writes during the call.
-        let err = unsafe { sdk.api.ASIGetExpStatus(self.camera_id, &mut status) };
+        let err = unsafe { self.api.ASIGetExpStatus(self.camera_id, &mut status) };
         if err != ASI_ERROR_CODE_ASI_SUCCESS {
             return Err(asi_err("ASIGetExpStatus", err));
         }
@@ -388,10 +378,9 @@ impl Camera {
     }
 
     pub fn get_image_data(&self, buffer: &mut [u8]) -> Result<(), String> {
-        let sdk = ZwoSdk::try_load().ok_or("ZWO SDK not loaded")?;
         // SAFETY: `buffer` is valid for the `buffer.len()` bytes the SDK is told it may write.
         let err = unsafe {
-            sdk.api.ASIGetDataAfterExp(
+            self.api.ASIGetDataAfterExp(
                 self.camera_id,
                 buffer.as_mut_ptr() as *mut _,
                 buffer.len() as c_long,
@@ -405,9 +394,8 @@ impl Camera {
     }
 
     pub fn start_video_capture(&self) -> Result<(), String> {
-        let sdk = ZwoSdk::try_load().ok_or("ZWO SDK not loaded")?;
         // SAFETY: plain-value arguments to an SDK function bound with this signature.
-        let err = unsafe { sdk.api.ASIStartVideoCapture(self.camera_id) };
+        let err = unsafe { self.api.ASIStartVideoCapture(self.camera_id) };
         if err == ASI_ERROR_CODE_ASI_SUCCESS {
             Ok(())
         } else {
@@ -416,9 +404,8 @@ impl Camera {
     }
 
     pub fn stop_video_capture(&self) -> Result<(), String> {
-        let sdk = ZwoSdk::try_load().ok_or("ZWO SDK not loaded")?;
         // SAFETY: plain-value arguments to an SDK function bound with this signature.
-        let err = unsafe { sdk.api.ASIStopVideoCapture(self.camera_id) };
+        let err = unsafe { self.api.ASIStopVideoCapture(self.camera_id) };
         if err == ASI_ERROR_CODE_ASI_SUCCESS {
             Ok(())
         } else {
@@ -427,10 +414,9 @@ impl Camera {
     }
 
     pub fn get_video_data(&self, buffer: &mut [u8], wait_ms: i32) -> Result<(), String> {
-        let sdk = ZwoSdk::try_load().ok_or("ZWO SDK not loaded")?;
         // SAFETY: `buffer` is valid for the `buffer.len()` bytes the SDK is told it may write.
         let err = unsafe {
-            sdk.api.ASIGetVideoData(
+            self.api.ASIGetVideoData(
                 self.camera_id,
                 buffer.as_mut_ptr() as *mut _,
                 buffer.len() as c_long,
@@ -454,21 +440,24 @@ impl Drop for Camera {
 /// Every listed camera's properties, keyed — and so ordered — by camera id. Opens
 /// nothing.
 pub fn get_camera_properties() -> Option<BTreeMap<i32, CameraInfoASI>> {
-    let sdk = ZwoSdk::try_load()?;
+    Some(listed_properties(&ZwoSdk::try_load()?.api))
+}
+
+fn listed_properties(api: &ZwoSdkApi) -> BTreeMap<i32, CameraInfoASI> {
     // SAFETY: plain-value arguments to an SDK function bound with this signature.
-    let count = unsafe { sdk.api.ASIGetNumOfConnectedCameras() };
+    let count = unsafe { api.ASIGetNumOfConnectedCameras() };
     let mut map = BTreeMap::new();
     for i in 0..count.max(0) {
         // SAFETY: every field of `ASI_CAMERA_INFO` is an integer, float or `char` array, for which
         // zero is valid.
         let mut info: ASI_CAMERA_INFO = unsafe { std::mem::zeroed() };
         // SAFETY: `info` is a live local the SDK writes during the call.
-        let err = unsafe { sdk.api.ASIGetCameraProperty(&mut info, i) };
+        let err = unsafe { api.ASIGetCameraProperty(&mut info, i) };
         if err == ASI_ERROR_CODE_ASI_SUCCESS {
             map.insert(info.CameraID as i32, CameraInfoASI::from_property(&info));
         }
     }
-    Some(map)
+    map
 }
 
 pub fn get_camera_ids() -> Option<BTreeMap<i32, String>> {

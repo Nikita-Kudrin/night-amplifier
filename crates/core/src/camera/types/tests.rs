@@ -135,6 +135,7 @@ fn test_capture_config_validation() {
         is_usb3: true,
         bit_depth: 12,
         supported_bins: vec![1, 2, 4],
+        frame_step: (1, 1),
         supported_formats: vec![ImageFormat::Raw8, ImageFormat::Raw16],
         min_exposure_us: 100,
         max_exposure_us: 3_600_000_000,
@@ -255,15 +256,15 @@ fn should_reapply_false_when_identical() {
 }
 
 #[test]
-fn should_reapply_true_on_any_field_change() {
+fn should_reapply_true_on_any_change_but_the_cooler() {
     let cached = CaptureConfig::default();
     assert!(cached
         .clone()
         .with_gain(cached.gain + 1)
         .should_reapply(Some(&cached)));
-    assert!(cached
+    assert!(!cached
         .clone()
-        .with_cooler(!cached.cooler_enabled)
+        .with_target_temp(-10.0)
         .should_reapply(Some(&cached)));
     assert!(cached
         .clone()
@@ -325,6 +326,7 @@ fn test_camera_info(sensor_type: SensorType, bayer_pattern: Option<CfaPattern>) 
         is_usb3: true,
         bit_depth: 16,
         supported_bins: vec![1],
+        frame_step: (1, 1),
         supported_formats: vec![ImageFormat::Raw16],
         min_exposure_us: 100,
         max_exposure_us: 3_600_000_000,
@@ -412,4 +414,22 @@ fn a_mono_sensor_reaches_the_raw_stage_with_no_pattern() {
     assert_eq!(cfa.pattern(), None);
     assert_eq!(cfa.frame().channels(), 1);
     assert_eq!(cfa.step(), 1);
+}
+
+/// What each SDK's header takes, for sensors that do not divide evenly by their bin.
+#[test]
+fn a_frame_is_cut_to_the_steps_its_sdk_takes() {
+    let frame = |sensor: (u32, u32), frame_step, config: CaptureConfig| {
+        let info = CameraInfo { max_width: sensor.0, max_height: sensor.1, frame_step, ..Default::default() };
+        let (width, height) = config.frame_dimensions(&info);
+        assert_eq!(config.frame_bytes(&info), (width * height * 2) as usize);
+        (width, height)
+    };
+    let bin = |bin| CaptureConfig::default().with_bin(bin);
+    assert_eq!(frame((6248, 4176), (8, 2), bin(2)), (3120, 2088), "IMX571, ZWO");
+    assert_eq!(frame((2712, 1538), (4, 2), bin(2)), (1356, 768), "IMX464, Player One");
+    assert_eq!(frame((3008, 3008), (8, 2), bin(3)), (1000, 1002), "IMX533 at bin 3");
+    assert_eq!(frame((6248, 4176), (8, 2), bin(1)), (6248, 4176), "unbinned");
+    assert_eq!(frame((6248, 4176), (1, 1), bin(2)), (3124, 2088), "no steps to keep");
+    assert_eq!(frame((6248, 4176), (8, 2), bin(1).with_roi(10, 20, 644, 480)), (640, 480));
 }

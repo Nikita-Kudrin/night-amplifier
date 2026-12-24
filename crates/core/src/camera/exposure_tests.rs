@@ -14,6 +14,8 @@ struct ScriptedSdk {
     slow_apply: Duration,
     delivers: bool,
     buffer_lens: Vec<usize>,
+    refuse_cooler: bool,
+    targets: Vec<f64>,
 }
 
 impl ScriptedSdk {
@@ -31,7 +33,21 @@ impl ScriptedSdk {
             slow_apply: Duration::ZERO,
             delivers: false,
             buffer_lens: Vec::new(),
+            refuse_cooler: false,
+            targets: Vec::new(),
         }
+    }
+
+    fn cooled(mut self) -> Self {
+        self.info.has_cooler = true;
+        self
+    }
+
+    fn cooler_answer(&self) -> CameraResult<()> {
+        if self.refuse_cooler {
+            return Err(CameraError::CoolingFailed("refused".to_string()));
+        }
+        Ok(())
     }
 
     fn take_calls(&mut self) -> Vec<&'static str> {
@@ -51,6 +67,17 @@ impl SdkExposure for ScriptedSdk {
             return Err(CameraError::ExposureFailed("refused".to_string()));
         }
         Ok(())
+    }
+
+    fn set_target_temperature(&mut self, temp_c: f64) -> CameraResult<()> {
+        self.calls.push("target");
+        self.targets.push(temp_c);
+        self.cooler_answer()
+    }
+
+    fn set_cooler(&mut self, enabled: bool) -> CameraResult<()> {
+        self.calls.push(if enabled { "cooler_on" } else { "cooler_off" });
+        self.cooler_answer()
     }
 
     fn start(&mut self, acquisition: Acquisition) -> CameraResult<()> {
@@ -379,4 +406,54 @@ fn parking_a_handle_with_no_stream_asks_nothing_of_the_sdk() {
     sdk.take_calls();
     exposure.end_stream(&mut sdk);
     assert!(sdk.take_calls().is_empty(), "a single exposure leaves no stream behind");
+}
+
+/// A guide camera ramps while it streams: each step reaches the cooler, and restarting the
+/// stream for it would cost a frame gap every 12 s.
+#[test]
+fn a_cooler_change_reaches_the_camera_without_touching_its_stream() {
+    let mut sdk = ScriptedSdk::new((0..5).map(|_| ready())).cooled();
+    let mut exposure = ExposureLoop::new();
+    let at = |target_c| video(1_000).with_target_temp(target_c);
+
+    exposure.capture(&mut sdk, &at(5.0)).unwrap();
+    assert_eq!(sdk.take_calls(), ["apply", "target", "cooler_on", "start_stream", "poll"]);
+    exposure.capture(&mut sdk, &at(4.0)).unwrap();
+    assert_eq!(sdk.take_calls(), ["target", "cooler_on", "poll"]);
+    exposure.capture(&mut sdk, &at(4.0)).unwrap();
+    assert_eq!(sdk.take_calls(), ["poll"], "sent once");
+    assert_eq!(sdk.targets, [5.0, 4.0]);
+
+    exposure.capture(&mut sdk, &at(4.0).with_cooler(false)).unwrap();
+    assert_eq!(sdk.take_calls(), ["cooler_off", "poll"], "off, and no target sent with it");
+    exposure.invalidate();
+    exposure.capture(&mut sdk, &at(4.0).with_cooler(false)).unwrap();
+    assert!(sdk.take_calls().contains(&"cooler_off"), "whatever happened to it since is unknown");
+}
+
+#[test]
+fn a_camera_without_a_cooler_is_never_asked_about_it() {
+    let mut sdk = ScriptedSdk::new([ready()]);
+    ExposureLoop::new().capture(&mut sdk, &video(1_000)).unwrap();
+    assert_eq!(sdk.take_calls(), ["apply", "start_stream", "poll"]);
+}
+
+/// A cooler that refuses costs no frame, and is asked again, though not at every frame of a
+/// fast stream.
+#[test]
+fn a_refused_cooler_setting_is_sent_again_after_a_rest() {
+    let mut sdk = ScriptedSdk::new((0..3).map(|_| ready())).cooled();
+    sdk.refuse_cooler = true;
+    let mut exposure = ExposureLoop::new();
+    let config = video(1_000).with_target_temp(5.0);
+
+    exposure.capture(&mut sdk, &config).unwrap();
+    assert_eq!(sdk.take_calls(), ["apply", "target", "cooler_on", "start_stream", "poll"]);
+    exposure.capture(&mut sdk, &config).unwrap();
+    assert_eq!(sdk.take_calls(), ["poll"]);
+
+    sdk.refuse_cooler = false;
+    std::thread::sleep(COOLER_RETRY);
+    exposure.capture(&mut sdk, &config).unwrap();
+    assert_eq!(sdk.take_calls(), ["target", "cooler_on", "poll"]);
 }

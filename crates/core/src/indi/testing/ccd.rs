@@ -44,6 +44,7 @@ pub struct FakeCcd {
     trims: bool,
     unsized_yet: AtomicBool,
     fixed_region: bool,
+    cooled: bool,
     interrupted: Option<Interruption>,
     connected: AtomicBool,
     readout: Mutex<Readout>,
@@ -202,6 +203,11 @@ impl FakeCcd {
         Self { fixed_region: true, ..self }
     }
 
+    /// Has a cooler, off, that takes `CCD_TEMPERATURE` and `CCD_COOLER`.
+    pub fn cooled(self) -> Self {
+        Self { cooled: true, ..self }
+    }
+
     /// Another program aborts every exposure once it runs: Busy, then Idle.
     pub fn aborted_by_another_program(self) -> Self {
         Self { interrupted: Some(Interruption::Aborted), ..self }
@@ -225,6 +231,7 @@ impl FakeCcd {
             controls: self.controls,
             unsized_yet: self.unsized_yet.load(Ordering::SeqCst),
             fixed_region: self.fixed_region,
+            cooled: self.cooled,
         }
     }
 

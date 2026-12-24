@@ -176,7 +176,8 @@ where
             "Camera call did not return in time — abandoning handle (suspected USB stall)"
         );
         slot.set_monitor_call(None);
-        ctx.record(FaultKind::Timeout);
+        let streak = camera_health::record_fault(&ctx.state, ctx.role, &ctx.camera_name, FaultKind::Timeout);
+        ctx.fault_is_persistent = camera_health::is_persistent(streak);
         slot.notify_handle_returned();
         return Err(CallError::Camera(CameraError::Disconnected));
     };
@@ -216,13 +217,6 @@ where
     slot.set_monitor_call(None);
     slot.notify_handle_returned();
 
-    match &result {
-        Err(e) if e.is_sdk_disconnected() => ctx.record(FaultKind::DeviceLost),
-        _ => {
-            camera_health::clear_fault_streak(&ctx.state, ctx.role, &ctx.camera_name);
-            ctx.fault_is_persistent = false;
-        }
-    }
-
+    ctx.fault_is_persistent = camera_health::judge_answer(&ctx.state, ctx.role, &ctx.camera_name, &result);
     result.map_err(CallError::Camera)
 }

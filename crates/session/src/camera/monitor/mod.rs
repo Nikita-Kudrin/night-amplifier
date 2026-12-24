@@ -14,7 +14,7 @@ mod ffi_worker;
 mod unanswered;
 
 use cooler::{
-    cancel_warmup, finish_warmup, handle_update_cooler_target, push_setpoint, start_warmup,
+    cancel_warmup, drive_ramp, finish_warmup, handle_update_cooler_target, start_warmup,
     warmup_overran,
 };
 use ffi_worker::{with_camera_bounded, CallError, FfiWorker, FFI_CALL_TIMEOUT};
@@ -81,6 +81,8 @@ struct MonitorCtx {
     cooldown_ramp: Option<RampState>,
     /// Active warmup ramp, if any. Installed in `start_warmup`.
     warmup_ramp: Option<RampState>,
+    /// The setpoint the camera last refused, to warn once about it.
+    refused_setpoint: Option<f64>,
     /// One reusable thread for this monitor's camera calls.
     ffi: FfiWorker,
     /// Set by `with_camera_bounded` when the shared fault detector says this
@@ -103,24 +105,7 @@ fn run(
 ) {
     debug!(camera_name, role = role.label(), "Camera monitor thread started");
 
-    let mut ctx = MonitorCtx {
-        state,
-        role,
-        camera_name,
-        epoch,
-        rt,
-        paused_for_capture: false,
-        warming_up: false,
-        warmup_started_at: None,
-        settle_samples: 0,
-        warm_samples: 0,
-        cooldown_ramp: None,
-        warmup_ramp: None,
-        ffi: FfiWorker::new(),
-        fault_is_persistent: false,
-        missing_handle_ticks: 0,
-        unanswered: UnansweredReads::default(),
-    };
+    let mut ctx = MonitorCtx::new(state, role, camera_name, epoch, rt);
 
     loop {
         // Wait for the next tick or an incoming command (whichever comes first).
@@ -223,35 +208,23 @@ fn tick(ctx: &mut MonitorCtx) -> bool {
 
     // Broadcast the sample for the UI.
     let target = ctx.state.settings.snapshot().profile_for(ctx.role).target_temp_c;
-    ctx.state.update_camera_status(&ctx.camera_name, status.clone(), target);
+    ctx.state.update_camera_status(ctx.role, &ctx.camera_name, status.clone(), target);
 
     let phase = ctx.state.camera_phase(ctx.role);
 
     match phase {
         CameraPhase::Precooling => {
-            // Advance the ramp (if any) and push new setpoint when it crosses
-            // an integer boundary.
-            if let Some(ramp) = ctx.cooldown_ramp.as_mut() {
-                ramp.step(Instant::now());
-                let commanded = ramp.commanded_i64();
-                if ramp.last_commanded_i64 != Some(commanded) {
-                    let snapshot = ramp.clone();
-                    if !push_setpoint(ctx, &snapshot) {
-                        return false;
-                    }
-                    if let Some(ramp) = ctx.cooldown_ramp.as_mut() {
-                        ramp.last_commanded_i64 = Some(commanded);
-                    }
-                }
+            if !drive_ramp(ctx, |ctx| &mut ctx.cooldown_ramp) {
+                return false;
             }
 
-            // Settle to Idle: the commanded setpoint must have reached the
+            // Settle to Idle: the camera must have accepted the
             // user's target AND the sensor must be within tolerance for
             // STABILITY_SAMPLE_COUNT consecutive samples.
             let ramp_done = ctx
                 .cooldown_ramp
                 .as_ref()
-                .map(|r| r.is_at_final_target())
+                .map(|r| r.is_done())
                 .unwrap_or(true);
             if let Some(target) = target {
                 let within = (status.temperature_c - target).abs() <= PRECOOL_TOLERANCE_C;
@@ -290,20 +263,8 @@ fn tick(ctx: &mut MonitorCtx) -> bool {
                 start_warmup(ctx, false);
             }
 
-            // Advance the warmup ramp and push new setpoint when the rounded
-            // integer commanded value changes.
-            if let Some(ramp) = ctx.warmup_ramp.as_mut() {
-                ramp.step(Instant::now());
-                let commanded = ramp.commanded_i64();
-                if ramp.last_commanded_i64 != Some(commanded) {
-                    let snapshot = ramp.clone();
-                    if !push_setpoint(ctx, &snapshot) {
-                        return false;
-                    }
-                    if let Some(ramp) = ctx.warmup_ramp.as_mut() {
-                        ramp.last_commanded_i64 = Some(commanded);
-                    }
-                }
+            if !drive_ramp(ctx, |ctx| &mut ctx.warmup_ramp) {
+                return false;
             }
 
             let warm_enough = status.temperature_c >= WARMUP_THRESHOLD_C
@@ -407,10 +368,26 @@ fn read_status(ctx: &mut MonitorCtx) -> Result<CameraStatus, CallError> {
 }
 
 impl MonitorCtx {
-    /// Report one camera fault to the shared detector and remember its verdict.
-    fn record(&mut self, kind: FaultKind) {
-        let consecutive = camera_health::record_fault(&self.state, self.role, &self.camera_name, kind);
-        self.fault_is_persistent = camera_health::is_persistent(consecutive);
+    fn new(state: Arc<AppState>, role: CameraRole, camera_name: String, epoch: u64, rt: tokio::runtime::Handle) -> Self {
+        Self {
+            state,
+            role,
+            camera_name,
+            epoch,
+            rt,
+            paused_for_capture: false,
+            warming_up: false,
+            warmup_started_at: None,
+            settle_samples: 0,
+            warm_samples: 0,
+            cooldown_ramp: None,
+            warmup_ramp: None,
+            refused_setpoint: None,
+            ffi: FfiWorker::new(),
+            fault_is_persistent: false,
+            missing_handle_ticks: 0,
+            unanswered: UnansweredReads::default(),
+        }
     }
 }
 

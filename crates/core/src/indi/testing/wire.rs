@@ -12,6 +12,7 @@ pub(super) struct Defines {
     pub unsized_yet: bool,
     /// `CCD_FRAME` is read-only.
     pub fixed_region: bool,
+    pub cooled: bool,
 }
 
 pub(super) fn attribute<'a>(xml: &'a str, name: &str) -> Option<&'a str> {
@@ -124,6 +125,11 @@ pub(super) fn definitions(defines: &Defines) -> String {
     }
     if defines.video {
         xml.push_str(&switches("CCD_VIDEO_STREAM", "OneOfMany", "STREAM_OFF", &["STREAM_ON", "STREAM_OFF"]));
+    }
+    if defines.cooled {
+        let sensor = "  <defNumber name='CCD_TEMPERATURE_VALUE' min='-50' max='50' step='0.1'>\n20\n  </defNumber>\n";
+        xml.push_str(&numbers("CCD_TEMPERATURE", sensor.to_string()));
+        xml.push_str(&switches("CCD_COOLER", "OneOfMany", "COOLER_OFF", &["COOLER_ON", "COOLER_OFF"]));
     }
     if defines.fixed_region {
         let region = "name='CCD_FRAME'";

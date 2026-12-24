@@ -2,6 +2,7 @@
 
 pub mod camera;
 mod controls;
+mod cooler;
 mod exposure;
 pub mod provider;
 mod watch;

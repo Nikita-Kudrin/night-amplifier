@@ -275,7 +275,7 @@ pub(crate) fn raw_frame_metadata(
         if let Some(set_temp) = profile.target_temp_c {
             metadata = metadata.with_set_temp(set_temp);
         }
-        if let Some(status) = state.get_camera_status(&camera_info.info.name) {
+        if let Some(status) = state.get_camera_status(camera_info.role, &camera_info.info.name) {
             metadata = metadata.with_temperature(status.temperature_c);
         }
     }
@@ -439,7 +439,7 @@ pub fn save_stacked_result(state: &AppState, stack: FinalStack, camera_info: &Co
         if let Some(set_temp) = settings.target_temp_c {
             metadata = metadata.with_set_temp(set_temp);
         }
-        if let Some(status) = state.get_camera_status(&camera_info.info.name) {
+        if let Some(status) = state.get_camera_status(camera_info.role, &camera_info.info.name) {
             metadata = metadata.with_temperature(status.temperature_c);
         }
     }

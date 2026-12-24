@@ -503,7 +503,7 @@ async fn the_loop_publishes_its_own_status_samples() {
         "the guide loop never read the sensor"
     );
     let status = state
-        .get_camera_status("Mock Guide Camera")
+        .get_camera_status(CameraRole::Guide, "Mock Guide Camera")
         .expect("no status was broadcast for the guide camera");
     assert_eq!(status.temperature_c, 20.0);
 }
@@ -583,6 +583,15 @@ fn a_new_target_restarts_the_ramp_at_the_sensor() {
         Some(5.0),
         "the ramp should have restarted at the sensor, not resumed"
     );
+}
+
+/// Between a Stop and a Start the monitor drives the parked camera's cooler: a loop that
+/// trusted what the last one applied would leave it at the monitor's setpoint.
+#[tokio::test]
+async fn a_loop_starts_knowing_nothing_of_what_the_camera_holds() {
+    let state = Arc::new(AppState::new_for_testing().0);
+    let log = drive_and_log(&state, 1).await;
+    assert_eq!(log.config_resets.load(Ordering::SeqCst), 1);
 }
 
 /// Nothing to ramp: the config's own target stands.

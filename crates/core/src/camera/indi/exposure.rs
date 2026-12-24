@@ -7,6 +7,7 @@ use tokio::runtime::Handle;
 use tracing::debug;
 
 use super::controls::{self, GAIN, OFFSET};
+use super::cooler;
 use super::watch::{DriverWatch, Heard, EXPOSURE};
 use crate::camera::exposure::{Acquisition, Poll, Progress, SdkExposure};
 use crate::camera::{BufferPool, CameraError, CameraInfo, CameraResult, CaptureConfig};
@@ -197,6 +198,14 @@ impl SdkExposure for IndiExposure<'_> {
         self.set_control(&device, &OFFSET, config.offset)?;
         let deadline = tokio::time::Instant::now() + ANSWER_WAIT;
         self.runtime.block_on(self.watch.acknowledged(deadline)).map_err(refusal)
+    }
+
+    fn set_target_temperature(&mut self, temp_c: f64) -> CameraResult<()> {
+        self.runtime.block_on(cooler::set_target(self.client, self.device, temp_c))
+    }
+
+    fn set_cooler(&mut self, enabled: bool) -> CameraResult<()> {
+        self.runtime.block_on(cooler::switch(self.client, self.device, enabled))
     }
 
     /// A device whose driver restarted defines no `CCD_EXPOSURE` until it is connected

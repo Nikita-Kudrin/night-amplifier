@@ -21,10 +21,20 @@ mod error;
 pub(crate) mod exposure;
 pub mod identity;
 mod registry;
+#[cfg(any(
+    feature = "playerone",
+    feature = "zwo",
+    feature = "qhy",
+    feature = "touptek",
+    feature = "svbony"
+))]
+mod sdk_call;
 mod simulated;
 mod traits;
 mod types;
 
+#[cfg(all(test, any(feature = "touptek", feature = "zwo")))]
+mod call_log;
 #[cfg(test)]
 mod sdk_loading_tests;
 #[cfg(any(test, feature = "test-support"))]
@@ -32,28 +42,27 @@ pub mod testing;
 
 #[cfg(feature = "playerone")]
 mod playerone;
-#[cfg(not(feature = "playerone"))]
-mod playerone_stub;
-
 #[cfg(feature = "zwo")]
 mod zwo;
-#[cfg(not(feature = "zwo"))]
-mod zwo_stub;
+#[cfg(feature = "qhy")]
+mod qhy;
+#[cfg(feature = "touptek")]
+mod touptek;
+#[cfg(feature = "svbony")]
+mod svbony;
+#[cfg(not(all(
+    feature = "playerone",
+    feature = "zwo",
+    feature = "qhy",
+    feature = "touptek",
+    feature = "svbony"
+)))]
+mod unavailable;
 
 #[cfg(feature = "indi")]
 mod indi;
 #[cfg(not(feature = "indi"))]
 mod indi_stub;
-
-#[cfg(feature = "qhy")]
-mod qhy;
-#[cfg(not(feature = "qhy"))]
-mod qhy_stub;
-
-#[cfg(feature = "touptek")]
-mod touptek;
-#[cfg(not(feature = "touptek"))]
-mod touptek_stub;
 
 // Re-export everything
 pub use catalog::{
@@ -72,52 +81,35 @@ pub use types::{
     TRANSFER_FLOOR_BYTES_PER_SEC, usb_bandwidth_within, USB_BANDWIDTH_ENV,
 };
 
-// Provider-specific re-exports
-#[cfg(feature = "playerone")]
-pub use playerone::PlayerOneCamera;
-#[cfg(not(feature = "playerone"))]
-pub use playerone_stub::PlayerOneCamera;
-
-// Provider implementations
 #[cfg(feature = "playerone")]
 pub use playerone::PlayerOneProvider;
 #[cfg(not(feature = "playerone"))]
-pub use playerone_stub::PlayerOneProvider;
+pub use unavailable::PlayerOneProvider;
 
-// ZWO provider re-exports
 #[cfg(feature = "zwo")]
-pub use zwo::{ZwoCamera, ZwoProvider};
+pub use zwo::ZwoProvider;
 #[cfg(not(feature = "zwo"))]
-pub use zwo_stub::{ZwoCamera, ZwoProvider};
+pub use unavailable::ZwoProvider;
 
-// INDI provider re-exports
+#[cfg(feature = "qhy")]
+pub use qhy::QhyProvider;
+#[cfg(not(feature = "qhy"))]
+pub use unavailable::QhyProvider;
+
+#[cfg(feature = "touptek")]
+pub use touptek::TouptekProvider;
+#[cfg(not(feature = "touptek"))]
+pub use unavailable::TouptekProvider;
+
+#[cfg(feature = "svbony")]
+pub use svbony::SvbonyProvider;
+#[cfg(not(feature = "svbony"))]
+pub use unavailable::SvbonyProvider;
+
 #[cfg(feature = "indi")]
 pub use indi::{IndiCamera, IndiProvider};
 #[cfg(not(feature = "indi"))]
 pub use indi_stub::{IndiCamera, IndiProvider};
-
-// QHY provider re-exports
-#[cfg(feature = "qhy")]
-pub use qhy::{QhyCamera, QhyProvider};
-#[cfg(not(feature = "qhy"))]
-pub use qhy_stub::{QhyCamera, QhyProvider};
-
-// ToupTek provider re-exports
-#[cfg(feature = "touptek")]
-pub use touptek::{TouptekCamera, TouptekProvider};
-#[cfg(not(feature = "touptek"))]
-pub use touptek_stub::{TouptekCamera, TouptekProvider};
-
-// SVBony provider re-exports
-#[cfg(feature = "svbony")]
-mod svbony;
-#[cfg(not(feature = "svbony"))]
-mod svbony_stub;
-
-#[cfg(feature = "svbony")]
-pub use svbony::{SvbonyCamera, SvbonyProvider};
-#[cfg(not(feature = "svbony"))]
-pub use svbony_stub::{SvbonyCamera, SvbonyProvider};
 
 // Simulated camera
 pub use simulated::{

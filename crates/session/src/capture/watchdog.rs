@@ -94,10 +94,7 @@ pub(crate) fn poll_camera_status_bounded(
 
     match rx.recv_timeout(STATUS_POLL_TIMEOUT) {
         Ok((camera, result, elapsed)) => {
-            // A response arrived within budget — whatever it says, the camera
-            // is currently communicating, so any prior timeout streak no
-            // longer indicates an active fault.
-            camera_health::clear_fault_streak(state, role, &camera_name);
+            camera_health::judge_answer(state, role, &camera_name, &result);
 
             if elapsed > Duration::from_millis(500) {
                 warn!(
@@ -108,7 +105,7 @@ pub(crate) fn poll_camera_status_bounded(
             }
             match result {
                 Ok(status) => {
-                    state.update_camera_status(&camera_name, status, target_temp_c);
+                    state.update_camera_status(role, &camera_name, status, target_temp_c);
                 }
                 Err(e) => debug!(error = %e, "Failed to read camera status"),
             }
@@ -208,19 +205,7 @@ pub(crate) fn capture_frame_bounded(
 
     match rx.recv_timeout(watchdog_timeout) {
         Ok((camera, result)) => {
-            // A response arrived within budget — regardless of whether
-            // `result` itself is Ok or Err, the camera is currently
-            // communicating, so any prior timeout streak no longer applies.
-            // A device-lost error is an answer, not a silence: the camera is
-            // talking, but says its handle is dead. That is evidence of the
-            // same fault the timeout branch counts, so it must not clear the
-            // streak — it extends it.
-            match &result {
-                Err(e) if e.is_sdk_disconnected() => {
-                    camera_health::record_fault(state, role, &camera_name, FaultKind::DeviceLost);
-                }
-                _ => camera_health::clear_fault_streak(state, role, &camera_name),
-            }
+            camera_health::judge_answer(state, role, &camera_name, &result);
             CaptureOutcome::Completed(camera, result)
         }
         Err(_) => {
@@ -407,6 +392,24 @@ mod watchdog_tests {
             !saw_persistent,
             "a successful poll in between should have reset the timeout streak"
         );
+    }
+
+    /// Alternating with a healthy call or not, "my handle is dead" is no sign of life: it
+    /// cleared the streak, so a dead cooled camera polled between frames never reached it.
+    #[tokio::test]
+    pub(crate) async fn a_device_lost_status_answer_extends_the_fault_streak() {
+        let state = Arc::new(AppState::new_for_testing().0);
+        stuck_poll(&state).await;
+
+        let camera = slow_status_camera(Duration::ZERO);
+        camera.controls().dead.store(true, std::sync::atomic::Ordering::SeqCst);
+        let poll = Arc::clone(&state);
+        tokio::task::spawn_blocking(move || poll_camera_status_bounded(Box::new(camera), &poll, CameraRole::Main, None))
+            .await
+            .unwrap();
+
+        let streak = state.roster.fault_streak(CameraRole::Main, "Test Cam").map(|(count, _)| count);
+        assert_eq!(streak, Some(2));
     }
 
     /// Watchdog timeout used across the `capture_frame_bounded` tests below —

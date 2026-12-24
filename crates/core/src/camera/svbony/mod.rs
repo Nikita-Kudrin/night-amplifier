@@ -12,9 +12,9 @@ use shim::{
     SvbonyHandle,
 };
 
-use super::device_lost::tolerate_unsupported;
 use super::error::{CameraError, CameraResult};
-use super::exposure::{Acquisition, ExposureLoop, Poll, Progress, SdkExposure};
+use super::exposure::{Acquisition, ExposureLoop, Poll, Progress, SdkExposure, WaitError};
+use super::sdk_call::{sdk_call, sdk_reading, sdk_setting};
 use super::traits::{Camera, CameraProvider};
 use super::types::{
     CameraInfo, CameraStatus, CaptureConfig, GainPresets, ImageFormat, RawFrame, SensorType,
@@ -46,16 +46,12 @@ impl CameraProvider for SvbonyProvider {
     }
 
     fn camera_count(&self) -> CameraResult<usize> {
-        let devices = catch_ffi_panic("SVBony::enumerate", enumerate_devices)
-            .map_err(CameraError::from)?
-            .unwrap_or_default();
+        let devices = catch_ffi_panic("SVBony::enumerate", enumerate_devices)?.unwrap_or_default();
         Ok(devices.len())
     }
 
     fn list_cameras(&self) -> CameraResult<Vec<CameraInfo>> {
-        let devices = catch_ffi_panic("SVBony::enumerate", enumerate_devices)
-            .map_err(CameraError::from)?
-            .unwrap_or_default();
+        let devices = catch_ffi_panic("SVBony::enumerate", enumerate_devices)?.unwrap_or_default();
 
         let mut cameras = Vec::new();
         for (i, dev) in devices.iter().enumerate() {
@@ -69,9 +65,7 @@ impl CameraProvider for SvbonyProvider {
     /// Every enumerated device, including one whose property read failed: `open` indexes
     /// the raw enumeration, and `list_cameras` skipping a device would shift the rest.
     fn identities(&self) -> CameraResult<Vec<crate::camera::DeviceIdentity>> {
-        let devices = catch_ffi_panic("SVBony::enumerate", enumerate_devices)
-            .map_err(CameraError::from)?
-            .unwrap_or_default();
+        let devices = catch_ffi_panic("SVBony::enumerate", enumerate_devices)?.unwrap_or_default();
         Ok(devices
             .iter()
             .map(|dev| {
@@ -105,10 +99,14 @@ pub struct SvbonyCamera {
 }
 
 impl SvbonyCamera {
+    /// The exposure loop and the SDK calls it drives, borrowed from this camera at once.
+    fn adapter(&mut self) -> (&mut ExposureLoop, SvbonyExposure<'_>) {
+        let Self { handle, info, cooler_on, last_resolved_roi, exposure } = self;
+        (exposure, SvbonyExposure { handle, info, cooler_on, resolved_roi: last_resolved_roi })
+    }
+
     pub fn open(index: usize) -> CameraResult<Self> {
-        let devices = catch_ffi_panic("SVBony::enumerate", enumerate_devices)
-            .map_err(CameraError::from)?
-            .unwrap_or_default();
+        let devices = catch_ffi_panic("SVBony::enumerate", enumerate_devices)?.unwrap_or_default();
 
         if index >= devices.len() {
             return Err(CameraError::InvalidCameraIndex {
@@ -120,9 +118,7 @@ impl SvbonyCamera {
         let dev = &devices[index];
         let camera_id = dev.CameraID;
 
-        let handle = catch_ffi_panic("SVBony::open", || SvbonyHandle::open(camera_id))
-            .map_err(CameraError::from)?
-            .map_err(CameraError::OpenFailed)?;
+        let handle = sdk_call("SVBony::open", CameraError::OpenFailed, || SvbonyHandle::open(camera_id))?;
 
         let info = build_camera_info(dev, index as i32)
             .ok_or_else(|| CameraError::OpenFailed("Could not build camera info".to_string()))?;
@@ -167,54 +163,29 @@ impl Camera for SvbonyCamera {
     }
 
     fn status(&self) -> CameraResult<CameraStatus> {
-        // Every read goes through `tolerate_unsupported`: a parameter this
-        // model does not expose falls back, but a lost device propagates so the
-        // fault detector can see it. See `camera::device_lost`.
-        //
-        // These used to discard the FFI-boundary result with `.ok()` as well,
-        // which hid a panic caught at the boundary just as thoroughly as it hid
-        // a dead handle.
-        let current_exposure_us = tolerate_unsupported(
-            catch_ffi_panic("SVBony::get_exp", || {
-                self.handle.get_control_value(SVB_EXPOSURE)
-            })
-            .map_err(CameraError::from)?,
-            (0, false),
-        )?
-        .0 as u64;
+        let current_exposure_us = sdk_reading("SVBony::get_exp", (0, false), || {
+            self.handle.get_control_value(SVB_EXPOSURE)
+        })?.0 as u64;
 
         let temperature_c = if self.info.has_cooler {
-            tolerate_unsupported(
-                catch_ffi_panic("SVBony::get_temp", || {
-                    self.handle.get_control_value(SVB_CURRENT_TEMPERATURE)
-                })
-                .map_err(CameraError::from)?,
-                (0, false),
-            )?
+            sdk_reading("SVBony::get_temp", (0, false), || {
+                self.handle.get_control_value(SVB_CURRENT_TEMPERATURE)
+            })?
             .0 as f64
                 / 10.0
         } else {
             0.0
         };
 
-        let current_gain = tolerate_unsupported(
-            catch_ffi_panic("SVBony::get_gain", || {
-                self.handle.get_control_value(SVB_GAIN)
-            })
-            .map_err(CameraError::from)?,
-            (0, false),
-        )?
-        .0 as i32;
+        let current_gain = sdk_reading("SVBony::get_gain", (0, false), || {
+            self.handle.get_control_value(SVB_GAIN)
+        })?.0 as i32;
 
         let cooler_power = if self.info.has_cooler {
             Some(
-                tolerate_unsupported(
-                    catch_ffi_panic("SVBony::get_cooler_power", || {
-                        self.handle.get_control_value(SVB_COOLER_POWER)
-                    })
-                    .map_err(CameraError::from)?,
-                    (0, false),
-                )?
+                sdk_reading("SVBony::get_cooler_power", (0, false), || {
+                    self.handle.get_control_value(SVB_COOLER_POWER)
+                })?
                 .0 as f64,
             )
         } else {
@@ -234,40 +205,11 @@ impl Camera for SvbonyCamera {
     }
 
     fn set_target_temperature(&mut self, temp_c: f64) -> CameraResult<()> {
-        if !self.info.has_cooler {
-            return Err(CameraError::ParameterNotSupported("cooler".to_string()));
-        }
-        let temp_raw = (temp_c * 10.0) as c_long;
-        catch_ffi_panic("SVBony::set_temp", || {
-            self.handle
-                .set_control_value(SVB_TARGET_TEMPERATURE, temp_raw, false)
-        })
-        .map_err(CameraError::from)?
-        .map_err(CameraError::CoolingFailed)?;
-
-        self.cooler_on = true;
-        let _ = catch_ffi_panic("SVBony::enable_cooler", || {
-            self.handle.set_control_value(SVB_COOLER_ENABLE, 1, false)
-        });
-        Ok(())
+        self.adapter().1.set_target_temperature(temp_c)
     }
 
     fn set_cooler(&mut self, enabled: bool) -> CameraResult<()> {
-        if !self.info.has_cooler {
-            return Err(CameraError::ParameterNotSupported("cooler".to_string()));
-        }
-        let val = if enabled { 1 } else { 0 };
-        catch_ffi_panic("SVBony::set_cooler", || {
-            self.handle.set_control_value(SVB_COOLER_ENABLE, val, false)
-        })
-        .map_err(CameraError::from)?
-        .map_err(|e| CameraError::SdkError {
-            code: -1,
-            message: e,
-        })?;
-
-        self.cooler_on = enabled;
-        Ok(())
+        self.adapter().1.set_cooler(enabled)
     }
 
     fn set_dew_heater(&mut self, _enabled: bool, _power: i32) -> CameraResult<()> {
@@ -275,18 +217,7 @@ impl Camera for SvbonyCamera {
     }
 
     fn capture(&mut self, config: &CaptureConfig) -> CameraResult<RawFrame> {
-        let Self {
-            handle,
-            info,
-            last_resolved_roi,
-            exposure,
-            ..
-        } = self;
-        let mut sdk = SvbonyExposure {
-            handle,
-            info,
-            resolved_roi: last_resolved_roi,
-        };
+        let (exposure, mut sdk) = self.adapter();
         exposure.capture(&mut sdk, config)
     }
 
@@ -296,8 +227,8 @@ impl Camera for SvbonyCamera {
     }
 
     fn end_stream(&mut self) {
-        let Self { handle, info, last_resolved_roi, exposure, .. } = self;
-        exposure.end_stream(&mut SvbonyExposure { handle, info, resolved_roi: last_resolved_roi });
+        let (exposure, mut sdk) = self.adapter();
+        exposure.end_stream(&mut sdk);
     }
 
     fn cancel(&self) {
@@ -318,15 +249,15 @@ impl Camera for SvbonyCamera {
     }
 }
 
-/// The SDK's image type for `config`, and its bytes per pixel.
-fn image_type(config: &CaptureConfig, info: &CameraInfo) -> (c_int, usize) {
+/// The SDK's image type for `config`.
+fn image_type(config: &CaptureConfig, info: &CameraInfo) -> c_int {
     let is_color = info.sensor_type == SensorType::Color;
     match config.format {
-        ImageFormat::Raw8 if is_color => (SVB_IMG_RAW8, 1),
-        ImageFormat::Raw8 => (SVB_IMG_Y8, 1),
-        ImageFormat::Raw16 if is_color => (SVB_IMG_RAW16, 2),
-        ImageFormat::Raw16 => (SVB_IMG_Y16, 2),
-        ImageFormat::Rgb24 => (SVB_IMG_RGB24, 3),
+        ImageFormat::Raw8 if is_color => SVB_IMG_RAW8,
+        ImageFormat::Raw8 => SVB_IMG_Y8,
+        ImageFormat::Raw16 if is_color => SVB_IMG_RAW16,
+        ImageFormat::Raw16 => SVB_IMG_Y16,
+        ImageFormat::Rgb24 => SVB_IMG_RGB24,
     }
 }
 
@@ -335,6 +266,7 @@ fn image_type(config: &CaptureConfig, info: &CameraInfo) -> (c_int, usize) {
 struct SvbonyExposure<'a> {
     handle: &'a SvbonyHandle,
     info: &'a CameraInfo,
+    cooler_on: &'a mut bool,
     resolved_roi: &'a mut Option<(c_int, c_int, c_int, c_int)>,
 }
 
@@ -344,43 +276,24 @@ impl SdkExposure for SvbonyExposure<'_> {
     }
 
     fn apply(&mut self, config: &CaptureConfig) -> CameraResult<()> {
-        let sdk_error = |message: String| CameraError::SdkError { code: -1, message };
-        catch_ffi_panic("SVBony::set_exposure", || {
+        sdk_call("SVBony::set_exposure", CameraError::ExposureFailed, || {
             let exposure = crate::ffi_safety::to_sdk_long("exposure", config.exposure_us)?;
             self.handle.set_control_value(SVB_EXPOSURE, exposure, false)
-        })
-        .map_err(CameraError::from)?
-        .map_err(CameraError::ExposureFailed)?;
+        })?;
 
-        catch_ffi_panic("SVBony::set_gain", || {
-            self.handle
-                .set_control_value(SVB_GAIN, config.gain as c_long, false)
-        })
-        .map_err(CameraError::from)?
-        .map_err(sdk_error)?;
+        sdk_setting("SVBony::set_gain", "gain", || {
+            self.handle.set_control_value(SVB_GAIN, config.gain as c_long, false)
+        })?;
 
-        let (svb_image_type, _) = image_type(config, self.info);
-        catch_ffi_panic("SVBony::set_image_type", || {
-            self.handle.set_output_image_type(svb_image_type)
-        })
-        .map_err(CameraError::from)?
-        .map_err(sdk_error)?;
+        let svb_image_type = image_type(config, self.info);
+        sdk_setting("SVBony::set_image_type", "image type", || self.handle.set_output_image_type(svb_image_type))?;
 
         let bin = config.bin as c_int;
-        let (x, y, w, h) = match config.roi {
-            Some((rx, ry, rw, rh)) => (rx as c_int, ry as c_int, rw as c_int, rh as c_int),
-            None => (
-                0,
-                0,
-                (self.info.max_width / bin as u32) as c_int,
-                (self.info.max_height / bin as u32) as c_int,
-            ),
-        };
-        catch_ffi_panic("SVBony::set_roi", || {
+        let (x, y, w, h) = config.frame_window(self.info);
+        let (x, y, w, h) = (x as c_int, y as c_int, w as c_int, h as c_int);
+        sdk_setting("SVBony::set_roi", "ROI", || {
             self.handle.set_roi_format(x, y, w, h, bin)
-        })
-        .map_err(CameraError::from)?
-        .map_err(|e| sdk_error(format!("Failed to set ROI: {}", e)))?;
+        })?;
 
         // Re-read actual ROI from SDK, as it might adjust to multiples
         let mut resolved = (x, y, w, h);
@@ -393,10 +306,33 @@ impl SdkExposure for SvbonyExposure<'_> {
         Ok(())
     }
 
+    fn set_target_temperature(&mut self, temp_c: f64) -> CameraResult<()> {
+        self.info.require_cooler()?;
+        let temp_raw = (temp_c * 10.0) as c_long;
+        sdk_call("SVBony::set_temp", CameraError::CoolingFailed, || {
+            self.handle.set_control_value(SVB_TARGET_TEMPERATURE, temp_raw, false)
+        })?;
+
+        *self.cooler_on = true;
+        let _ = catch_ffi_panic("SVBony::enable_cooler", || {
+            self.handle.set_control_value(SVB_COOLER_ENABLE, 1, false)
+        });
+        Ok(())
+    }
+
+    fn set_cooler(&mut self, enabled: bool) -> CameraResult<()> {
+        self.info.require_cooler()?;
+        let val = if enabled { 1 } else { 0 };
+        sdk_call("SVBony::set_cooler", CameraError::CoolingFailed, || {
+            self.handle.set_control_value(SVB_COOLER_ENABLE, val, false)
+        })?;
+
+        *self.cooler_on = enabled;
+        Ok(())
+    }
+
     fn start(&mut self, _acquisition: Acquisition) -> CameraResult<()> {
-        catch_ffi_panic("SVBony::start_capture", || self.handle.start_video_capture())
-            .map_err(CameraError::from)?
-            .map_err(CameraError::ExposureFailed)
+        sdk_call("SVBony::start_capture", CameraError::ExposureFailed, || self.handle.start_video_capture())
     }
 
     fn abort(&mut self, _acquisition: Acquisition) {
@@ -405,8 +341,7 @@ impl SdkExposure for SvbonyExposure<'_> {
 
     fn frame_len(&mut self, config: &CaptureConfig) -> CameraResult<usize> {
         let (w, h) = self.frame_size();
-        let (_, bytes_per_pixel) = image_type(config, self.info);
-        Ok((w as usize) * (h as usize) * bytes_per_pixel)
+        Ok((w as usize) * (h as usize) * config.format.bytes_per_pixel())
     }
 
     fn poll(&mut self, progress: &Progress, buffer: &mut [u8]) -> Poll {
@@ -423,8 +358,8 @@ impl SdkExposure for SvbonyExposure<'_> {
                 };
             }
             // The SDK's own timeout: retry until the stall budget runs out.
-            Ok(Err(e)) if e.contains("SVBony SDK error 11") => return Poll::Pending,
-            Ok(Err(e)) => CameraError::ExposureFailed(e),
+            Ok(Err(WaitError::NotReady(_))) => return Poll::Pending,
+            Ok(Err(WaitError::Refused(e))) => CameraError::ExposureFailed(e),
             Err(e) => CameraError::ExposureFailed(e.to_string()),
         };
         self.stop();
@@ -527,6 +462,7 @@ fn build_camera_info(dev: &SVB_CAMERA_INFO, index: i32) -> Option<CameraInfo> {
         is_usb3: true,
         bit_depth: prop.MaxBitDepth as u8,
         supported_bins,
+        frame_step: (8, 2), // `SVBSetROIFormat`
         supported_formats,
         min_exposure_us: 10,
         max_exposure_us: 1_800_000_000,
