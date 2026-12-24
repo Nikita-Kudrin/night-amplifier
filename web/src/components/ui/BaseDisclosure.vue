@@ -7,6 +7,7 @@
  * the summary (a component's licence ids).
  */
 import {ref, watch} from 'vue'
+import BaseIcon from './BaseIcon.vue'
 
 const open = defineModel<boolean>('open', {default: false})
 
@@ -30,18 +31,7 @@ function onToggle(event: Event) {
 <template>
   <details class="base-disclosure" :class="{compact}" :open="open" @toggle="onToggle">
     <summary class="disclosure-summary">
-      <svg
-          class="disclosure-chevron"
-          aria-hidden="true"
-          viewBox="0 0 24 24"
-          width="14"
-          height="14"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-      >
-        <path d="M6 9l6 6 6-6"/>
-      </svg>
+      <BaseIcon name="chevron" class="disclosure-chevron"/>
       <span class="disclosure-title">{{ title }}</span>
       <slot name="extra"/>
     </summary>

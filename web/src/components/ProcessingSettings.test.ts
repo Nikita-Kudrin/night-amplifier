@@ -37,7 +37,7 @@ describe('ProcessingSettings', () => {
     })
 
     // Eyepiece edits the same group, so only the changed field goes; the panel lays it over
-    // its own copy (`SettingsPanel.applyEyepiece`).
+    // its own copy (`useGroupWrites`).
     it('hands over only the tone field it changed', async () => {
         const wrapper = mountSection({}, {eyepiece: {binoview: false, intensity: 0.3, dither: false}})
 

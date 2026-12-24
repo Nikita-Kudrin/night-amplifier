@@ -12,7 +12,6 @@ export interface ClientPushDirection {
     angleDeg: number
     distanceDeg: number
     directionHint: DirectionHint
-    isClose: boolean
     fovDeg: number
     solvedCamera: string | null
     stale: boolean
@@ -50,7 +49,6 @@ export function pushDirectionFrom(direction: PushDirection): ClientPushDirection
         angleDeg: direction.angle_deg,
         distanceDeg: direction.distance_deg,
         directionHint: direction.direction_hint,
-        isClose: direction.is_close,
         fovDeg: direction.fov_deg ?? 0,
         solvedCamera: direction.solved_camera,
         stale: direction.stale,

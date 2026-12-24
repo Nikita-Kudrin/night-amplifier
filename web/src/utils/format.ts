@@ -3,6 +3,8 @@
  * `'—'` for a missing or non-finite value rather than printing `NaN`.
  */
 
+import type {DatabaseType} from '../composables/api.types'
+
 export const MISSING = '—'
 
 const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
@@ -40,6 +42,11 @@ export function formatAngle(degrees: Reading, degreeDigits = 1): string {
 /** A field of view: `formatAngle` at FOV precision. */
 export function formatFov(degrees: Reading): string {
     return formatAngle(degrees, 2)
+}
+
+/** The fields of view a star database covers: `"0.15°–6°"`. */
+export function formatFovRange({min_fov_deg, max_fov_deg}: Pick<DatabaseType, 'min_fov_deg' | 'max_fov_deg'>): string {
+    return `${min_fov_deg}°–${max_fov_deg}°`
 }
 
 const KIB = 1024

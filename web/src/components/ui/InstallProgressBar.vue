@@ -25,8 +25,6 @@ withDefaults(defineProps<{
 
 <template>
   <div class="install-progress" :class="{ compact }">
-    <slot name="before"/>
-
     <div v-if="spinner && !compact" class="progress-icon">
       <BaseSpinner size="lg" />
     </div>
@@ -51,8 +49,6 @@ withDefaults(defineProps<{
     <p v-if="overallProgressText" class="overall-progress-text">{{ overallProgressText }}</p>
 
     <p v-if="hint" class="progress-hint">{{ hint }}</p>
-
-    <slot name="after"/>
   </div>
 </template>
 

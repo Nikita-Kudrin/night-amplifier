@@ -10,15 +10,15 @@ const MIN_QUERY_LENGTH = 2
 export function getCatalogClass(type: string | null | undefined): string {
     switch (type?.toLowerCase()) {
         case 'messier':
-            return 'badge-messier'
+            return 'category-blue'
         case 'ngc':
-            return 'badge-ngc'
+            return 'category-orange'
         case 'ic':
-            return 'badge-ic'
+            return 'category-purple'
         case 'star':
-            return 'badge-star'
+            return 'category-yellow'
         default:
-            return 'badge-other'
+            return 'tone-muted'
     }
 }
 

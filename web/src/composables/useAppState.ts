@@ -6,6 +6,7 @@ import {createCameraStore} from './cameraStore'
 import {DEFAULT_CAPABILITIES} from '../constants'
 import type {Capabilities} from './api.types'
 import type {EventStream} from './useEventStream'
+import {errorMessage} from '../utils/errors'
 
 /** How long a failed first load waits before it tries again, while `/ws/events` is up. */
 export const RETRY_INTERVAL_MS = 2000
@@ -20,6 +21,7 @@ export const RETRY_INTERVAL_MS = 2000
  */
 export function createAppState() {
     const loading = ref(true)
+    /** Why the first load failed. It replaces the whole page, so nothing else may set it. */
     const globalError = ref<string | null>(null)
     const capabilities = ref<Capabilities>(DEFAULT_CAPABILITIES)
     const settingsStore = createSettingsStore()
@@ -65,7 +67,7 @@ export function createAppState() {
             loadFailed = false
         } catch (e) {
             loadFailed = true
-            globalError.value = e instanceof Error ? e.message : String(e)
+            globalError.value = errorMessage(e)
             scheduleRetry()
         } finally {
             loading.value = false
@@ -85,18 +87,9 @@ export function createAppState() {
         connectCameraEvents(stream)
     }
 
-    function setGlobalError(message: string | null) {
-        globalError.value = message
-    }
-
-    function clearGlobalError() {
-        globalError.value = null
-    }
-
     function dispose() {
         stopRetry()
     }
-
 
     return {
         // State (readonly to prevent direct mutation)
@@ -111,12 +104,9 @@ export function createAppState() {
         refreshSettings: settingsStore.refresh,
         applySettings: settingsStore.apply,
         resetSettings: settingsStore.reset,
-        setSimulatorEnabled: settingsStore.setSimulatorEnabled,
         refreshCapabilities,
         initializeState,
         connectEvents,
-        setGlobalError,
-        clearGlobalError,
         dispose,
     }
 }

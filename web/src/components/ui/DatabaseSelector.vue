@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {formatFovRange} from '../../utils/format'
 import type {DatabaseType} from '../../composables/api.types'
 
 const props = withDefaults(defineProps<{
@@ -28,14 +29,11 @@ function isSelected(dbId: string) {
   return props.modelValue.includes(dbId)
 }
 
-function formatFovRange(db: DatabaseType) {
-  return `${db.min_fov_deg}°–${db.max_fov_deg}°`
-}
 </script>
 
 <template>
   <div class="database-selector">
-    <p v-if="hint" class="section-hint">{{ hint }}</p>
+    <p v-if="hint" class="hint hint-dialog">{{ hint }}</p>
 
     <div class="database-options">
       <label
@@ -68,12 +66,6 @@ function formatFovRange(db: DatabaseType) {
 </template>
 
 <style scoped>
-.section-hint {
-  font-size: var(--fs-sm);
-  color: var(--text-muted);
-  margin: 0 0 0.75rem;
-}
-
 .database-options {
   display: flex;
   flex-direction: column;
@@ -145,7 +137,7 @@ function formatFovRange(db: DatabaseType) {
 }
 
 .database-id {
-  font-family: monospace;
+  font-family: var(--font-mono);
   font-weight: 500;
   color: var(--text-secondary);
 }

@@ -249,14 +249,14 @@ async function handleRemoveSimulatedCamera(cam: ListedCamera) {
               <span v-if="roleLabel(cam)" class="pill role-pill" :class="cam.role && ROLE_TONES[cam.role]">{{
                   roleLabel(cam)
                 }}</span>
-              <span v-if="phaseLabel(cam)" class="pill pill-warning phase-pill">
+              <span v-if="phaseLabel(cam)" class="pill tone-warning phase-pill">
                 <BaseSpinner v-if="isWarmingUp(cam)" size="sm" light class="warmup-spinner" aria-hidden="true" />
                 {{ phaseLabel(cam) }}
               </span>
               <span v-if="sensorModePill(cam)" class="pill category-purple sensor-mode-pill">{{
                   sensorModePill(cam)
                 }}</span>
-              <span v-if="temperaturePill(cam)" class="pill pill-primary temp-pill">{{
+              <span v-if="temperaturePill(cam)" class="pill tone-primary temp-pill">{{
                   temperaturePill(cam)
                 }}</span>
             </template>
@@ -311,7 +311,7 @@ async function handleRemoveSimulatedCamera(cam: ListedCamera) {
       <!-- Simulator section - always show when simulator enabled -->
       <div v-if="isSimulatorEnabled" class="camera-section">
         <h3 class="section-title section-title-plain">Simulator</h3>
-        <div class="simulator-add">
+        <div class="inset simulator-add">
           <button class="btn btn-sm btn-secondary" @click="promptSimulatorConfig">
             + Add Simulated Camera
           </button>
@@ -430,9 +430,6 @@ async function handleRemoveSimulatedCamera(cam: ListedCamera) {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.375rem;
-  background: var(--surface-elevated);
-  border-radius: var(--radius-md);
 }
 
 .simulator-count {

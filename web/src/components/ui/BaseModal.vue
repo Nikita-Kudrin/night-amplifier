@@ -7,14 +7,12 @@ const props = withDefaults(defineProps<{
   title?: string
   maxWidth?: string
   noPadding?: boolean
-  overlayClass?: string
   persistent?: boolean
   showCloseButton?: boolean
 }>(), {
   title: '',
   maxWidth: '600px',
   noPadding: false,
-  overlayClass: '',
   persistent: false,
   showCloseButton: true
 })
@@ -36,7 +34,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="base-modal-overlay" :class="overlayClass" @mousedown.self="!persistent && emit('close')">
+  <div class="base-modal-overlay" @mousedown.self="!persistent && emit('close')">
     <div class="base-modal-panel" :style="{ maxWidth: maxWidth }" role="dialog" aria-modal="true">
       <div v-if="title || $slots.header" class="base-modal-header">
         <slot name="header">
@@ -75,7 +73,7 @@ onUnmounted(() => {
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
   width: 100%;
-  max-height: 90vh;
+  max-height: calc(var(--viewport-height) * 0.9);
   display: flex;
   flex-direction: column;
   box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5), 0 10px 10px -5px rgba(0, 0, 0, 0.3);
@@ -142,7 +140,7 @@ onUnmounted(() => {
 /* Mobile */
 @media (max-width: 768px) {
   .base-modal-panel {
-    max-height: 95vh;
+    max-height: calc(var(--viewport-height) * 0.95);
   }
   
   .base-modal-body {

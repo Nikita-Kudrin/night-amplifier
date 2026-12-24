@@ -8,13 +8,13 @@ export type StatusTone = 'success' | 'warning' | 'error' | 'muted' | 'plain' | '
  * One chip in the status bar: an icon, one line of text, tinted by its tone. A
  * dismissible one clears on a click anywhere on it, and shows a × to say so.
  */
-import StatusIcon from './ui/StatusIcon.vue'
-import type {STATUS_ICON_SHAPES} from './ui/StatusIcon.vue'
+import BaseIcon from './ui/BaseIcon.vue'
+import type {IconName} from './ui/BaseIcon.vue'
 
 withDefaults(defineProps<{
   tone?: StatusTone
   /** Shown unless the `icon` slot replaces it. */
-  icon?: keyof typeof STATUS_ICON_SHAPES | undefined
+  icon?: IconName | undefined
   text: string
   dismissible?: boolean
   /** What a click does, in place of the × that only hides the chip. */
@@ -36,7 +36,7 @@ const emit = defineEmits<{dismiss: []}>()
       @click="dismissible && emit('dismiss')"
   >
     <slot name="icon">
-      <StatusIcon v-if="icon" :name="icon"/>
+      <BaseIcon v-if="icon" :name="icon"/>
     </slot>
     <span class="status-chip-text">{{ text }}</span>
     <button v-if="dismissible && dismissLabel" class="btn-action">{{ dismissLabel }}</button>
@@ -53,8 +53,8 @@ const emit = defineEmits<{dismiss: []}>()
   padding: 0.25rem 0.5rem;
   border-radius: var(--radius-sm);
   max-width: 300px;
-  color: var(--chip-fg);
-  background: var(--chip-bg);
+  color: var(--tone-fg);
+  background: var(--tone-bg);
 }
 
 .status-chip-text {
@@ -66,35 +66,15 @@ const emit = defineEmits<{dismiss: []}>()
   cursor: pointer;
 }
 
-.tone-success {
-  --chip-fg: var(--success);
-  --chip-bg: var(--success-bg);
-}
-
-.tone-warning {
-  --chip-fg: var(--warning);
-  --chip-bg: var(--warning-bg);
-}
-
-.tone-error {
-  --chip-fg: var(--error);
-  --chip-bg: var(--error-bg);
-}
-
-/* A cancel or a blocker is not a fault: muted, not red. */
-.tone-muted {
-  --chip-fg: var(--text-secondary);
-  --chip-bg: var(--surface-hover);
-}
-
+/* A cancel or a blocker is not a fault: muted, not red, yet still to be read. */
+.tone-muted,
 .tone-plain {
-  --chip-fg: var(--text-secondary);
-  --chip-bg: transparent;
+  --tone-fg: var(--text-secondary);
 }
 
+.tone-plain,
 .tone-primary {
-  --chip-fg: var(--primary);
-  --chip-bg: transparent;
+  --tone-bg: transparent;
 }
 
 /* Inherits the chip's click: a stray tap that stops a telescope does no harm. */

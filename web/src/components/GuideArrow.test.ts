@@ -12,7 +12,7 @@ type ArrowProps = InstanceType<typeof GuideArrow>['$props']
  * The arrow's props as the tables below spell them: the direction's fields and the image box,
  * flat. `frame` defaults to the box's size, as a canvas off the circular view takes the frame's.
  */
-type FlatProps = Partial<Pick<ClientPushDirection, 'angleDeg' | 'distanceDeg' | 'isClose' | 'directionHint' | 'stale'>> &
+type FlatProps = Partial<Pick<ClientPushDirection, 'angleDeg' | 'distanceDeg' | 'directionHint' | 'stale'>> &
     Omit<ArrowProps, 'direction' | 'bounds' | 'frame'> & {
         frame?: FrameSize
         imageLeft?: number
@@ -24,7 +24,6 @@ type FlatProps = Partial<Pick<ClientPushDirection, 'angleDeg' | 'distanceDeg' | 
 const DEFAULT_PROPS = {
     angleDeg: 0,
     distanceDeg: 10,
-    isClose: false,
     directionHint: 'N',
 } satisfies FlatProps
 
@@ -37,9 +36,9 @@ const IMAGE_PROPS = {
 
 /** Mounts from flat props, as the tables below spell them: direction and image box split out. */
 function mountArrow(propsOverrides: FlatProps = {}) {
-    const {angleDeg, distanceDeg, isClose, directionHint, stale = false, imageLeft, imageTop, imageWidth, imageHeight, frame, ...rest} =
+    const {angleDeg, distanceDeg, directionHint, stale = false, imageLeft, imageTop, imageWidth, imageHeight, frame, ...rest} =
         {...DEFAULT_PROPS, ...propsOverrides}
-    const direction: ClientPushDirection = {angleDeg, distanceDeg, isClose, directionHint, fovDeg: 0, solvedCamera: null, stale}
+    const direction: ClientPushDirection = {angleDeg, distanceDeg, directionHint, fovDeg: 0, solvedCamera: null, stale}
     const bounds = imageWidth !== undefined && imageHeight !== undefined
         ? {left: imageLeft ?? 0, top: imageTop ?? 0, width: imageWidth, height: imageHeight}
         : undefined
@@ -132,7 +131,7 @@ describe('GuideArrow', () => {
         })
 
         it('still says on target, which needs no orientation', () => {
-            const wrapper = mountArrow({...OTHER, distanceDeg: 0.05, isClose: true, directionHint: 'OK'})
+            const wrapper = mountArrow({...OTHER, distanceDeg: 0.05, directionHint: 'OK'})
 
             expect(wrapper.find('.on-target').exists()).toBe(true)
         })
@@ -216,7 +215,7 @@ describe('GuideArrow', () => {
         // a long solve centring the target showed its step nowhere.
         it('keeps On Target, marking a multi-step solve\'s step under its label', () => {
             for (const target of [{distanceDeg: 0.05}, {distanceDeg: 3, directionHint: 'OK' as const}]) {
-                const wrapper = mountArrow({...IMAGE_PROPS, ...target, isClose: true, solving: true, solveStage: STAGE})
+                const wrapper = mountArrow({...IMAGE_PROPS, ...target, solving: true, solveStage: STAGE})
                 const solve = wrapper.find('.on-target .on-target-caption .on-target-solve')
 
                 expect(wrapper.find('.on-target-label').text()).toBe('On Target')
@@ -228,7 +227,7 @@ describe('GuideArrow', () => {
         })
 
         it('leaves On Target bare for a single-step solve, and once the solve is over', () => {
-            const onTarget = {...IMAGE_PROPS, distanceDeg: 0.05, isClose: true, directionHint: 'OK' as const}
+            const onTarget = {...IMAGE_PROPS, distanceDeg: 0.05, directionHint: 'OK' as const}
             for (const props of [
                 {...onTarget, solving: true, solveStage: {...STAGE, attempt: 1, total: 1}},
                 {...onTarget, solving: true},
@@ -314,7 +313,6 @@ describe('GuideArrow', () => {
         it('renders on-target indicator when distance is very small', () => {
             const wrapper = mountArrow({
                 distanceDeg: 0.05,
-                isClose: true,
                 directionHint: 'OK',
             })
 
@@ -327,7 +325,6 @@ describe('GuideArrow', () => {
         it('renders on-target indicator when directionHint is OK', () => {
             const wrapper = mountArrow({
                 distanceDeg: 0.1,
-                isClose: true,
                 directionHint: 'OK',
             })
 
@@ -350,7 +347,6 @@ describe('GuideArrow', () => {
         it('does not render distance info when on target', () => {
             const wrapper = mountArrow({
                 distanceDeg: 0.05,
-                isClose: true,
                 directionHint: 'OK',
             })
 
@@ -380,13 +376,13 @@ describe('GuideArrow', () => {
     describe('distance formatting', () => {
         const distanceCases = [
             {distance: 5.5, expected: '5.5°', description: 'degrees when >= 1 degree'},
-            {distance: 0.5, expected: "30.0'", description: 'arcminutes when < 1 degree', isClose: true},
-            {distance: 0.25, expected: "15.0'", description: 'very small distance in arcminutes', isClose: true},
+            {distance: 0.5, expected: "30.0'", description: 'arcminutes when < 1 degree'},
+            {distance: 0.25, expected: "15.0'", description: 'very small distance in arcminutes'},
         ]
 
-        distanceCases.forEach(({distance, expected, description, isClose = false}) => {
+        distanceCases.forEach(({distance, expected, description}) => {
             it(`formats distance in ${description}`, () => {
-                const wrapper = mountArrow({distanceDeg: distance, isClose})
+                const wrapper = mountArrow({distanceDeg: distance})
                 expect(wrapper.find('.distance').text()).toBe(expected)
             })
         })
@@ -396,7 +392,7 @@ describe('GuideArrow', () => {
         const scalingImageProps = {imageWidth: 600, imageHeight: 400}
 
         it('renders smaller arrow for close distances', () => {
-            const wrapper = mountArrow({distanceDeg: 1, isClose: true, ...scalingImageProps})
+            const wrapper = mountArrow({distanceDeg: 1, ...scalingImageProps})
             expect(getSvgWidth(wrapper)).toBeLessThan(50)
         })
 
@@ -424,7 +420,6 @@ describe('GuideArrow', () => {
         it('respects minimum arrow size', () => {
             const wrapper = mountArrow({
                 distanceDeg: 1,
-                isClose: true,
                 imageWidth: 100,
                 imageHeight: 100,
             })
@@ -450,7 +445,6 @@ describe('GuideArrow', () => {
             const near = mountArrow({
                 distanceDeg: 0.3,
                 fovDeg: 4,
-                isClose: true,
                 ...proximityImageProps,
             })
             const far = mountArrow({
@@ -476,14 +470,14 @@ describe('GuideArrow', () => {
         })
 
         it('falls back to distance-based scaling when fovDeg is unknown', () => {
-            const small = mountArrow({distanceDeg: 1, isClose: true, ...proximityImageProps})
+            const small = mountArrow({distanceDeg: 1, ...proximityImageProps})
             const large = mountArrow({distanceDeg: 30, ...proximityImageProps})
             expect(getSvgWidth(small)).toBeLessThan(getSvgWidth(large))
         })
 
         it('does not grow with distance when the target stays near centre on a wide FOV', () => {
-            const a = mountArrow({distanceDeg: 0.3, fovDeg: 20, isClose: true, ...proximityImageProps})
-            const b = mountArrow({distanceDeg: 0.6, fovDeg: 40, isClose: true, ...proximityImageProps})
+            const a = mountArrow({distanceDeg: 0.3, fovDeg: 20, ...proximityImageProps})
+            const b = mountArrow({distanceDeg: 0.6, fovDeg: 40, ...proximityImageProps})
             // Both targets sit at ~1.5% of the screen — sizes should match even though
             // absolute distance doubles, because scaling is screen-relative.
             expect(getSvgWidth(a)).toBeCloseTo(getSvgWidth(b), 5)
@@ -494,7 +488,6 @@ describe('GuideArrow', () => {
             const nearCentre = mountArrow({
                 distanceDeg: 0.4,
                 fovDeg: 4,
-                isClose: true,
                 ...proximityImageProps,
             })
             // edgeProximity raw = 1.0 (at the on/off-screen threshold)
@@ -652,7 +645,7 @@ describe('GuideArrow', () => {
 
         screenSizeCases.forEach(({fovDeg, distanceDeg, shouldExist, expected, description}) => {
             it(description, () => {
-                const wrapper = mountArrow({fovDeg, distanceDeg, isClose: distanceDeg < 1})
+                const wrapper = mountArrow({fovDeg, distanceDeg})
                 const screenSize = wrapper.find('.screen-size')
 
                 expect(screenSize.exists()).toBe(shouldExist)

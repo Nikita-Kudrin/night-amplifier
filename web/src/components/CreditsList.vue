@@ -19,7 +19,7 @@ defineProps<{
         <li v-for="credit in group.credits" :key="credit.name" class="credit-card">
           <div class="credit-head">
             <a class="credit-name" :href="credit.url" target="_blank" rel="noopener noreferrer">{{ credit.name }}</a>
-            <span v-for="licence in credit.licences" :key="licence" class="credit-licence">{{ licence }}</span>
+            <span v-for="licence in credit.licences" :key="licence" class="pill tone-muted credit-licence">{{ licence }}</span>
           </div>
           <div class="credit-by">{{ credit.by }}</div>
           <div class="credit-use">{{ credit.used_for }}</div>
@@ -80,11 +80,7 @@ defineProps<{
 }
 
 .credit-licence {
-  font-size: var(--fs-sm);
-  color: var(--text-muted);
-  background: var(--surface-hover);
-  padding: 0.1rem 0.4rem;
-  border-radius: var(--radius-md);
+  font-size: var(--fs-xs);
 }
 
 .credit-by {

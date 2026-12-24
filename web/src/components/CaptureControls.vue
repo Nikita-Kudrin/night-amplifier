@@ -11,6 +11,7 @@ import {
   useCameras,
   useCapabilities,
   useMainCamera,
+  useSelectedCamera,
   useSelectedCameraId,
   useSelectedCameraRole,
   useSettings,
@@ -18,6 +19,7 @@ import {
 import {hardwareBlock} from '../composables/useCameraHardwareSettings'
 import type {HardwareEdit} from '../composables/useCameraHardwareSettings'
 import {useCaptureTarget} from '../composables/useCaptureTarget'
+import {errorMessage} from '../utils/errors'
 import {BaseAlert, BaseToggle, BaseInfoIcon, ButtonGroup, BaseProLock, BasePanel, BaseSlider} from './ui'
 import ExposureControl from './ExposureControl.vue'
 import {
@@ -67,6 +69,12 @@ const cameraSettings = computed(() => hardwareBlock(settings.value, settingsRole
 const exposureUs = ref(100000)
 const gain = ref(GAIN_LIMITS.default)
 
+const selectedEntry = useSelectedCamera()
+const gainRange = computed(() => {
+  const info = selectedEntry.value?.info
+  return info && info.max_gain > info.min_gain ? {min: info.min_gain, max: info.max_gain} : GAIN_LIMITS
+})
+
 const stackingTypes = ref<StackingTypeInfo[]>([])
 const selectedStackingType = ref<StackingType>(STACKING_TYPES.DEEP_SKY)
 const stackingEnabled = ref(DEFAULT_SETTINGS.stacking)
@@ -109,7 +117,7 @@ onMounted(async () => {
   try {
     stackingTypes.value = await getStackingTypes()
   } catch (e) {
-    setError(`Could not load the stacking types: ${e instanceof Error ? e.message : e}`)
+    setError(`Could not load the stacking types: ${errorMessage(e)}`)
   }
 })
 
@@ -257,7 +265,7 @@ const HELP = HELP_TEXTS
         </label>
         <select
             v-model="selectedStackingType"
-            class="select type-select"
+            class="select select-dense type-select"
             :disabled="isEditingGuide || isCapturing || isStopping"
             @change="applyStackingType"
         >
@@ -318,8 +326,8 @@ const HELP = HELP_TEXTS
           <BaseSlider
               :model-value="gain"
               label="Gain"
-              :min="GAIN_LIMITS.min"
-              :max="GAIN_LIMITS.max"
+              :min="gainRange.min"
+              :max="gainRange.max"
               :step="1"
               :disabled="showCometLock"
               :help="HELP.gain"
@@ -347,7 +355,7 @@ const HELP = HELP_TEXTS
           <select
               v-if="autoStretch && !planetary"
               v-model="stretchAggressiveness"
-              class="select aggressiveness-select"
+              class="select select-dense aggressiveness-select"
               :disabled="showCometLock"
               @change="applyStretchAggressiveness"
           >
@@ -393,17 +401,6 @@ const HELP = HELP_TEXTS
   display: flex;
   align-items: center;
   gap: 0.5rem;
-}
-
-.type-select {
-  width: 100%;
-  padding: 0.375rem 0.5rem;
-  font-size: var(--fs-md);
-}
-
-.type-select:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
 }
 
 .btn-capture {
@@ -460,8 +457,6 @@ const HELP = HELP_TEXTS
 
 .aggressiveness-select {
   flex: 1;
-  padding: 0.25rem 0.5rem;
-  font-size: var(--fs-sm);
 }
 
 .capture-header-row {

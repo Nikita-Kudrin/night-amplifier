@@ -8,24 +8,22 @@ import {useAutoFit} from '../composables/useAutoFit'
 import {useOverlayVisibility} from '../composables/useOverlayVisibility'
 import {useCometRoi} from '../composables/useCometRoi'
 import {useTimeouts} from '../composables/useTimeouts'
+import {useTransientMessage} from '../composables/useTransientMessage'
 import {isFitted, reframeForCrop, useCropFraming} from '../composables/useCropFraming'
 import {CAPTURE_STATES, FIT_MARGIN, isCaptureRunning, liveStreamEndpoint} from '../constants'
+import {errorMessage} from '../utils/errors'
 import {fitScale} from '../utils/viewGeometry'
 import GuideArrow from './GuideArrow.vue'
 import LiveViewControls from './LiveViewControls.vue'
 import LiveViewCometOverlay from './LiveViewCometOverlay.vue'
-import {useAppState} from '../composables/useAppState'
 import {
   useApplySettings,
   useCapabilities,
   useEventStreamContext,
-  useGuideCamera,
   useHasGuideCamera,
-  useMainCamera,
   useSettings,
 } from '../composables/appContext'
-import {useDisplayedFov, useDisplayedFrame, useOtherSolvedCamera} from '../composables/useDisplayedFov'
-import {useSolveIndicator} from '../composables/useSolveIndicator'
+import {useGuideOverlay} from '../composables/useGuideOverlay'
 import {setViewedCamera} from '../composables/api'
 import type {ScreenRect} from '../composables/useCometRoi'
 
@@ -37,12 +35,11 @@ const FIT_AFTER_LAYOUT_MS = 10
 
 const eventStream = useEventStreamContext()
 const settings = useSettings()
-const {setGlobalError} = useAppState()
 const {later} = useTimeouts()
 const {debugLogging} = useCapabilities()
+/** Why the last thing asked for here was refused, over the image it was asked from. */
+const {message: refusal, show: showRefusal, clear: clearRefusal} = useTransientMessage()
 const hasGuideCamera = useHasGuideCamera()
-const guideCamera = useGuideCamera()
-const mainCamera = useMainCamera()
 
 /**
  * The operator's Guide toggle, held by the server rather than this tab: the eyepiece
@@ -51,7 +48,12 @@ const mainCamera = useMainCamera()
  */
 const showGuide = computed(() => hasGuideCamera.value && eventStream?.viewedCamera.value === 'guide')
 
+function reportRefusal(e: unknown) {
+  showRefusal(errorMessage(e))
+}
+
 async function setShowGuide(show: boolean) {
+  clearRefusal()
   const revision = eventStream?.viewedCameraRevision.value
   try {
     const answer = await setViewedCamera(show ? 'guide' : 'main')
@@ -62,7 +64,7 @@ async function setShowGuide(show: boolean) {
       eventStream.viewedCamera.value = answer.camera
     }
   } catch (e) {
-    setGlobalError(e instanceof Error ? e.message : String(e))
+    reportRefusal(e)
   }
 }
 
@@ -72,21 +74,7 @@ const {connected, frameData, isJpeg, dimensions, fps, clearFrameData} = useImage
   endpoint: streamEndpoint,
 })
 
-/** The camera whose image is on screen right now. */
-const displayedCamera = computed(() =>
-    showGuide.value ? guideCamera.value : mainCamera.value
-)
-
-const pushDirection = computed(() => eventStream?.pushDirection.value ?? null)
-const displayedFovDeg = useDisplayedFov(displayedCamera, settings, pushDirection)
-const arrowCamera = useOtherSolvedCamera(displayedCamera, pushDirection, () => [mainCamera.value, guideCamera.value])
-const currentTarget = computed(() => eventStream?.currentTarget.value ?? null)
-const arrowFrame = useDisplayedFrame(dimensions, displayedCamera)
-const {solving, stage: solveStage} = useSolveIndicator(() => eventStream?.plateSolving.value ?? null)
-const gotoRun = computed(() => eventStream?.mount.value.run ?? null)
-// While a target's first solve or a slew runs there is no direction yet, only what goes on.
-const showGuideArrow = computed(() =>
-    currentTarget.value !== null && (pushDirection.value !== null || solving.value || gotoRun.value !== null))
+const {showArrow, arrowProps, troubleText} = useGuideOverlay({dimensions, showsGuide: showGuide})
 
 const containerRef = useTemplateRef<HTMLDivElement>('container')
 const canvasRef = useTemplateRef<HTMLCanvasElement>('canvas')
@@ -114,9 +102,6 @@ const {
   handleTouchMove: handleTouchMoveBase,
   handleTouchEnd: handleTouchEndBase,
   handleTouchCancel: handleTouchCancelBase,
-  zoomIn,
-  zoomOut,
-  resetView,
   fitToView: fitToViewBase,
   toggleFullscreen: toggleFullscreenBase,
   handleFullscreenChange,
@@ -152,14 +137,13 @@ const {
   handleMouseDown: handleRoiMouseDown,
   handleMouseMove: handleRoiMouseMove,
   handleMouseUp: handleRoiMouseUp,
-} = useCometRoi(settings, dimensions, canvasBounds, containerRef, {save: useApplySettings()})
+} = useCometRoi(settings, dimensions, canvasBounds, containerRef, {
+  save: useApplySettings(),
+  onError: reportRefusal,
+})
 
 const isCapturing = computed(() => isCaptureRunning(eventStream?.captureState.value ?? CAPTURE_STATES.IDLE))
 const hasFrame = computed(() => frameData.value !== null && dimensions.value.width > 0)
-const waitingText = computed(() => {
-  const trouble = eventStream?.cameraTrouble.value
-  return trouble && trouble.role === (showGuide.value ? 'guide' : 'main') ? trouble.text : 'Waiting for frames...'
-})
 
 // A new frame size resizes the canvas, which the arrow and the comet ROI follow.
 const {label: backendLabel} = useFrameRenderer({
@@ -395,7 +379,7 @@ onUnmounted(() => {
       </svg>
       <p v-if="!connected">Connecting to stream...</p>
       <p v-else-if="!isCapturing">Start capture to see live view</p>
-      <p v-else>{{ waitingText }}</p>
+      <p v-else>{{ troubleText ?? 'Waiting for frames...' }}</p>
     </div>
 
     <!-- Canvas for rendering (used for both LZ4 and JPEG paths) -->
@@ -403,15 +387,9 @@ onUnmounted(() => {
 
     <!-- Guide arrow -->
     <GuideArrow
-        v-if="showGuideArrow"
-        :direction="pushDirection"
-        :frame="arrowFrame"
+        v-if="showArrow"
+        v-bind="arrowProps"
         :bounds="canvasBounds"
-        :fov-deg="displayedFovDeg"
-        :other-camera="arrowCamera"
-        :solving="solving"
-        :solve-stage="solveStage"
-        :goto="gotoRun"
     />
 
     <!-- Comet ROI Overlay -->
@@ -431,7 +409,6 @@ onUnmounted(() => {
     <LiveViewControls
         class="overlay-fade"
         :class="{ 'overlay-hidden': !overlayVisible }"
-        :scale="scale"
         :fps="fps"
         :backend-label="backendLabel"
         :debug-logging="debugLogging"
@@ -442,14 +419,13 @@ onUnmounted(() => {
         :has-guide-camera="hasGuideCamera"
         :show-guide="showGuide"
         @update:show-guide="setShowGuide"
-        @zoom-in="zoomIn"
-        @zoom-out="zoomOut"
         @fit-to-view="fitToView"
-        @reset-view="resetView"
         @toggle-fullscreen="toggleFullscreen"
         @start-comet-roi-selection="startCometRoiSelection"
     />
 
+    <!-- Outside the overlay's fade: it answers a press the observer just made. -->
+    <div v-if="refusal" class="hud-chip refusal" role="alert">{{ refusal }}</div>
 
     <!-- Connection status -->
     <div
@@ -504,6 +480,20 @@ onUnmounted(() => {
   transform-origin: center center;
   transition: none;
   image-rendering: high-quality;
+}
+
+.refusal {
+  position: absolute;
+  top: 1rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: var(--z-hud-top);
+  width: max-content;
+  max-width: calc(100% - 2rem);
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--error-border);
+  color: var(--error);
+  font-size: var(--fs-base);
 }
 
 .connection-status {

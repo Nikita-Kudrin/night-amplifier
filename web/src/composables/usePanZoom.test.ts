@@ -4,15 +4,13 @@ import type {PanZoomOptions, View} from './usePanZoom'
 
 // Mock ZOOM_LIMITS
 vi.mock('../constants', () => ({
+    MIN_PINCH_SPREAD_PX: 10,
     FIT_MARGIN: 0.95,
     ZOOM_LIMITS: {
         minOfFit: 0.5,
         max: 10,
-        minPinchSpreadPx: 10,
         wheelZoomIn: 1.1,
         wheelZoomOut: 0.9,
-        zoomInFactor: 1.25,
-        zoomOutFactor: 0.8,
     },
 }))
 
@@ -259,40 +257,6 @@ describe('usePanZoom', () => {
         })
     })
 
-    describe('zoomIn', () => {
-        it('increases scale by zoom factor', () => {
-            panZoom.zoomIn()
-
-            expect(panZoom.scale.value).toBeCloseTo(1.25)
-        })
-    })
-
-    describe('zoomOut', () => {
-        it('decreases scale by zoom factor', () => {
-            panZoom.zoomOut()
-
-            expect(panZoom.scale.value).toBeCloseTo(0.8)
-        })
-    })
-
-    describe('resetView', () => {
-        it('resets scale to 1', () => {
-            panZoom.scale.value = 2
-
-            panZoom.resetView()
-
-            expect(panZoom.scale.value).toBe(1)
-        })
-
-        it('resets position to origin', () => {
-            panZoom.position.value = {x: 100, y: 200}
-
-            panZoom.resetView()
-
-            expect(panZoom.position.value).toEqual({x: 0, y: 0})
-        })
-    })
-
     describe('fitToView', () => {
         it('calculates scale to fit container', () => {
             const containerRect = {width: 800, height: 600}
@@ -365,14 +329,11 @@ describe('usePanZoom', () => {
             expect(view.scale.value).toBeCloseTo(PHONE_FIT / 2)
         })
 
-        it('zoom out and the wheel shrink a fitted image rather than enlarging it', () => {
+        it('the wheel shrinks a fitted image rather than enlarging it', () => {
             const view = atFit(PHONE_FIT)
 
-            view.zoomOut()
-            expect(view.scale.value).toBeCloseTo(PHONE_FIT * 0.8)
-
             view.handleWheel(wheel(100))
-            expect(view.scale.value).toBeCloseTo(PHONE_FIT * 0.8 * 0.9)
+            expect(view.scale.value).toBeCloseTo(PHONE_FIT * 0.9)
         })
 
         it('a fit above the maximum is still reachable without a jump', () => {
@@ -487,12 +448,12 @@ describe('usePanZoom', () => {
             expect(view.scale.value).toBeCloseTo(0.24)
         })
 
-        it('fingers that never part leave a finite view a button can still zoom', () => {
+        it('fingers that never part leave a finite view the wheel can still zoom', () => {
             const view = usePanZoom({fitScale: () => 0.12})
             view.scale.value = 0.12
             view.handleTouchStart(touches([100, 100], [100, 100]))
             view.handleTouchMove(touches([100, 100], [100, 100]))
-            view.zoomIn()
+            view.handleWheel(wheel(-100))
 
             expect(Number.isFinite(view.scale.value)).toBe(true)
             expect(Number.isFinite(view.position.value.x)).toBe(true)
@@ -506,35 +467,6 @@ describe('usePanZoom', () => {
             expect(view.scale.value).toBe(1)
             expect(view.position.value).toEqual({x: 0, y: 0})
             expect(event.preventDefault).toHaveBeenCalled()
-        })
-    })
-
-    describe('the zoom buttons', () => {
-        const centre = {x: 200, y: 150}
-
-        it('keep what is in the middle of the view there, panned or not', () => {
-            const view = usePanZoom({fitScale: () => 1, viewCentre: () => centre})
-            view.position.value = {x: 120, y: -60}
-            const before = imagePointAt({scale: 1, position: view.position.value}, centre, centre)
-
-            view.zoomIn()
-            const zoomed = imagePointAt({scale: view.scale.value, position: view.position.value}, centre, centre)
-            view.zoomOut()
-            const back = imagePointAt({scale: view.scale.value, position: view.position.value}, centre, centre)
-
-            expect(view.scale.value).toBeCloseTo(1)
-            for (const after of [zoomed, back]) {
-                expect(after.x).toBeCloseTo(before.x)
-                expect(after.y).toBeCloseTo(before.y)
-            }
-        })
-
-        it('zoom about the canvas centre without a view centre', () => {
-            const view = usePanZoom({fitScale: () => 1})
-            view.position.value = {x: 120, y: -60}
-            view.zoomIn()
-
-            expect(view.position.value).toEqual({x: 120, y: -60})
         })
     })
 

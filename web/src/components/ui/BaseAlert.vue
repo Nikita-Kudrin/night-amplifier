@@ -14,7 +14,7 @@ const emit = defineEmits<{dismiss: []}>()
 </script>
 
 <template>
-  <div class="alert" :class="[`alert-${type}`, {bordered}]">
+  <div class="alert" :class="[`alert-${type}`, `tone-${type === 'info' ? 'primary' : type}`, {bordered}]">
     <slot/>
     <button v-if="dismissible" class="btn-close" @click="emit('dismiss')">&times;</button>
   </div>
@@ -32,37 +32,14 @@ const emit = defineEmits<{dismiss: []}>()
   margin-bottom: 0.375rem;
   font-size: var(--fs-sm);
   gap: 0.5rem;
-}
-
-.alert-error {
-  background: var(--error-bg);
-  color: var(--error);
-  border-color: var(--error-border);
-}
-
-.alert-warning {
-  background: var(--warning-bg);
-  color: var(--warning);
-  border-color: var(--warning-border);
-}
-
-.alert-info {
-  background: var(--primary-bg);
-  color: var(--primary);
-  border-color: var(--primary-border);
-}
-
-.alert-success {
-  background: var(--success-bg);
-  color: var(--success);
-  border-color: var(--success-border);
+  color: var(--tone-fg);
+  background: var(--tone-bg);
 }
 
 .alert.bordered {
   padding: 0.75rem 1rem;
   margin-bottom: 0;
-  border-width: 1px;
-  border-style: solid;
+  border: 1px solid var(--tone-border);
   border-radius: var(--radius-md);
   font-size: var(--fs-base);
 }

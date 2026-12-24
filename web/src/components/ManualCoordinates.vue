@@ -25,8 +25,8 @@ async function setTarget() {
 </script>
 
 <template>
-  <div class="section manual-coords-section">
-    <div class="manual-coords-header">
+  <div class="manual-coords-section">
+    <div class="eyebrow-row">
       <h3 class="eyebrow">Manual Coordinates</h3>
       <BaseToggle :model-value="enabled" size="small" @update:model-value="enabled = $event"/>
     </div>
@@ -64,15 +64,8 @@ async function setTarget() {
 </template>
 
 <style scoped>
-.manual-coords-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 0.375rem;
-}
-
-.manual-coords-header .eyebrow {
-  margin-bottom: 0;
+.manual-coords-section {
+  margin-top: 0.25rem;
 }
 
 .manual-coords-content {
@@ -98,8 +91,7 @@ async function setTarget() {
 }
 
 .coord-input {
-  padding: 0.375rem;
-  font-family: monospace;
+  font-family: var(--font-mono);
 }
 
 .coord-input::placeholder {

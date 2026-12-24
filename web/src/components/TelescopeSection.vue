@@ -17,7 +17,7 @@ import type {MountDevice, MountPort} from '../composables/api.types'
 import {useApplySettings, useEventStreamContext, useSettings} from '../composables/appContext'
 import {HELP_TEXTS, MIN_ALTITUDE_LIMITS} from '../constants'
 import {parseHostPort} from '../utils/hostPort'
-import {BaseAlert, BaseInfoIcon, BaseSpinner, BaseToggle} from './ui'
+import {BaseAlert, BaseInfoIcon, BaseSpinner, BaseToggle, NumberField} from './ui'
 
 const eventStream = useEventStreamContext()
 if (!eventStream) throw new Error('TelescopeSection needs the provided event stream')
@@ -103,22 +103,16 @@ function saveSync(on: boolean) {
   return withErrorHandling(() => applySettings({mount_sync: on}))
 }
 
-function saveMinAltitude(event: Event) {
-  const input = event.target as HTMLInputElement
-  const value = input.valueAsNumber
-  if (Number.isNaN(value)) {
-    input.value = String(minAltitude.value)
-    return undefined
-  }
+function saveMinAltitude(value: number) {
   return withErrorHandling(() => applySettings({mount_min_altitude_deg: value}))
 }
 </script>
 
 <template>
   <div class="telescope-section" data-test="telescope">
-    <div class="telescope-header">
+    <div class="eyebrow-row">
       <h3 class="eyebrow">Telescope <BaseInfoIcon :message="HELP_TEXTS.telescope_mount"/></h3>
-      <span v-if="linkText" class="link-state">{{ linkText }}</span>
+      <span v-if="linkText" class="note">{{ linkText }}</span>
     </div>
 
     <BaseAlert v-if="error" type="error" @dismiss="clearError">{{ error }}</BaseAlert>
@@ -136,11 +130,11 @@ function saveMinAltitude(event: Event) {
       </ul>
 
       <form v-if="unreached && !busy" class="telescope-port" @submit.prevent="tryPort">
-        <p class="telescope-note">
+        <p class="note">
           How is {{ unreached }} connected? <BaseInfoIcon :message="HELP_TEXTS.telescope_port"/>
         </p>
         <div class="telescope-row">
-          <select v-model="portKind" class="input input-dense port-kind" aria-label="Connection">
+          <select v-model="portKind" class="select select-dense port-kind" aria-label="Connection">
             <option value="serial">USB</option>
             <option value="network">Network</option>
           </select>
@@ -170,10 +164,10 @@ function saveMinAltitude(event: Event) {
         <button class="btn btn-sm btn-danger" :disabled="busy" @click="whileBusy(disconnectTelescope)">Disconnect</button>
       </div>
 
-      <p v-if="connected && !mount.can_slew" class="telescope-note">
+      <p v-if="connected && !mount.can_slew" class="note">
         It reports where it points but cannot move itself: follow the arrow.
       </p>
-      <p v-if="mount.notice" class="telescope-note telescope-notice" role="status">{{ mount.notice }}</p>
+      <p v-if="mount.notice" class="note telescope-notice" role="status">{{ mount.notice }}</p>
 
       <form v-if="connected && mount.needs_site" class="telescope-site" @submit.prevent="saveSite">
         <div class="telescope-row">
@@ -197,11 +191,10 @@ function saveMinAltitude(event: Event) {
         </div>
         <label class="telescope-row">
           <span class="telescope-option">Lowest target <BaseInfoIcon :message="HELP_TEXTS.telescope_min_altitude"/></span>
-          <span class="min-altitude">
-            <input
-                class="input input-dense" type="number" :min="MIN_ALTITUDE_LIMITS.min" :max="MIN_ALTITUDE_LIMITS.max"
-                :step="MIN_ALTITUDE_LIMITS.step"
-                :value="minAltitude" @change="saveMinAltitude"
+          <span class="input-with-unit min-altitude">
+            <NumberField
+                class="input input-dense" :min="MIN_ALTITUDE_LIMITS.min" :max="MIN_ALTITUDE_LIMITS.max"
+                :step="MIN_ALTITUDE_LIMITS.step" :model-value="minAltitude" :commit="saveMinAltitude"
             />
             <span class="input-unit">°</span>
           </span>
@@ -218,27 +211,10 @@ function saveMinAltitude(event: Event) {
   gap: 0.375rem;
 }
 
-.telescope-header,
 .telescope-row {
   display: flex;
   align-items: center;
   gap: 0.375rem;
-}
-
-.telescope-header .eyebrow {
-  flex: 1;
-  margin-bottom: 0;
-}
-
-.link-state,
-.telescope-note {
-  font-size: var(--fs-xs);
-  color: var(--text-secondary);
-}
-
-.telescope-note,
-.telescope-list {
-  margin: 0;
 }
 
 .telescope-notice {
@@ -249,6 +225,7 @@ function saveMinAltitude(event: Event) {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
@@ -284,14 +261,6 @@ function saveMinAltitude(event: Event) {
 }
 
 .telescope-row .min-altitude {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
   flex: 0 0 5rem;
-}
-
-.input-unit {
-  font-size: var(--fs-sm);
-  color: var(--text-secondary);
 }
 </style>

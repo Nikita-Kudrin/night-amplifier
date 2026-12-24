@@ -2,6 +2,7 @@ import {ref, toValue} from 'vue'
 import type {MaybeRefOrGetter} from 'vue'
 import {tryOnScopeDispose} from './lifecycle'
 import {WS_RECONNECT} from '../constants'
+import {errorMessage} from '../utils/errors'
 
 /** Sent closing a socket that answered nothing for its liveness window: `CLOSE_UNRESPONSIVE` on the server. */
 export const WS_CLOSE_UNRESPONSIVE = 4000
@@ -126,7 +127,7 @@ export function useWebSocket<Data extends SocketData = SocketData>(
                 if (handled instanceof Promise) handled.catch((e: unknown) => console.error('Socket message handler failed:', e))
             }
         } catch (e) {
-            error.value = e instanceof Error ? e.message : String(e)
+            error.value = errorMessage(e)
             if (reconnect) {
                 scheduleReconnect()
             }

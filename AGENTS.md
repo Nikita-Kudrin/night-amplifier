@@ -309,9 +309,11 @@ which may narrow but never widen it (`constants/serverSettings.test.ts`), and ta
 (`ClampedPath`); constants live by domain behind `constants/index.ts`, help copy per panel in `constants/help/`. A settings panel section is its own component that
 mirrors its keys of the panel's `settingsMirror` (`useSectionMirror`, which leaves keys edited but not yet sent out
 of syncs) and emits `apply(key, value)`; one that must await the save takes it as a prop. The server replaces the
-`eyepiece` group whole and two sections edit it, so they emit only changed fields and the panel (`applyEyepiece`)
-sends them over its copy — a section's stale copy reverted the other's typed screen size. An emptied number field
-sends nothing and reads its last value again (`''` was a 422, `Number('')` a 0). Only a typed number debounces (`SETTINGS_DEBOUNCE_MS`); a slider release or a
+`WHOLE_GROUPS` (`eyepiece`, `denoise`, …) whole, so a section emits only the fields it changed and the panel
+(`useGroupWrites`) sends them over its copy, fields still in flight laid over any answer: an earlier write's answer
+once took a later edit back out, and the next write reverted it on the server. An emptied number field
+sends nothing and reads its last value again (`''` was a 422, `Number('')` a 0); `ui/NumberField` also shows the value
+in force once a save settles, since a value the server clamped back redraws nothing by itself. Only a typed number debounces (`SETTINGS_DEBOUNCE_MS`); a slider release or a
 select sends at once. Cooler, dew heater and binning save through `useCameraHardwareSettings`, which names `camera_role` (binning
 without it rebinned the imaging camera while the guide was selected).
 **Debounce through `useDebouncedCall`**, which flushes on unmount: Vue drops an `emit` from an unmounted component,
@@ -336,17 +338,18 @@ with none selected, names the profile it edits), and a debounced edit is bound t
 re-imported module names the same keys), read through one accessor per key in `appContext.ts` (`useSettings()`,
 `useCapabilities()`, `useSelectedCamera()`, …), each with its one default — a script-side read of the provided readonly
 ref once locked comet stacking for every Pro user. Tests provide by name: `mountWithDefaults`, or `contextProvides({…})`
-in a mount's `global.provide`. `api.ts` rejects with an `ApiError` carrying the HTTP status; a caller to whom a
-Pro feature is optional uses `ignoreProOnly`, never a bare `catch {}`. Formatters, coordinates (rounded *before*
+in a mount's `global.provide`. `globalError` replaces the whole page, so only a failed first load sets it; a request
+the live view was refused is reported over the image (`useTransientMessage`). `api.ts` rejects with an `ApiError`
+carrying the HTTP status; a caller to whom a Pro feature is optional uses `ignoreProOnly`, never a bare `catch {}`. Formatters, coordinates (rounded *before*
 splitting), FOV (`2·atan`, as Pro's solver) and view geometry live in `utils/`. Styles take tokens from `main.css`
 `:root` (colour, type scale, radii, z-order, shadows) and its shared classes; `src/styles.test.ts` fails an undefined,
 self-referencing or fallback `var()` and any colour literal outside `:root` (an undefined `--danger` once blanked nine
-components' error icons). A `.btn-x.active` rule needs its `:hover:not(:disabled)` twin (the test checks): a touch
-screen leaves `.btn:hover` stuck on the tapped button, which hid the Settings and Push-To tabs' active colour. Test helpers live in `src/test/`: `mockApi` (an override of the wrong shape does not compile), fixtures typed by `api.types.ts`,
+components' error icons). A pressed button is `button.btn.active` in `main.css`, never a rule of its own (the
+test checks): a touch screen leaves `.btn:hover` stuck on the tapped button, which hid each copy's active colour. Test helpers live in `src/test/`: `mockApi` (an override of the wrong shape does not compile), fixtures typed by `api.types.ts`,
 `createEventStreamStub` held to `useEventStream` and `serverEvent(type, fields)` typed by `api.events.ts` and
 complete (its fields over the event's required ones, a nullable one `null`: a handler reads them without a fallback),
-`settings(overrides)` (a partial group over its default; the panel's `settingsMirror` is a plain copy), `mountWithDefaults`, `stubFetch`, `renderStubs` (canvas contexts as a
-browser hands them out); tests sit beside their source (`X.test.ts`, `X.<aspect>.test.ts`). Wire enums the UI
+`settings(overrides)` (a partial group over its default; the panel's `settingsMirror` is a plain copy), `mountWithDefaults`, `stubFetch`, `viewMocks` and `liveView` (the image views' stream and
+renderers), `renderStubs` (canvas contexts as a browser hands them out); tests sit beside their source (`X.test.ts`, `X.<aspect>.test.ts`). Wire enums the UI
 spells (`CAMERA_PHASES`, `STACKING_TYPES`) are constants held to its `*_VALUES`. A wire value the UI compares
 against is a Rust enum, never a `String` (`DirectionHint`, `CaptureStatus.state`, an install event's `stage_id`);
 the server sends no display text the UI does not show.

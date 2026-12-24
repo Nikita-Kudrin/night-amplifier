@@ -7,8 +7,8 @@ import {BINNING_OPTIONS} from '../../constants/capture'
 import {WEIGHTING_PRESET_OPTIONS} from '../../constants/stacking'
 import type {WeightingPreset} from '../../composables/api.types'
 import {BaseSplitButton, ButtonGroup, SettingSelect} from './index'
-import type {BaseAlert, BaseInfoIcon, BaseSpinner, BaseToggle, InstallStatusList} from './index'
-import StatusIcon from './StatusIcon.vue'
+import type {BaseAlert, BaseInfoIcon, BaseSpinner, BaseToggle} from './index'
+import BaseIcon from './BaseIcon.vue'
 
 type Props<C> = NonNullable<ComponentMountingOptions<C>['props']>
 
@@ -19,16 +19,15 @@ describe('ui prop types', () => {
         expectTypeOf<Props<typeof BaseSpinner>['size']>().toEqualTypeOf<'xs' | 'sm' | 'md' | 'lg' | undefined>()
         expectTypeOf<Props<typeof BaseToggle>['size']>().toEqualTypeOf<'small' | 'normal' | undefined>()
         expectTypeOf<Props<typeof BaseSplitButton>['variant']>().toEqualTypeOf<'primary' | 'secondary' | 'danger' | undefined>()
-        expectTypeOf<Props<typeof InstallStatusList>['size']>().toEqualTypeOf<'sm' | 'md' | undefined>()
 
         // @ts-expect-error -- no 'ghost' button
         expect(mount(BaseSplitButton, {props: {label: 'Connect', variant: 'ghost'}}).exists()).toBe(true)
     })
 
-    it('names a status icon only by a shape it has', () => {
-        expectTypeOf<'camera'>().toExtend<Props<typeof StatusIcon>['name']>()
+    it('names an icon only by a shape it has', () => {
+        expectTypeOf<'camera'>().toExtend<Props<typeof BaseIcon>['name']>()
         // @ts-expect-error -- no 'satellite' icon
-        expect(mount(StatusIcon, {props: {name: 'satellite'}}).exists()).toBe(true)
+        expect(mount(BaseIcon, {props: {name: 'satellite'}}).exists()).toBe(true)
     })
 
     // A template infers a generic component's `T` by calling it with the props; so do these,

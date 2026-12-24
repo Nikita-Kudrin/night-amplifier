@@ -1,6 +1,8 @@
 import {ref, computed} from 'vue'
-import {EYEPIECE_ZOOM} from '../constants'
-import {clamp, touchCenter, touchDistance} from '../utils/viewGeometry'
+import {EYEPIECE_ZOOM, MIN_PINCH_SPREAD_PX} from '../constants'
+import {createPinch} from '../utils/pinch'
+import {clamp, touchCenter, zoomedOffset} from '../utils/viewGeometry'
+import type {Point} from '../utils/viewGeometry'
 import type {GestureTouches, TouchGesture} from './usePanZoom'
 
 const zoomed = (value: number) => clamp(value, 1, EYEPIECE_ZOOM.max)
@@ -16,11 +18,9 @@ export function useEyepieceZoom(enabled: () => boolean) {
     const scale = ref(1)
     const panX = ref(0)
     const panY = ref(0)
-    const isPinching = ref(false)
+    const pinch = createPinch(MIN_PINCH_SPREAD_PX, () => ({scale: scale.value, x: panX.value, y: panY.value}))
 
-    // Where the current gesture started.
-    let initialDist = 0
-    let initialScale = 1
+    // Where the one-finger pan started.
     let initialCx = 0
     let initialCy = 0
     let initialPanX = 0
@@ -41,7 +41,7 @@ export function useEyepieceZoom(enabled: () => boolean) {
         return {x: clamp(x, minX, 0), y: clamp(y, minY, 0)}
     }
 
-    function setView(x: number, y: number, s: number) {
+    function setView({x, y}: Point, s: number) {
         const clamped = clampPan(x, y, s)
         panX.value = clamped.x
         panY.value = clamped.y
@@ -54,7 +54,7 @@ export function useEyepieceZoom(enabled: () => boolean) {
         panY.value = 0
     }
 
-    function anchorGesture(touches: GestureTouches) {
+    function anchorPan(touches: GestureTouches) {
         const center = touchCenter(touches)
         initialCx = center.x
         initialCy = center.y
@@ -69,55 +69,43 @@ export function useEyepieceZoom(enabled: () => boolean) {
         const newScale = zoomed(oldScale - e.deltaY * EYEPIECE_ZOOM.wheelSensitivity)
         if (newScale === oldScale) return
 
-        const cx = e.clientX
-        const cy = e.clientY
-        setView(
-            cx - (cx - panX.value) * (newScale / oldScale),
-            cy - (cy - panY.value) * (newScale / oldScale),
-            newScale
-        )
+        const pointer = {x: e.clientX, y: e.clientY}
+        setView(zoomedOffset({x: panX.value, y: panY.value}, newScale / oldScale, pointer), newScale)
     }
 
     function touchStart(e: TouchGesture) {
         if (!enabled()) return
         if (e.touches.length === 2) {
-            isPinching.value = true
-            initialDist = touchDistance(e.touches)
-            initialScale = scale.value
-            anchorGesture(e.touches)
+            pinch.start(e.touches)
         } else if (e.touches.length === 1 && scale.value > 1) {
-            anchorGesture(e.touches)
+            anchorPan(e.touches)
         }
     }
 
     function touchMove(e: TouchGesture) {
         if (!enabled()) return
-        if (e.touches.length === 2 && isPinching.value) {
-            const newScale = zoomed(initialScale * (touchDistance(e.touches) / initialDist))
+        if (e.touches.length === 2) {
+            const move = pinch.move(e.touches)
+            if (!move) return
+            const {ratio, from, to, view} = move
+            const newScale = zoomed(view.scale * ratio)
+            setView(zoomedOffset(view, newScale / view.scale, from, to), newScale)
+        } else if (e.touches.length === 1 && scale.value > 1) {
             const center = touchCenter(e.touches)
-            setView(
-                center.x - (initialCx - initialPanX) * (newScale / initialScale),
-                center.y - (initialCy - initialPanY) * (newScale / initialScale),
-                newScale
-            )
-        } else if (e.touches.length === 1 && scale.value > 1 && !isPinching.value) {
-            const center = touchCenter(e.touches)
-            setView(initialPanX + center.x - initialCx, initialPanY + center.y - initialCy, scale.value)
+            setView({x: initialPanX + center.x - initialCx, y: initialPanY + center.y - initialCy}, scale.value)
         }
     }
 
     /** A pinch that drops to one finger carries on as a pan from where it is now. */
     function touchEnd(e: TouchGesture) {
-        if (e.touches.length < 2) {
-            isPinching.value = false
-        }
+        pinch.end()
         if (e.touches.length === 1 && scale.value > 1) {
-            anchorGesture(e.touches)
+            anchorPan(e.touches)
         }
     }
 
     function touchCancel() {
-        isPinching.value = false
+        pinch.end()
     }
 
     return {scale, style, reset, wheel, touchStart, touchMove, touchEnd, touchCancel}

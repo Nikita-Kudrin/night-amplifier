@@ -2,13 +2,15 @@
 /**
  * Settings: one section component per group, each mirroring its keys of `localSettings`
  * and emitting `apply(key, value)`. The panel owns the one save path and error banner, and
- * is the one writer of the `eyepiece` group (`applyEyepiece`). `ResetSettings` comes last.
+ * is the one writer of the groups the server replaces whole (`useGroupWrites`).
+ * `ResetSettings` comes last.
  */
 import {ref, watch, computed} from 'vue'
 import {useError} from '../composables/useError'
 import {useApplySettings, useCapabilities, useHasGuideCamera, useSettings} from '../composables/appContext'
-import {settingsMirror} from '../utils/settings'
-import type {EyepieceFields, SettingApply, SettingKey} from '../utils/settings'
+import {useGroupWrites} from '../composables/useGroupWrites'
+import {isGroupApply, settingsMirror} from '../utils/settings'
+import type {SettingApply, SettingKey} from '../utils/settings'
 import {STACKING_TYPES} from '../constants'
 import {BasePanel, BaseAlert} from './ui'
 import AdvancedSettings from './AdvancedSettings.vue'
@@ -51,42 +53,21 @@ const stackingType = computed(() => settings.value?.stacking_type ?? STACKING_TY
 
 const localSettings = ref(settingsMirror(null))
 
-/** `eyepiece` fields posted and not yet answered (see `applyEyepiece`). */
-let eyepieceInFlight: EyepieceFields = {}
-let eyepieceWrites = 0
-
-watch(
-    settings,
-    (newSettings) => {
-      if (!newSettings) return
-      const mirror = settingsMirror(newSettings)
-      Object.assign(mirror.eyepiece, eyepieceInFlight)
-      localSettings.value = mirror
-    },
-    {immediate: true}
-)
-
 async function applySetting(patch: UpdateSettingsRequest) {
   await withErrorHandling(async () => {
     await applySettings(patch)
   })
 }
 
-/**
- * The server replaces the `eyepiece` group whole, and two sections edit it (Eyepiece its
- * layout and screen, Processing its tone). Each hands over only the fields it changed, sent
- * over the panel's copy: a section's own stale copy reverted the other's field. Fields still
- * in flight are laid over any answer adopted meanwhile, which an earlier write may predate.
- */
-function applyEyepiece(fields: EyepieceFields) {
-  const eyepiece = {...localSettings.value.eyepiece, ...fields}
-  localSettings.value.eyepiece = eyepiece
-  Object.assign(eyepieceInFlight, fields)
-  eyepieceWrites++
-  return applySetting({eyepiece: {...eyepiece}}).finally(() => {
-    if (--eyepieceWrites === 0) eyepieceInFlight = {}
-  })
-}
+const groups = useGroupWrites(localSettings, applySetting)
+
+watch(
+    settings,
+    (newSettings) => {
+      if (newSettings) localSettings.value = groups.overlay(settingsMirror(newSettings))
+    },
+    {immediate: true}
+)
 
 /** The panel's own copy of one setting, set to the value a section sent with its key. */
 function keepLocal<K extends SettingKey>(key: K, value: Settings[K]) {
@@ -102,8 +83,9 @@ function applyIndi(patch: IndiPatch) {
 }
 
 /** Persist a setting a section edited, keeping the panel's own copy in step. */
-function applyGroup(...[key, value]: SettingApply) {
-  if (key === 'eyepiece') return applyEyepiece(value)
+function applyGroup(...args: SettingApply) {
+  if (isGroupApply(args)) return groups.write(...args)
+  const [key, value] = args
   keepLocal(key, value)
   return applySetting({[key]: value})
 }
@@ -120,10 +102,7 @@ function applyGroup(...[key, value]: SettingApply) {
     <DaylightBalanceStatus/>
 
     <ImageQualitySettings
-        :sensor-correction="localSettings.sensor_correction"
-        :denoise="localSettings.denoise"
-        :preview-resolution="localSettings.preview_resolution"
-        :streaming-resolution="localSettings.streaming_resolution"
+        :settings="localSettings"
         :focus-mode="focusMode"
         :denoise-available="denoiseAvailable"
         :ai-denoise-available="aiDenoiseAvailable"
@@ -149,13 +128,8 @@ function applyGroup(...[key, value]: SettingApply) {
 
     <StackingSettings
         v-if="localSettings.stacking"
-        :weighting-preset="localSettings.weighting_preset"
-        :rejection-method="localSettings.rejection_method"
-        :rejection-sigma="localSettings.rejection_sigma"
-        :planetary-auto-tracking="localSettings.planetary_auto_tracking"
-        :planetary-multi-point-alignment="localSettings.planetary_multi_point_alignment"
+        :settings="localSettings"
         :planetary="stackingType === STACKING_TYPES.PLANETARY"
-        :auto-crop="localSettings.auto_crop"
         :deep-sky="stackingType === STACKING_TYPES.DEEP_SKY"
         :advanced-rejection-available="advancedRejection"
         :advanced-planetary-available="advancedPlanetary"

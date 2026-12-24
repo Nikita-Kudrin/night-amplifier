@@ -67,7 +67,7 @@ function formatPower(v: number) {
         @change="handlePowerChange"
     >
       <template #label-left>
-        <span class="pill pill-status" :class="liveStatus?.dew_heater_on ? 'pill-success' : 'pill-muted'">
+        <span class="pill pill-status" :class="liveStatus?.dew_heater_on ? 'tone-success' : 'tone-muted'">
           {{ liveStatus?.dew_heater_on ? 'On' : 'Off' }}
         </span>
       </template>

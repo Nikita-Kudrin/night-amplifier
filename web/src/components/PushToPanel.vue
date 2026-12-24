@@ -5,7 +5,7 @@ import {usePushToTarget} from '../composables/usePushToTarget'
 import {useCapabilities, useEventStreamContext, useSelectedCamera} from '../composables/appContext'
 import {formatDec, formatRA} from '../utils/coordinates'
 import {fovWarning as warnOnFov} from '../utils/fovWarning'
-import {BaseAlert, BaseProLock, BaseInfoIcon, BasePanel, CollapseToggle} from './ui'
+import {BaseAlert, BaseIcon, BaseProLock, BaseInfoIcon, BasePanel, CollapseToggle} from './ui'
 import AstapInstallOverlay from './AstapInstallOverlay.vue'
 import CatalogSearch from './CatalogSearch.vue'
 import {HELP_TEXTS, PRO_UPGRADE_URL} from '../constants'
@@ -114,11 +114,7 @@ onMounted(fetchAstapStatus)
           :title="`FOV warning: ${fovWarning.current_fov} vs ${fovWarning.database_id} database`"
           @click.stop="showFovWarning = !showFovWarning"
       >
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
-          <line x1="12" y1="9" x2="12" y2="13"/>
-          <line x1="12" y1="17" x2="12.01" y2="17"/>
-        </svg>
+        <BaseIcon name="warning" :size="16"/>
       </button>
 
       <BaseInfoIcon
@@ -153,10 +149,10 @@ onMounted(fetchAstapStatus)
       <TelescopeSection v-if="gotoMount"/>
 
       <!-- Current Target Display -->
-      <div v-if="currentTarget" class="current-target">
+      <div v-if="currentTarget" class="inset inset-accent current-target">
         <div class="target-header">
           <span class="target-label">Target:</span>
-          <button class="btn-clear" title="Clear target" @click="clearTarget">&times;</button>
+          <button class="btn-close" title="Clear target" @click="clearTarget">&times;</button>
         </div>
         <div class="target-info">
           <span class="target-name">{{ namedTarget?.name || namedTarget?.designation || 'Custom' }}</span>
@@ -186,7 +182,7 @@ onMounted(fetchAstapStatus)
       <!-- Manage Databases -->
       <button
           v-if="hasProSolver"
-          class="btn-manage-databases"
+          class="btn btn-link"
           @click="showDatabaseManager = true"
       >
         Manage Star Databases
@@ -194,7 +190,6 @@ onMounted(fetchAstapStatus)
 
       <AstapInstallOverlay
           v-if="showDatabaseManager"
-          :allow-manage="true"
           @close="showDatabaseManager = false"
           @installed="showDatabaseManager = false"
       />
@@ -211,13 +206,6 @@ onMounted(fetchAstapStatus)
   min-height: 180px;
 }
 
-.current-target {
-  background: var(--surface-elevated);
-  border-radius: var(--radius-md);
-  padding: 0.5rem;
-  border-left: 3px solid var(--primary);
-}
-
 .target-header {
   display: flex;
   justify-content: space-between;
@@ -229,20 +217,6 @@ onMounted(fetchAstapStatus)
   font-size: var(--fs-2xs);
   color: var(--text-muted);
   text-transform: uppercase;
-}
-
-.btn-clear {
-  background: none;
-  border: none;
-  color: var(--text-muted);
-  font-size: 1.2rem;
-  cursor: pointer;
-  padding: 0;
-  line-height: 1;
-}
-
-.btn-clear:hover {
-  color: var(--error);
 }
 
 .target-info {
@@ -268,11 +242,7 @@ onMounted(fetchAstapStatus)
   gap: 1rem;
   font-size: var(--fs-xs);
   color: var(--text-secondary);
-  font-family: monospace;
-}
-
-.section {
-  margin-top: 0.25rem;
+  font-family: var(--font-mono);
 }
 
 .pro-overlay {
@@ -307,21 +277,6 @@ onMounted(fetchAstapStatus)
   font-size: var(--fs-md);
   color: var(--text-secondary);
   margin-bottom: 1rem;
-}
-
-.btn-manage-databases {
-  background: none;
-  border: none;
-  color: var(--text-muted);
-  font-size: var(--fs-sm);
-  cursor: pointer;
-  text-decoration: underline;
-  padding: 0.25rem 0;
-  text-align: center;
-}
-
-.btn-manage-databases:hover {
-  color: var(--primary);
 }
 
 .fov-warning-btn {

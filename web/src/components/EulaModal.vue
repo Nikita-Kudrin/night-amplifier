@@ -6,7 +6,6 @@ import {useSoftwareLicenses} from '../composables/useSoftwareLicenses'
 import {BaseAlert, BaseModal, BaseSpinner} from './ui'
 import LicenseTexts from './LicenseTexts.vue'
 
-const emit = defineEmits<{accepted: []}>()
 const applySettings = useApplySettings()
 
 const {
@@ -24,10 +23,7 @@ const canAccept = computed(() => agreed.value && !!coreLicense.value && !isAccep
 
 async function handleAccept() {
   if (!canAccept.value) return
-  await withErrorHandling(async () => {
-    await applySettings({eula_accepted: true})
-    emit('accepted')
-  })
+  await withErrorHandling(() => applySettings({eula_accepted: true}))
 }
 </script>
 
@@ -87,14 +83,8 @@ async function handleAccept() {
 
         <!-- Agreement -->
         <div class="eula-agreement">
-          <label id="eula-agree-label" class="eula-checkbox-label">
-            <input
-              id="eula-agree-checkbox"
-              v-model="agreed"
-              type="checkbox"
-              class="eula-checkbox"
-            />
-            <span class="eula-checkbox-custom"></span>
+          <label class="checkbox-row">
+            <input id="eula-agree-checkbox" v-model="agreed" type="checkbox"/>
             <span>I have read and agree to the End User License Agreement</span>
           </label>
 
@@ -170,57 +160,6 @@ async function handleAccept() {
   gap: 1rem;
   padding-top: 0.75rem;
   border-top: 1px solid var(--border);
-}
-
-.eula-checkbox-label {
-  display: flex;
-  align-items: center;
-  gap: 0.625rem;
-  cursor: pointer;
-  font-size: var(--fs-base);
-  color: var(--text-primary);
-  user-select: none;
-}
-
-.eula-checkbox {
-  position: absolute;
-  opacity: 0;
-  width: 0;
-  height: 0;
-}
-
-.eula-checkbox-custom {
-  width: 18px;
-  height: 18px;
-  border: 2px solid var(--border);
-  border-radius: var(--radius-sm);
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all var(--transition-fast);
-  background: var(--surface);
-}
-
-.eula-checkbox:checked + .eula-checkbox-custom {
-  background: var(--primary);
-  border-color: var(--primary);
-}
-
-.eula-checkbox:checked + .eula-checkbox-custom::after {
-  content: '';
-  display: block;
-  width: 5px;
-  height: 9px;
-  border: solid var(--on-primary);
-  border-width: 0 2px 2px 0;
-  transform: rotate(45deg);
-  margin-top: -1px;
-}
-
-.eula-checkbox:focus-visible + .eula-checkbox-custom {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
 }
 
 .eula-accept-btn {

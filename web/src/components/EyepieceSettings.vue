@@ -7,11 +7,11 @@
  * the fields it changed: the panel sends them over its own copy of the group, whose tone
  * fields Processing edits. A typed screen field is held out of syncs until it is sent.
  */
-import {BaseToggle, BaseInfoIcon, SettingSelect} from './ui'
+import {BaseToggle, BaseInfoIcon, NumberField, SettingSelect} from './ui'
 import {useDebouncedCall} from '../composables/useDebouncedCall'
 import {useSectionMirror} from '../composables/useSectionMirror'
 import {EYEPIECE_STREAM_RESOLUTION_OPTIONS, HELP_TEXTS, SETTINGS_DEBOUNCE_MS} from '../constants'
-import type {EyepieceFields, SettingApply} from '../utils/settings'
+import type {GroupFields, SettingApply} from '../utils/settings'
 import type {EyepieceSettings} from '../composables/api.types'
 
 const props = defineProps<{
@@ -41,8 +41,8 @@ const local = useSectionMirror(() => props.eyepiece, [
 const {schedule, cancel} = useDebouncedCall(send, SETTINGS_DEBOUNCE_MS)
 
 /** Sends `fields` with every typed field still waiting, in one request. */
-function send(fields: EyepieceFields = {}) {
-  const typed: EyepieceFields = {}
+function send(fields: GroupFields<'eyepiece'> = {}) {
+  const typed: GroupFields<'eyepiece'> = {}
   for (const key of held) typed[key] = local[key]
   held.clear()
   cancel()
@@ -54,18 +54,9 @@ const sendField = (key: keyof typeof local) => send({[key]: local[key]})
 const isSize = (n: number) => Number.isFinite(n) && n > 0
 const isPixels = (n: number) => Number.isInteger(n) && n > 0
 
-/**
- * An emptied or invalid field reads its last value again, and nothing is sent: '' or a
- * fractional resolution made the server refuse the whole group.
- */
-function commitTyped(key: TypedField, event: Event, valid: (n: number) => boolean) {
-  const input = event.target as HTMLInputElement
-  const typed = input.value === '' ? NaN : Number(input.value)
-  if (!valid(typed)) {
-    input.value = String(local[key])
-    return
-  }
-  local[key] = typed
+/** Only a valid number is held: '' or a fractional resolution made the server refuse the whole group. */
+function commitTyped(key: TypedField, value: number) {
+  local[key] = value
   held.add(key)
   schedule()
 }
@@ -115,28 +106,28 @@ function commitTyped(key: TypedField, event: Event, valid: (n: number) => boolea
       </label>
 
       <div class="control-row screen-row screen-size-row">
-        <input
-            :value="local.screen_width"
-            type="number"
-            min="1"
-            step="0.1"
-            class="screen-field screen-number"
+        <NumberField
+            :model-value="local.screen_width"
+            :commit="(value) => commitTyped('screen_width', value)"
+            :valid="isSize"
+            :min="1"
+            :step="0.1"
+            class="input input-dense screen-number"
             title="Width"
-            @change="commitTyped('screen_width', $event, isSize)"
         />
         <span class="screen-times">x</span>
-        <input
-            :value="local.screen_height"
-            type="number"
-            min="1"
-            step="0.1"
-            class="screen-field screen-number"
+        <NumberField
+            :model-value="local.screen_height"
+            :commit="(value) => commitTyped('screen_height', value)"
+            :valid="isSize"
+            :min="1"
+            :step="0.1"
+            class="input input-dense screen-number"
             title="Height"
-            @change="commitTyped('screen_height', $event, isSize)"
         />
         <select
             v-model="local.screen_measurement"
-            class="screen-field screen-unit"
+            class="select select-dense screen-unit"
             @change="sendField('screen_measurement')"
         >
           <option value="mm">mm</option>
@@ -146,24 +137,24 @@ function commitTyped(key: TypedField, event: Event, valid: (n: number) => boolea
 
       <div class="control-row screen-row">
         <label class="screen-row-label">Resolution</label>
-        <input
-            :value="local.screen_resolution_x"
-            type="number"
-            min="1"
-            step="1"
-            class="screen-field screen-number"
+        <NumberField
+            :model-value="local.screen_resolution_x"
+            :commit="(value) => commitTyped('screen_resolution_x', value)"
+            :valid="isPixels"
+            :min="1"
+            :step="1"
+            class="input input-dense screen-number"
             title="Resolution X"
-            @change="commitTyped('screen_resolution_x', $event, isPixels)"
         />
         <span class="screen-times">x</span>
-        <input
-            :value="local.screen_resolution_y"
-            type="number"
-            min="1"
-            step="1"
-            class="screen-field screen-number"
+        <NumberField
+            :model-value="local.screen_resolution_y"
+            :commit="(value) => commitTyped('screen_resolution_y', value)"
+            :valid="isPixels"
+            :min="1"
+            :step="1"
+            class="input input-dense screen-number"
             title="Resolution Y"
-            @change="commitTyped('screen_resolution_y', $event, isPixels)"
         />
       </div>
     </div>
@@ -171,14 +162,6 @@ function commitTyped(key: TypedField, event: Event, valid: (n: number) => boolea
 </template>
 
 <style scoped>
-.screen-field {
-  background: var(--surface);
-  color: var(--text-primary);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 4px;
-}
-
 .screen-number {
   width: 70px;
 }
@@ -200,6 +183,7 @@ function commitTyped(key: TypedField, event: Event, valid: (n: number) => boolea
 }
 
 .screen-unit {
+  width: auto;
   margin-left: 8px;
 }
 

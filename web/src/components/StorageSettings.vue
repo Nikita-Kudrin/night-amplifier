@@ -2,9 +2,8 @@
 /**
  * Settings → Storage: raw frames are saved per capture mode, the stack only in Stacking.
  *
- * Mirrors `raw_frame_saving` and `save_stacked_image` and emits `apply(key, value)`; a
- * raw-frame switch sends the whole group, so the server never sees a partial selection
- * (and a hidden guide switch keeps its value).
+ * Mirrors `raw_frame_saving` and `save_stacked_image` and emits `apply(key, value)`, of the
+ * raw-frame switches only the one changed: a hidden guide switch keeps its value.
  */
 import {computed} from 'vue'
 import {BaseToggle, BaseInfoIcon} from './ui'
@@ -40,7 +39,7 @@ const modes = computed(() =>
 const savesStack = computed(() => props.settings.stacking && !props.settings.wanderer_mode)
 
 function applyRawFrameSaving(mode: keyof RawFrameSaving, enabled: boolean) {
-  emit('apply', 'raw_frame_saving', {...local.raw_frame_saving, [mode]: enabled})
+  emit('apply', 'raw_frame_saving', {[mode]: enabled})
 }
 </script>
 

@@ -14,7 +14,7 @@ export interface Point {
 type TouchPoint = Pick<Touch, 'clientX' | 'clientY'>
 
 /** The first touches of a gesture: `TouchList`, or an array of them. */
-interface Touches {
+export interface Touches {
     readonly length: number
     readonly [index: number]: TouchPoint
 }
@@ -40,6 +40,14 @@ export function touchCenter(touches: Touches): Point {
         x: (touches[0].clientX + touches[1].clientX) / 2,
         y: (touches[0].clientY + touches[1].clientY) / 2,
     }
+}
+
+/**
+ * A view's offset once it zoomed by `k`, for what was under `from` to be under `to`: all
+ * measured from the point the view scales about.
+ */
+export function zoomedOffset(offset: Point, k: number, from: Point, to: Point = from): Point {
+    return {x: to.x - (from.x - offset.x) * k, y: to.y - (from.y - offset.y) * k}
 }
 
 /** An element's layout box within its offset parent — where an overlay beside it goes. */

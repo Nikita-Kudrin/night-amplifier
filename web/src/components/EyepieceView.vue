@@ -9,30 +9,26 @@ import {useFullscreen} from '../composables/useFullscreen'
 import {useOverlayVisibility} from '../composables/useOverlayVisibility'
 import {useEyepieceZoom} from '../composables/useEyepieceZoom'
 import {useTimeouts} from '../composables/useTimeouts'
+import {useTransientMessage} from '../composables/useTransientMessage'
 import {
   useCapabilities,
   useEventStreamContext,
-  useGuideCamera,
-  useMainCamera,
   useSettings,
 } from '../composables/appContext'
 import {fetchEyepieceSnapshot} from '../composables/api'
-import {useDisplayedFov, useDisplayedFrame, useOtherSolvedCamera} from '../composables/useDisplayedFov'
-import {useSolveIndicator} from '../composables/useSolveIndicator'
+import {useGuideOverlay} from '../composables/useGuideOverlay'
+import {errorMessage} from '../utils/errors'
 import {saveBlob} from '../utils/saveBlob'
 import {offsetBounds} from '../utils/viewGeometry'
 import {eyepieceStreamEndpoint, PAGES} from '../constants'
 import GuideArrow from './GuideArrow.vue'
-import {BaseSpinner, BaseSplitButton} from './ui'
+import {BaseIcon, BaseSpinner, BaseSplitButton} from './ui'
 import type {ScreenRect} from '../composables/useCometRoi'
 
 const eventStream = useEventStreamContext()
 const settings = useSettings()
 const {debugLogging} = useCapabilities()
 const {later} = useTimeouts()
-
-const mainCamera = useMainCamera()
-const guideCamera = useGuideCamera()
 
 const routePath = window.location.pathname
 // No source in the URL: the server streams whichever camera the operator views on `/`,
@@ -41,19 +37,8 @@ const endpoint = eyepieceStreamEndpoint(routePath)
 const {connected, frameData, dimensions, isJpeg} = useImageStream({endpoint})
 
 
-const pushDirection = computed(() => eventStream?.pushDirection.value ?? null)
-const currentTarget = computed(() => eventStream?.currentTarget.value ?? null)
-const {solving, stage: solveStage} = useSolveIndicator(() => eventStream?.plateSolving.value ?? null)
-const gotoRun = computed(() => eventStream?.mount.value.run ?? null)
-// While a target's first solve or a slew runs there is no direction yet, only what goes on.
-const showGuideArrow = computed(() =>
-    currentTarget.value !== null && (pushDirection.value !== null || solving.value || gotoRun.value !== null))
-
 const showsGuideCamera = computed(() => eventStream?.viewedCamera.value === 'guide')
-const displayedCamera = computed(() => (showsGuideCamera.value ? guideCamera.value : mainCamera.value))
-const displayedFovDeg = useDisplayedFov(displayedCamera, settings, pushDirection)
-const arrowCamera = useOtherSolvedCamera(displayedCamera, pushDirection, () => [mainCamera.value, guideCamera.value])
-const arrowFrame = useDisplayedFrame(dimensions, displayedCamera)
+const {showArrow, arrowProps, troubleText} = useGuideOverlay({dimensions, showsGuide: showsGuideCamera})
 
 /**
  * `/guest` is monocular whatever the Binoview setting says — it is the view a guest
@@ -68,11 +53,6 @@ const showFocusImage = computed(() => settings.value?.show_focus_image ?? false)
 const forceFocusImageNow = computed(() => settings.value?.force_focus_image_now ?? false)
 
 const hasFrame = computed(() => frameData.value !== null && dimensions.value.width > 0)
-/** Why no frame comes, while recovery works on the camera this page shows; shown over the focus image too. */
-const troubleText = computed(() => {
-  const trouble = eventStream?.cameraTrouble.value
-  return trouble && trouble.role === (showsGuideCamera.value ? 'guide' : 'main') ? trouble.text : null
-})
 const effectiveHasFrame = computed(() => hasFrame.value && !forceFocusImageNow.value)
 
 /** The eyes on screen, by class name: each one is a canvas drawn from the same frame. */
@@ -173,27 +153,14 @@ const {
   handlePressEnd,
 } = useOverlayVisibility()
 
-/** How long a failed download stays on screen before it clears itself. */
-const DOWNLOAD_ERROR_MS = 4000
-
 const downloading = ref(false)
-const downloadError = ref<string | null>(null)
+const {message: downloadError, show: showDownloadError} = useTransientMessage()
 const menuOpen = ref(false)
-let errorTimer: ReturnType<typeof setTimeout> | null = null
 
 // The controls stay put while a menu is open or a download is running: a retry
 // against a busy server can take fifteen seconds, and the spinner saying so must
 // not fade out halfway through it.
 watch([menuOpen, downloading], ([open, busy]) => holdOverlay(open || busy))
-
-function reportDownloadError(message: string) {
-  if (errorTimer) clearTimeout(errorTimer)
-  downloadError.value = message
-  errorTimer = setTimeout(() => {
-    errorTimer = null
-    downloadError.value = null
-  }, DOWNLOAD_ERROR_MS)
-}
 
 /**
  * Save the frame the server last rendered, at its own resolution rather than the
@@ -211,7 +178,7 @@ async function downloadSnapshot(circular: boolean) {
     const {blob, filename} = await fetchEyepieceSnapshot(circular)
     saveBlob(blob, filename)
   } catch (e) {
-    reportDownloadError((e instanceof Error && e.message) || 'Download failed')
+    showDownloadError(errorMessage(e, 'Download failed'))
   } finally {
     downloading.value = false
   }
@@ -267,7 +234,6 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
-  if (errorTimer) clearTimeout(errorTimer)
   if (resizeObserver) {
     resizeObserver.disconnect()
     resizeObserver = null
@@ -311,16 +277,10 @@ onUnmounted(() => {
               :class="['live-canvas', {circular: isCircularView}]"
           ></canvas>
           <GuideArrow
-              v-if="showGuideArrow"
-              :direction="pushDirection"
-              :frame="arrowFrame"
+              v-if="showArrow"
+              v-bind="arrowProps"
               :bounds="eyeBounds[eye] ?? NO_BOUNDS"
-              :fov-deg="displayedFovDeg"
-              :other-camera="arrowCamera"
               :is-circular="isCircularView"
-              :solving="solving"
-              :solve-stage="solveStage"
-              :goto="gotoRun"
           />
         </div>
       </div>
@@ -354,12 +314,7 @@ onUnmounted(() => {
         </BaseSplitButton>
 
         <button v-if="canFullscreen" class="eyepiece-btn" :title="isFullscreen ? 'Exit fullscreen' : 'Fullscreen'" @click="toggleFullscreen">
-          <svg v-if="!isFullscreen" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M15 3h6v6M9 21H3v-6M21 15v6h-6M3 9V3h6" />
-          </svg>
-          <svg v-else xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M4 14h6v6M20 10h-6V4M14 10l7-7M10 14l-7 7" />
-          </svg>
+          <BaseIcon :name="isFullscreen ? 'exitFullscreen' : 'fullscreen'" :size="20" round/>
         </button>
 
         <button v-if="isZoomAllowed && zoomScale > 1" class="eyepiece-btn fit-all-btn" @click="resetZoom">
@@ -380,7 +335,7 @@ onUnmounted(() => {
 <style scoped>
 .eyepiece-view {
   width: 100vw;
-  height: 100vh;
+  height: var(--viewport-height);
   background: black;
   display: flex;
   align-items: center;
@@ -487,7 +442,7 @@ onUnmounted(() => {
 
 .focus-image {
   max-width: 80%;
-  max-height: 80vh;
+  max-height: calc(var(--viewport-height) * 0.8);
   object-fit: contain;
   opacity: 0.8;
 }
@@ -528,7 +483,7 @@ onUnmounted(() => {
 .debug-overlay {
   background: rgba(0, 0, 0, 0.6);
   color: var(--on-primary);
-  font-family: monospace;
+  font-family: var(--font-mono);
   font-size: var(--fs-sm);
   padding: 0.25rem 0.5rem;
   border-radius: var(--radius-sm);

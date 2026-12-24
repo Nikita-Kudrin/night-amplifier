@@ -1,14 +1,13 @@
-import {describe, it, expect, expectTypeOf, vi, beforeEach, afterEach} from 'vitest'
+import {describe, it, expect, vi, beforeEach, afterEach} from 'vitest'
 import {mount, flushPromises} from '@vue/test-utils'
-import type {ComponentMountingOptions, VueWrapper} from '@vue/test-utils'
+import type {VueWrapper} from '@vue/test-utils'
 import {ref, nextTick} from 'vue'
 import type {Ref} from 'vue'
 import AstapInstallOverlay from './AstapInstallOverlay.vue'
-import type AstapStatusSection from './AstapStatusSection.vue'
 import {createInstallEvents} from '../composables/events/installEvents'
 import type {AstapInstallProgress} from '../composables/events/installEvents'
 import {createEventStreamStub, sendTo} from '../test/eventStream'
-import type {AstapStatus, InstalledDatabaseInfo} from '../composables/api.types'
+import {astapDatabases, astapStatus, installedDatabases} from '../test/fixtures'
 
 // Mock the API module
 vi.mock('../composables/api', async (importOriginal) =>
@@ -21,59 +20,23 @@ vi.mock('../composables/api', async (importOriginal) =>
 import {getAstapStatus, getAstapDatabases, installAstap} from '../composables/api'
 import {contextProvides} from '../composables/appContext'
 
-const D80: InstalledDatabaseInfo = {id: 'D80', database_path: '/astap/d80_database', min_fov_deg: 0.15, max_fov_deg: 6.0}
-const G05: InstalledDatabaseInfo = {id: 'G05', database_path: '/astap/g05_database', min_fov_deg: 3.0, max_fov_deg: 20.0}
-const W08: InstalledDatabaseInfo = {id: 'W08', database_path: '/astap/w08_database', min_fov_deg: 20.0, max_fov_deg: 80.0}
-
 /** A ready solver with these databases installed. */
-function ready(...installed: InstalledDatabaseInfo[]): AstapStatus {
-    return {binary_installed: true, database_installed: true, installed_databases: installed, ready: true}
-}
+const ready = (...installed: string[]) => astapStatus({installed_databases: installedDatabases(...installed)})
+
+const FRESH = astapStatus({binary_installed: false, database_installed: false, installed_databases: [], ready: false})
 
 describe('AstapInstallOverlay', () => {
     beforeEach(() => {
         vi.clearAllMocks()
-        vi.mocked(getAstapStatus).mockResolvedValue({
-            binary_installed: false,
-            database_installed: false,
-            installed_databases: [],
-            ready: false,
-        })
-        vi.mocked(getAstapDatabases).mockResolvedValue([
-            {
-                id: 'D80',
-                description: 'General Purpose',
-                min_fov_deg: 0.15,
-                max_fov_deg: 6.0,
-                size: '~1.3GB',
-                installed: false
-            },
-            {
-                id: 'G05',
-                description: 'Camera Lenses',
-                min_fov_deg: 3.0,
-                max_fov_deg: 20.0,
-                size: '~100MB',
-                installed: false
-            },
-            {
-                id: 'W08',
-                description: 'Fisheye Lenses',
-                min_fov_deg: 20.0,
-                max_fov_deg: 80.0,
-                size: '<1MB',
-                installed: false
-            },
-        ])
+        vi.mocked(getAstapStatus).mockResolvedValue(FRESH)
+        vi.mocked(getAstapDatabases).mockResolvedValue(astapDatabases())
         vi.mocked(installAstap).mockResolvedValue({message: 'Installation started'})
     })
 
     function mountOverlay(
         astapInstallProgressRef = ref<AstapInstallProgress | null>(null),
-        props: {allowManage?: boolean} = {},
     ) {
         return mount(AstapInstallOverlay, {
-            props,
             global: {
                 provide: contextProvides({
                     eventStream: createEventStreamStub({astapInstallProgress: astapInstallProgressRef}),
@@ -112,17 +75,6 @@ describe('AstapInstallOverlay', () => {
             const d80Checkbox = wrapper.find<HTMLInputElement>('input[value="D80"]')
             expect(d80Checkbox.element.checked).toBe(true)
         })
-
-        it('lists what a fresh solver lacks', async () => {
-            const wrapper = mountOverlay()
-            await flushPromises()
-
-            const rows = wrapper.findAll('.status-section .status-item').map((row) => row.text())
-            expect(rows).toEqual(['✗ASTAP CLI', '✗No Star Database'])
-            // The section reads a whole status, which the overlay has once it loaded.
-            expectTypeOf<NonNullable<ComponentMountingOptions<typeof AstapStatusSection>['props']>['status']>()
-                .toEqualTypeOf<AstapStatus>()
-        })
     })
 
     describe('Multi-database selection', () => {
@@ -137,35 +89,10 @@ describe('AstapInstallOverlay', () => {
         })
 
         it('shows installed badge for installed databases', async () => {
-            vi.mocked(getAstapDatabases).mockResolvedValue([
-                {
-                    id: 'D80',
-                    description: 'General Purpose',
-                    min_fov_deg: 0.15,
-                    max_fov_deg: 6.0,
-                    size: '~1.3GB',
-                    installed: true
-                },
-                {
-                    id: 'G05',
-                    description: 'Camera Lenses',
-                    min_fov_deg: 3.0,
-                    max_fov_deg: 20.0,
-                    size: '~100MB',
-                    installed: false
-                },
-                {
-                    id: 'W08',
-                    description: 'Fisheye Lenses',
-                    min_fov_deg: 20.0,
-                    max_fov_deg: 80.0,
-                    size: '<1MB',
-                    installed: false
-                },
-            ])
-            vi.mocked(getAstapStatus).mockResolvedValue(ready(D80))
+            vi.mocked(getAstapDatabases).mockResolvedValue(astapDatabases('D80'))
+            vi.mocked(getAstapStatus).mockResolvedValue(ready('D80'))
 
-            const wrapper = mountOverlay(undefined, {allowManage: true})
+            const wrapper = mountOverlay()
             await flushPromises()
 
             expect(wrapper.text()).toContain('Installed')
@@ -314,13 +241,7 @@ describe('AstapInstallOverlay', () => {
     describe('Progress updates via eventStream', () => {
         it('updates display when astapInstallProgress changes', async () => {
             const astapInstallProgress = ref<AstapInstallProgress | null>(null)
-            const wrapper = mount(AstapInstallOverlay, {
-                global: {
-                    provide: contextProvides({
-                        eventStream: createEventStreamStub({astapInstallProgress}),
-                    }),
-                },
-            })
+            const wrapper = mountOverlay(astapInstallProgress)
             await flushPromises()
 
             // Start installation
@@ -347,13 +268,7 @@ describe('AstapInstallOverlay', () => {
 
         it('updates stage completion tracking during download', async () => {
             const astapInstallProgress = ref<AstapInstallProgress | null>(null)
-            const wrapper = mount(AstapInstallOverlay, {
-                global: {
-                    provide: contextProvides({
-                        eventStream: createEventStreamStub({astapInstallProgress}),
-                    }),
-                },
-            })
+            const wrapper = mountOverlay(astapInstallProgress)
             await flushPromises()
 
             await startInstalling(wrapper)
@@ -380,13 +295,7 @@ describe('AstapInstallOverlay', () => {
 
         it('marks CLI stage completed when database download starts', async () => {
             const astapInstallProgress = ref<AstapInstallProgress | null>(null)
-            const wrapper = mount(AstapInstallOverlay, {
-                global: {
-                    provide: contextProvides({
-                        eventStream: createEventStreamStub({astapInstallProgress}),
-                    }),
-                },
-            })
+            const wrapper = mountOverlay(astapInstallProgress)
             await flushPromises()
 
             await startInstalling(wrapper)
@@ -469,59 +378,34 @@ describe('AstapInstallOverlay', () => {
             await flushPromises()
         }
 
-        it('reloads the status and closes once the install settled', async () => {
+        it('reloads the status and announces the install once it settled', async () => {
             vi.useFakeTimers()
             const progressRef = ref<AstapInstallProgress | null>(null)
             wrapper = mountOverlay(progressRef)
             await completeInstall(progressRef)
-            vi.mocked(getAstapStatus).mockResolvedValue(ready(D80))
+            vi.mocked(getAstapStatus).mockResolvedValue(ready('D80'))
 
             await vi.advanceTimersByTimeAsync(500)
             await flushPromises()
 
             expect(getAstapStatus).toHaveBeenCalledTimes(2)
             expect(wrapper.emitted('installed')).toHaveLength(1)
-            expect(wrapper.emitted('close')).toHaveLength(1)
         })
 
-        it('closes once when opened on a solver that is already ready', async () => {
-            vi.mocked(getAstapStatus).mockResolvedValue(ready(D80))
-            wrapper = mountOverlay()
-            await flushPromises()
-
-            expect(wrapper.emitted('installed')).toHaveLength(1)
-            expect(wrapper.emitted('close')).toHaveLength(1)
-        })
-
-        it('announces a managed install once and stays open', async () => {
-            vi.useFakeTimers()
-            const progressRef = ref<AstapInstallProgress | null>(null)
-            wrapper = mountOverlay(progressRef, {allowManage: true})
-            await completeInstall(progressRef)
-            vi.mocked(getAstapStatus).mockResolvedValue(ready(D80))
-
-            await vi.advanceTimersByTimeAsync(500)
-            await flushPromises()
-
-            expect(wrapper.emitted('installed')).toHaveLength(1)
-            expect(wrapper.emitted('close')).toBeUndefined()
-        })
-
-        it('closes once a sync says the install whose end it missed completed', async () => {
+        it('announces an install whose end it missed once a sync says it completed', async () => {
             vi.useFakeTimers()
             const {handlers, state} = createInstallEvents()
             wrapper = mountOverlay(state.astapInstallProgress)
             await flushPromises()
             await wrapper.find('.btn-primary').trigger('click')
             await flushPromises()
-            vi.mocked(getAstapStatus).mockResolvedValue(ready(D80))
+            vi.mocked(getAstapStatus).mockResolvedValue(ready('D80'))
 
             sendTo(handlers, 'astap_install_status', {state: 'completed'})
             await vi.advanceTimersByTimeAsync(500)
             await flushPromises()
 
             expect(wrapper.emitted('installed')).toHaveLength(1)
-            expect(wrapper.emitted('close')).toHaveLength(1)
         })
 
         it('stays put when a connect finds no install running', async () => {
@@ -553,29 +437,12 @@ describe('AstapInstallOverlay', () => {
         })
     })
 
-    describe('Manage mode', () => {
-        it('does not auto-close when allowManage is true and system is ready', async () => {
-            vi.mocked(getAstapStatus).mockResolvedValue(ready(D80))
-            vi.mocked(getAstapDatabases).mockResolvedValue([
-                {
-                    id: 'D80',
-                    description: 'General Purpose',
-                    min_fov_deg: 0.15,
-                    max_fov_deg: 6.0,
-                    size: '~1.3GB',
-                    installed: true
-                },
-                {
-                    id: 'G05',
-                    description: 'Camera Lenses',
-                    min_fov_deg: 3.0,
-                    max_fov_deg: 20.0,
-                    size: '~100MB',
-                    installed: false
-                },
-            ])
+    describe('A solver that is already there', () => {
+        it('stays open on it, offering the databases it lacks', async () => {
+            vi.mocked(getAstapStatus).mockResolvedValue(ready('D80'))
+            vi.mocked(getAstapDatabases).mockResolvedValue(astapDatabases('D80'))
 
-            const wrapper = mountOverlay(undefined, {allowManage: true})
+            const wrapper = mountOverlay()
             await flushPromises()
 
             // Should NOT have emitted close
@@ -584,28 +451,11 @@ describe('AstapInstallOverlay', () => {
             expect(wrapper.find('.database-section').exists()).toBe(true)
         })
 
-        it('shows "Download Selected" button in manage mode', async () => {
-            vi.mocked(getAstapStatus).mockResolvedValue(ready(D80))
-            vi.mocked(getAstapDatabases).mockResolvedValue([
-                {
-                    id: 'D80',
-                    description: 'General Purpose',
-                    min_fov_deg: 0.15,
-                    max_fov_deg: 6.0,
-                    size: '~1.3GB',
-                    installed: true
-                },
-                {
-                    id: 'G05',
-                    description: 'Camera Lenses',
-                    min_fov_deg: 3.0,
-                    max_fov_deg: 20.0,
-                    size: '~100MB',
-                    installed: false
-                },
-            ])
+        it('offers to download the selected databases', async () => {
+            vi.mocked(getAstapStatus).mockResolvedValue(ready('D80'))
+            vi.mocked(getAstapDatabases).mockResolvedValue(astapDatabases('D80'))
 
-            const wrapper = mountOverlay(undefined, {allowManage: true})
+            const wrapper = mountOverlay()
             await flushPromises()
 
             const installBtn = wrapper.find('.btn-primary')
@@ -613,35 +463,10 @@ describe('AstapInstallOverlay', () => {
         })
 
         it('shows all-installed message when everything is downloaded', async () => {
-            vi.mocked(getAstapStatus).mockResolvedValue(ready(D80, G05, W08))
-            vi.mocked(getAstapDatabases).mockResolvedValue([
-                {
-                    id: 'D80',
-                    description: 'General Purpose',
-                    min_fov_deg: 0.15,
-                    max_fov_deg: 6.0,
-                    size: '~1.3GB',
-                    installed: true
-                },
-                {
-                    id: 'G05',
-                    description: 'Camera Lenses',
-                    min_fov_deg: 3.0,
-                    max_fov_deg: 20.0,
-                    size: '~100MB',
-                    installed: true
-                },
-                {
-                    id: 'W08',
-                    description: 'Fisheye Lenses',
-                    min_fov_deg: 20.0,
-                    max_fov_deg: 80.0,
-                    size: '<1MB',
-                    installed: true
-                },
-            ])
+            vi.mocked(getAstapStatus).mockResolvedValue(ready('D80', 'G05', 'W08'))
+            vi.mocked(getAstapDatabases).mockResolvedValue(astapDatabases('D80', 'G05', 'W08'))
 
-            const wrapper = mountOverlay(undefined, {allowManage: true})
+            const wrapper = mountOverlay()
             await flushPromises()
 
             expect(wrapper.text()).toContain('All available databases are installed')

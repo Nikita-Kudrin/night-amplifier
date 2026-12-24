@@ -27,13 +27,17 @@ interface Point {
  *   `computed` reading `getBoundingClientRect` went stale on zoom or pan
  * - `containerRef`: the container element
  * - `save`: saves the ROI (`useApplySettings`)
+ * - `onError`: told when that save fails; the selection ends either way
  */
 export function useCometRoi(
     settings: AppContext['settings'],
     dimensions: Readonly<Ref<{width: number; height: number}>>,
     canvasBounds: Readonly<Ref<ScreenRect>>,
     containerRef: Readonly<Ref<Pick<Element, 'getBoundingClientRect'> | null>>,
-    {save = updateSettings}: {save?: (patch: UpdateSettingsRequest) => Promise<unknown>} = {},
+    {save = updateSettings, onError}: {
+        save?: (patch: UpdateSettingsRequest) => Promise<unknown>
+        onError?: (error: unknown) => void
+    } = {},
 ) {
     const isSelectingCometRoi = ref(false)
     const roiSelectionStart = ref<Point | null>(null)
@@ -156,6 +160,7 @@ export function useCometRoi(
             console.log('[useCometRoi] Comet ROI set:', imageRoi)
         } catch (e) {
             console.error('[useCometRoi] Failed to set comet ROI:', e)
+            onError?.(e)
         }
 
         cancelCometRoiSelection()

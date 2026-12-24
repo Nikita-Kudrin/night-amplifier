@@ -10,6 +10,7 @@ import type {ComboOption} from './ui/BaseComboBox.vue'
 import {detectIndiServers, testIndiServer} from '../composables/api'
 import {useCapabilities, useEventStreamContext} from '../composables/appContext'
 import {HELP_TEXTS} from '../constants'
+import {errorMessage} from '../utils/errors'
 import {formatHostPort, parseHostPort} from '../utils/hostPort'
 import type {
   DetectedIndiServer,
@@ -128,10 +129,6 @@ function typed(text: string) {
   return props.save({indi_server_mode: 'manual', indi_server_host: parsed.host, indi_server_port: parsed.port})
 }
 
-function failure(e: unknown): string {
-  return e instanceof Error ? e.message : String(e)
-}
-
 async function detect() {
   detecting.value = true
   detectNote.value = null
@@ -144,7 +141,7 @@ async function detect() {
         : `Found ${usable === 1 ? '1 server' : `${usable} servers`}: choose one in the list`
     if (result.timed_out) detectNote.value += ' (stopped at the time limit; some may be missing)'
   } catch (e) {
-    detectNote.value = `Detect failed: ${failure(e)}`
+    detectNote.value = `Detect failed: ${errorMessage(e)}`
   } finally {
     detecting.value = false
   }
@@ -168,7 +165,7 @@ async function test() {
     const probe = await testIndiServer(props.settings.indi_server_host, props.settings.indi_server_port)
     note = proved(probe.outcome)
   } catch (e) {
-    note = `Test failed: ${failure(e)}`
+    note = `Test failed: ${errorMessage(e)}`
   }
   if (run !== testRun) return
   testNote.value = note
@@ -202,12 +199,12 @@ async function test() {
           {{ testing ? 'Testing…' : 'Test' }}
         </button>
       </div>
-      <p v-if="inputError" class="indi-note indi-error" role="alert">{{ inputError }}</p>
+      <p v-if="inputError" class="note indi-error" role="alert">{{ inputError }}</p>
       <div role="status">
-        <p v-if="testNote" class="indi-note indi-test">{{ testNote }}</p>
-        <p v-if="detectNote" class="indi-note indi-detect">{{ detectNote }}</p>
+        <p v-if="testNote" class="note indi-test">{{ testNote }}</p>
+        <p v-if="detectNote" class="note indi-detect">{{ detectNote }}</p>
       </div>
-      <label class="indi-scan">
+      <label class="checkbox-row indi-scan">
         <input v-model="scanNetwork" type="checkbox"/>
         Scan local network
         <BaseInfoIcon :message="HELP.indi_scan_network"/>
@@ -223,10 +220,8 @@ async function test() {
   align-items: stretch;
 }
 
-.indi-note {
-  margin: 0.25rem 0 0;
-  font-size: var(--fs-xs);
-  color: var(--text-secondary);
+.note {
+  margin-top: 0.25rem;
 }
 
 .indi-error {
@@ -234,9 +229,6 @@ async function test() {
 }
 
 .indi-scan {
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
   margin-top: 0.375rem;
   font-size: var(--fs-sm);
   color: var(--text-secondary);

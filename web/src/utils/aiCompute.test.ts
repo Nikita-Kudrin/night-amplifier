@@ -51,10 +51,10 @@ describe('aiComputeOptions', () => {
         const options = aiComputeOptions(laptop())
         expect(options.map((o) => o.value)).toEqual(['auto', 'npu', 'discrete_gpu', 'integrated_gpu', 'cpu'])
         expect(options[0].label).toBe('Auto — Integrated GPU · 65 ms')
-        expect(options[1]).toMatchObject({disabled: true, label: 'NPU — not available', reason: 'No supported NPU found'})
+        expect(options[1]).toMatchObject({disabled: true, label: 'NPU — not available', title: 'No supported NPU found'})
         expect(options[2].disabled).toBe(true)
-        expect(options[3]).toMatchObject({disabled: false, label: 'Integrated GPU — Intel(R) Graphics (ADL GT2) · 65 ms'})
-        expect(options[4].disabled).toBe(false)
+        expect(options[3]).toEqual({value: 'integrated_gpu', label: 'Integrated GPU — Intel(R) Graphics (ADL GT2) · 65 ms'})
+        expect(options[4].disabled).toBeUndefined()
     })
 
     it('greys nothing out before the benchmark has an answer', () => {

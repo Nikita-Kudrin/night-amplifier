@@ -3,7 +3,8 @@ import {ref, computed, useTemplateRef, watch} from 'vue'
 import {useError} from '../composables/useError'
 import {useTelescopeSetup} from '../composables/useTelescopeSetup'
 import {useClickOutside} from '../composables/useClickOutside'
-import {formatFov} from '../utils/format'
+import {useListbox} from '../composables/useListbox'
+import {formatFov, formatFovRange} from '../utils/format'
 import {CAMERA_DATABASE} from '../constants/cameras'
 import {TELESCOPE_LIMITS, HELP_TEXTS} from '../constants'
 import {BaseAlert, BaseToggle, BaseInfoIcon, CollapseToggle} from './ui'
@@ -55,11 +56,20 @@ const filteredCameras = computed(() => {
   ).slice(0, 15)
 })
 
+const cameraKey = (entry: (typeof CAMERA_DATABASE)[number]) => `${entry.brand}-${entry.model}`
+
 function selectCameraEntry(entry: (typeof CAMERA_DATABASE)[number]) {
   selectCamera(entry)
   cameraSearchQuery.value = `${entry.brand} ${entry.model}`
   showCameraResults.value = false
 }
+
+const {listId, active, pick, handleKey, fieldAttrs, optionAttrs} = useListbox({
+  items: () => filteredCameras.value,
+  open: showCameraResults,
+  keyOf: cameraKey,
+  choose: selectCameraEntry,
+})
 
 function fillFromConnectedCamera() {
   if (props.connectedCameraInfo) {
@@ -74,13 +84,11 @@ useClickOutside([cameraSearchRef], () => {
 })
 
 const hasMultipleDatabases = computed(() => props.installedDatabases.length > 1)
-
-defineExpose({calculatedFov})
 </script>
 
 <template>
-  <div class="section equipment-section">
-    <div class="equipment-header" @click="equipmentCollapsed = !equipmentCollapsed">
+  <div class="equipment-section">
+    <div class="eyebrow-row equipment-header" @click="equipmentCollapsed = !equipmentCollapsed">
       <CollapseToggle :model-value="equipmentCollapsed" title="Toggle equipment" :size="10"/>
       <h3 class="eyebrow">Equipment <SelectedCameraTag :fallback-name="profileName"/></h3>
       <span v-if="calculatedFov && equipmentCollapsed" class="fov-badge">
@@ -107,7 +115,7 @@ defineExpose({calculatedFov})
               :min="TELESCOPE_LIMITS.focalLength.min"
               :max="TELESCOPE_LIMITS.focalLength.max"
               placeholder="1000"
-              class="input input-dense telescope-input"
+              class="input input-dense"
           />
           <span class="input-unit">mm</span>
         </div>
@@ -124,16 +132,28 @@ defineExpose({calculatedFov})
               v-model="cameraSearchQuery"
               type="text"
               placeholder="Search..."
-              class="input input-dense telescope-input"
+              class="input input-dense"
+              aria-label="Search cameras"
+              v-bind="fieldAttrs"
               @focus="showCameraResults = true"
               @input="showCameraResults = true"
+              @keydown="handleKey"
+              @keydown.esc="showCameraResults = false"
           />
-          <div v-if="showCameraResults && filteredCameras.length > 0" class="dropdown-menu camera-results">
+          <div
+              v-if="showCameraResults && filteredCameras.length > 0"
+              :id="listId"
+              class="dropdown-menu camera-results"
+              role="listbox"
+              aria-label="Cameras"
+          >
             <div
-                v-for="cam in filteredCameras"
-                :key="`${cam.brand}-${cam.model}`"
+                v-for="(cam, index) in filteredCameras"
+                v-bind="optionAttrs(index)"
+                :key="cameraKey(cam)"
                 class="dropdown-item camera-result-item"
-                @click="selectCameraEntry(cam)"
+                :aria-selected="index === active"
+                @click="pick(index)"
             >
               <div class="camera-result-main">
                 <span class="camera-brand">{{ cam.brand }}</span>
@@ -189,7 +209,7 @@ defineExpose({calculatedFov})
                     :max="TELESCOPE_LIMITS.pixelSize.max"
                     :step="TELESCOPE_LIMITS.pixelSize.step"
                     placeholder="X"
-                    class="input input-dense telescope-input pixel-input"
+                    class="input input-dense pixel-input"
                     :disabled="!manualPixelSize"
                 />
                 <span class="input-unit">&micro;m</span>
@@ -203,7 +223,7 @@ defineExpose({calculatedFov})
                     :max="TELESCOPE_LIMITS.pixelSize.max"
                     :step="TELESCOPE_LIMITS.pixelSize.step"
                     placeholder="Y"
-                    class="input input-dense telescope-input pixel-input"
+                    class="input input-dense pixel-input"
                     :disabled="!manualPixelSize"
                 />
                 <span class="input-unit">&micro;m</span>
@@ -218,7 +238,7 @@ defineExpose({calculatedFov})
                   type="number"
                   min="1"
                   placeholder="W"
-                  class="input input-dense telescope-input pixel-input"
+                  class="input input-dense pixel-input"
                   :disabled="!manualPixelSize"
               />
               <span class="dual-sep">&times;</span>
@@ -227,7 +247,7 @@ defineExpose({calculatedFov})
                   type="number"
                   min="1"
                   placeholder="H"
-                  class="input input-dense telescope-input pixel-input"
+                  class="input input-dense pixel-input"
                   :disabled="!manualPixelSize"
               />
             </div>
@@ -249,14 +269,14 @@ defineExpose({calculatedFov})
               :max="TELESCOPE_LIMITS.barlow.max"
               :step="TELESCOPE_LIMITS.barlow.step"
               placeholder="1.0"
-              class="input input-dense telescope-input"
+              class="input input-dense"
           />
           <span class="input-unit">&times;</span>
         </div>
       </div>
 
       <!-- Calculated FOV -->
-      <div v-if="calculatedFov" class="fov-display">
+      <div v-if="calculatedFov" class="inset inset-accent fov-display">
         <span class="fov-label">FOV</span>
         <span class="fov-value">{{ formatFov(calculatedFov.x) }} &times; {{ formatFov(calculatedFov.y) }}</span>
       </div>
@@ -267,11 +287,11 @@ defineExpose({calculatedFov})
         <div class="eq-input-area">
           <select
               :value="activeDatabaseType"
-              class="input input-dense telescope-input"
+              class="select select-dense"
               @change="emit('database-select', ($event.target as HTMLSelectElement).value)"
           >
             <option v-for="db in installedDatabases" :key="db.id" :value="db.id">
-              {{ db.id }} ({{ db.min_fov_deg }}°–{{ db.max_fov_deg }}°)
+              {{ db.id }} ({{ formatFovRange(db) }})
             </option>
           </select>
         </div>
@@ -281,27 +301,19 @@ defineExpose({calculatedFov})
 </template>
 
 <style scoped>
-.section {
+.equipment-section {
   margin-top: 0.25rem;
 }
 
 .equipment-header {
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
   cursor: pointer;
   margin-bottom: 0.25rem;
   user-select: none;
 }
 
-.equipment-header .eyebrow {
-  margin-bottom: 0;
-  flex: 1;
-}
-
 .fov-badge {
   font-size: var(--fs-3xs);
-  font-family: monospace;
+  font-family: var(--font-mono);
   color: var(--text-secondary);
   white-space: nowrap;
 }
@@ -338,31 +350,6 @@ defineExpose({calculatedFov})
   position: relative;
 }
 
-.telescope-input {
-  padding: 0.3rem 0.375rem;
-}
-
-.input-with-unit {
-  display: flex;
-  align-items: center;
-  gap: 0;
-}
-
-.input-with-unit .telescope-input {
-  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
-  border-right: none;
-}
-
-.input-unit {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
-  padding: 0.3rem 0.375rem;
-  font-size: var(--fs-2xs);
-  color: var(--text-muted);
-  white-space: nowrap;
-}
-
 .eq-dual-input {
   flex: 1;
   display: flex;
@@ -389,7 +376,7 @@ defineExpose({calculatedFov})
 }
 
 .pixel-input {
-  font-family: monospace;
+  font-family: var(--font-mono);
   font-size: var(--fs-xs);
 }
 
@@ -454,7 +441,7 @@ defineExpose({calculatedFov})
 .sensor-info {
   font-size: var(--fs-3xs);
   color: var(--text-secondary);
-  font-family: monospace;
+  font-family: var(--font-mono);
   padding: 0.125rem 0;
 }
 
@@ -493,10 +480,6 @@ defineExpose({calculatedFov})
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  background: var(--surface-elevated);
-  border-radius: var(--radius-md);
-  padding: 0.3rem 0.5rem;
-  border-left: 3px solid var(--primary);
 }
 
 .fov-label {
@@ -509,6 +492,6 @@ defineExpose({calculatedFov})
 .fov-value {
   font-size: var(--fs-sm);
   color: var(--text-primary);
-  font-family: monospace;
+  font-family: var(--font-mono);
 }
 </style>

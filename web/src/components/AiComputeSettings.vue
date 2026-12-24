@@ -7,11 +7,12 @@
  * report is refetched, or the report still describes the old unit. `guard` is the panel's
  * error handler, so a refused "Measure again" lands in the panel's one error banner.
  */
-import {computed, reactive, ref, watch} from 'vue'
+import {computed, ref} from 'vue'
 import {remeasureAiCompute} from '../composables/api'
 import {useAiCompute} from '../composables/useAiCompute'
+import {useSectionMirror} from '../composables/useSectionMirror'
 import {aiComputeOptions, aiComputeSummary, isReady, SYSTEM_DEPENDENCIES_URL, unusableRungs} from '../utils/aiCompute'
-import {BaseToggle, BaseInfoIcon, BaseProLock} from './ui'
+import {BaseToggle, BaseInfoIcon, BaseProLock, SettingSelect} from './ui'
 import {HELP_TEXTS} from '../constants'
 import type {SaveSetting} from '../utils/settings'
 import type {ErrorHandler} from '../composables/useError'
@@ -32,13 +33,7 @@ const props = withDefaults(defineProps<{
 
 const HELP = HELP_TEXTS
 
-const local = reactive({...props.denoise})
-
-watch(
-    () => props.denoise,
-    (denoise) => Object.assign(local, denoise),
-    {deep: true}
-)
+const local = useSectionMirror(() => props.denoise, ['enabled', 'ai', 'ai_compute'])
 
 /**
  * The network is Pro, needs the Denoise switch, and Focus/Finder mode holds it off. The
@@ -63,11 +58,11 @@ const unusable = computed(() => unusableRungs(report.value))
 const computeLocked = computed(() => !props.aiDenoiseAvailable || !isReady(report.value))
 
 function applyAi(value: boolean) {
-  return props.save('denoise', {...local, ai: value})
+  return props.save('denoise', {ai: value})
 }
 
 async function applyCompute(value: AiComputePreference) {
-  await props.save('denoise', {...local, ai_compute: value})
+  await props.save('denoise', {ai_compute: value})
   void refresh()
 }
 
@@ -106,31 +101,18 @@ async function remeasure() {
   </div>
 
   <div class="control-group" data-test="ai-compute">
-    <div class="control-row">
-      <label class="control-label control-label-inline" for="ai-compute-select">
-        AI compute
-        <BaseProLock v-if="!aiDenoiseAvailable" feature="AI Denoising"/>
-        <BaseInfoIcon :message="HELP.ai_compute"/>
-      </label>
-      <select
-          id="ai-compute-select"
-          v-model="local.ai_compute"
-          class="select select-compact ai-compute-select"
-          data-test="ai-compute-select"
-          :disabled="computeLocked"
-          @change="applyCompute(local.ai_compute)"
-      >
-        <option
-            v-for="opt in optionList"
-            :key="opt.value"
-            :value="opt.value"
-            :disabled="opt.disabled"
-            :title="opt.reason || undefined"
-        >
-          {{ opt.label }}
-        </option>
-      </select>
-    </div>
+    <SettingSelect
+        id="ai-compute-select"
+        v-model="local.ai_compute"
+        label="AI compute"
+        :help="HELP.ai_compute"
+        :options="optionList"
+        :locked="!aiDenoiseAvailable"
+        pro-feature="AI Denoising"
+        :disabled="computeLocked"
+        select-class="ai-compute-select"
+        @change="applyCompute"
+    />
     <span v-if="aiDenoiseAvailable && hint" class="hint" data-test="ai-compute-hint">{{ hint }}</span>
     <div v-if="aiDenoiseAvailable && !computeLocked" class="ai-compute-remeasure">
       <button
@@ -155,7 +137,7 @@ async function remeasure() {
 </template>
 
 <style scoped>
-.ai-compute-select {
+:deep(.ai-compute-select) {
   width: 190px;
 }
 
