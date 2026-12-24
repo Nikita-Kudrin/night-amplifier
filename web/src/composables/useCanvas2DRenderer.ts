@@ -82,17 +82,12 @@ export function useCanvas2DRenderer() {
         backend.value = 'unknown'
     }
 
-    function isInitialized() {
-        return backend.value !== 'unknown' && backend.value !== 'none'
-    }
-
     return {
         backend,
         init,
         render,
         maxSourceEdge,
         cleanup,
-        isInitialized,
     }
 }
 

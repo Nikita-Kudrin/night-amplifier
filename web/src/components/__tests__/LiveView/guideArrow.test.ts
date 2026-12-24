@@ -48,7 +48,6 @@ describe('LiveView - Guide Arrow Integration', () => {
                     angleDeg: 45,
                     distanceDeg: 10,
                     directionHint: 'NE',
-                    isClose: false,
                 }),
                 currentTarget: null,
             })
@@ -62,7 +61,6 @@ describe('LiveView - Guide Arrow Integration', () => {
                     angleDeg: 45,
                     distanceDeg: 10,
                     directionHint: 'NE',
-                    isClose: false,
                 }),
                 currentTarget: {
                     name: null,
@@ -166,7 +164,7 @@ describe('LiveView - Guide Arrow Integration', () => {
         // canvas box is the container's until the first frame lands.
         it('hands the arrow the streamed frame\'s size', async () => {
             const wrapper = mountLiveView({
-                pushDirection: clientDirection({angleDeg: 90, distanceDeg: 10, directionHint: 'W', isClose: false}),
+                pushDirection: clientDirection({angleDeg: 90, distanceDeg: 10, directionHint: 'W'}),
                 currentTarget: {name: null, designation: 'M31', ra_degrees: 10.68, dec_degrees: 41.27},
             })
             const frame = () => wrapper.findComponent({name: 'GuideArrow'}).props('frame')
@@ -181,7 +179,7 @@ describe('LiveView - Guide Arrow Integration', () => {
         // heights, 6.9 screens for this sideways push's 3.9, until the next frame.
         it('counts frames of the camera\'s sensor while the stream has none', async () => {
             const wrapper = mountLiveView({
-                pushDirection: clientDirection({angleDeg: 90, distanceDeg: 10, directionHint: 'W', isClose: false, fovDeg: 1.45}),
+                pushDirection: clientDirection({angleDeg: 90, distanceDeg: 10, directionHint: 'W', fovDeg: 1.45}),
                 currentTarget: {name: null, designation: 'M31', ra_degrees: 10.68, dec_degrees: 41.27},
                 mainCamera: camera({info: {max_width: 2712, max_height: 1538}}),
             })
@@ -202,7 +200,6 @@ describe('LiveView - Guide Arrow Integration', () => {
                     angleDeg: 135,
                     distanceDeg: 15,
                     directionHint: 'SE',
-                    isClose: false,
                 }),
                 currentTarget: {
                     name: null,
@@ -222,7 +219,6 @@ describe('LiveView - Guide Arrow Integration', () => {
                     angleDeg: 90,
                     distanceDeg: 25.5,
                     directionHint: 'E',
-                    isClose: false,
                 }),
                 currentTarget: {
                     name: null,
@@ -236,33 +232,12 @@ describe('LiveView - Guide Arrow Integration', () => {
             expect(guideArrow.props('direction').distanceDeg).toBe(25.5)
         })
 
-        it('passes correct isClose flag to GuideArrow', () => {
-            const wrapper = mountLiveView({
-                pushDirection: clientDirection({
-                    angleDeg: 0,
-                    distanceDeg: 0.5,
-                    directionHint: 'N',
-                    isClose: true,
-                }),
-                currentTarget: {
-                    name: null,
-                    designation: 'M13',
-                    ra_degrees: 250.42,
-                    dec_degrees: 36.46,
-                },
-            })
-
-            const guideArrow = wrapper.findComponent({name: 'GuideArrow'})
-            expect(guideArrow.props('direction').isClose).toBe(true)
-        })
-
         it('passes correct directionHint to GuideArrow', () => {
             const wrapper = mountLiveView({
                 pushDirection: clientDirection({
                     angleDeg: 225,
                     distanceDeg: 8,
                     directionHint: 'SW',
-                    isClose: false,
                 }),
                 currentTarget: {
                     name: null,
@@ -284,7 +259,6 @@ describe('LiveView - Guide Arrow Integration', () => {
                     angleDeg: 0,
                     distanceDeg: 0.05,
                     directionHint: 'OK',
-                    isClose: true,
                 }),
                 currentTarget: {
                     name: null,
@@ -308,7 +282,6 @@ describe('LiveView - Guide Arrow Integration', () => {
                     angleDeg: 180,
                     distanceDeg: 12,
                     directionHint: 'S',
-                    isClose: false,
                 }),
                 currentTarget: {
                     name: null,
@@ -343,7 +316,6 @@ describe('LiveView - Guide Arrow Integration', () => {
                         angleDeg: angle,
                         distanceDeg: 10,
                         directionHint: hint,
-                        isClose: false,
                     }),
                     currentTarget: {
                         name: null,
@@ -364,7 +336,7 @@ describe('LiveView - Guide Arrow Integration', () => {
     describe('camera the direction was solved on', () => {
         const TARGET: PushToTarget = {name: null, designation: 'NGC 40', ra_degrees: 3.25, dec_degrees: 72.52}
         const SOLVED_ON_GUIDE = clientDirection({
-            angleDeg: 37, distanceDeg: 26.1, directionHint: 'NE', isClose: false, solvedCamera: 'Neptune-C II',
+            angleDeg: 37, distanceDeg: 26.1, directionHint: 'NE', solvedCamera: 'Neptune-C II',
         })
         const CAMERAS = {
             hasGuideCamera: true,

@@ -214,7 +214,6 @@ export function clientDirection(overrides: Partial<ClientPushDirection> = {}): C
         angleDeg: 0,
         distanceDeg: 10,
         directionHint: 'N',
-        isClose: false,
         fovDeg: 0,
         solvedCamera: null,
         stale: false,

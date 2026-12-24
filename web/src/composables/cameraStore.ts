@@ -1,6 +1,6 @@
 import {computed, readonly, ref} from 'vue'
 import {listCameras} from './api'
-import {findCamera, isSimulator} from './appContext'
+import {findCamera} from './appContext'
 import {onEvents, resyncOn} from './useEventStream'
 import {CAMERA_PHASES} from '../constants'
 import type {Camera, CameraPhase, CameraRole} from './api.types'
@@ -47,8 +47,6 @@ export function createCameraStore({loading = () => false}: {loading?: () => bool
     const phaseEventAt = new Map<string, number>()
 
     const selectedCamera = computed(() => findCamera(cameras.value, selectedCameraId.value))
-    const connectedCameras = computed(() => cameras.value.filter((c) => c.connected))
-    const availableCameras = computed(() => cameras.value.filter((c) => !c.connected))
     const mainCamera = computed(() => cameras.value.find((c) => c.connected && c.role === 'main') || null)
     const guideCamera = computed(() => cameras.value.find((c) => c.connected && c.role === 'guide') || null)
     const hasGuideCamera = computed(() => guideCamera.value !== null)
@@ -58,7 +56,6 @@ export function createCameraStore({loading = () => false}: {loading?: () => bool
      * which the backend resolves for itself.
      */
     const selectedCameraRole = computed<CameraRole>(() => selectedCamera.value?.role || 'main')
-    const isSimulatorCamera = computed(() => isSimulator(selectedCamera.value))
 
     /**
      * `discover: false` reads what the server's last enumeration found instead of
@@ -90,10 +87,6 @@ export function createCameraStore({loading = () => false}: {loading?: () => bool
             console.error('Failed to load cameras:', e)
             throw e
         }
-    }
-
-    function selectCamera(cameraId: string | null) {
-        selectedCameraId.value = cameraId
     }
 
     function updateCameraStatus(name: string, status: CameraStatus) {
@@ -246,14 +239,10 @@ export function createCameraStore({loading = () => false}: {loading?: () => bool
         selection: selectedCameraId,
         selectedCamera,
         selectedCameraRole,
-        connectedCameras,
-        availableCameras,
         mainCamera,
         guideCamera,
         hasGuideCamera,
-        isSimulatorCamera,
         refreshCameras,
-        selectCamera,
         updateCameraStatus,
         updateCameraPhase,
         replaceCameraPhases,

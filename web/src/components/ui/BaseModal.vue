@@ -7,14 +7,12 @@ const props = withDefaults(defineProps<{
   title?: string
   maxWidth?: string
   noPadding?: boolean
-  overlayClass?: string
   persistent?: boolean
   showCloseButton?: boolean
 }>(), {
   title: '',
   maxWidth: '600px',
   noPadding: false,
-  overlayClass: '',
   persistent: false,
   showCloseButton: true
 })
@@ -36,7 +34,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="base-modal-overlay" :class="overlayClass" @mousedown.self="!persistent && emit('close')">
+  <div class="base-modal-overlay" @mousedown.self="!persistent && emit('close')">
     <div class="base-modal-panel" :style="{ maxWidth: maxWidth }" role="dialog" aria-modal="true">
       <div v-if="title || $slots.header" class="base-modal-header">
         <slot name="header">

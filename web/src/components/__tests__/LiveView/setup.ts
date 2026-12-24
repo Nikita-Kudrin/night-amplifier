@@ -75,7 +75,6 @@ export function createMockWebGLRenderer() {
         render: vi.fn<WebGLRenderer['render']>(() => true), // drew, as a live context does
         maxSourceEdge: vi.fn(() => Infinity),
         cleanup: vi.fn(),
-        isInitialized: vi.fn(() => true),
     } satisfies WebGLRenderer
 }
 
@@ -86,7 +85,6 @@ export function createMockCanvas2DRenderer() {
         render: vi.fn<Canvas2DRenderer['render']>(() => true),
         maxSourceEdge: vi.fn(() => Infinity),
         cleanup: vi.fn(),
-        isInitialized: vi.fn(() => false),
     } satisfies Canvas2DRenderer
 }
 
