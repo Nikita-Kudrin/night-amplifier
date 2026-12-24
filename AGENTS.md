@@ -312,7 +312,8 @@ of syncs) and emits `apply(key, value)`; one that must await the save takes it a
 `WHOLE_GROUPS` (`eyepiece`, `denoise`, …) whole, so a section emits only the fields it changed and the panel
 (`useGroupWrites`) sends them over its copy, fields still in flight laid over any answer: an earlier write's answer
 once took a later edit back out, and the next write reverted it on the server. An emptied number field
-sends nothing and reads its last value again (`''` was a 422, `Number('')` a 0). Only a typed number debounces (`SETTINGS_DEBOUNCE_MS`); a slider release or a
+sends nothing and reads its last value again (`''` was a 422, `Number('')` a 0); `ui/NumberField` also shows the value
+in force once a save settles, since a value the server clamped back redraws nothing by itself. Only a typed number debounces (`SETTINGS_DEBOUNCE_MS`); a slider release or a
 select sends at once. Cooler, dew heater and binning save through `useCameraHardwareSettings`, which names `camera_role` (binning
 without it rebinned the imaging camera while the guide was selected).
 **Debounce through `useDebouncedCall`**, which flushes on unmount: Vue drops an `emit` from an unmounted component,
