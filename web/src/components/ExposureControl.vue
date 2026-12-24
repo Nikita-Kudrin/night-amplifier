@@ -105,18 +105,5 @@ function commit() {
 .btn-preset {
   padding: 0.125rem 0.375rem;
   font-size: var(--fs-2xs);
-  background: var(--surface-elevated);
-  border: 1px solid var(--border);
-}
-
-.btn-preset:hover {
-  background: var(--surface-hover);
-}
-
-.btn-preset.active,
-.btn-preset.active:hover:not(:disabled) {
-  background: var(--primary);
-  border-color: var(--primary);
-  color: var(--on-primary);
 }
 </style>

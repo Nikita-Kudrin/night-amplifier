@@ -152,16 +152,6 @@ defineEmits<{
   border-radius: var(--radius-sm);
 }
 
-.btn-overlay:hover {
-  background: var(--surface-hover);
-}
-
-.btn-overlay.active,
-.btn-overlay.active:hover:not(:disabled) {
-  background: var(--primary);
-  color: var(--on-primary);
-}
-
 .guide-toggle {
   display: flex;
   align-items: center;
@@ -170,11 +160,6 @@ defineEmits<{
   color: var(--text-secondary);
   font-size: var(--fs-sm);
   white-space: nowrap;
-}
-
-.guide-toggle.active {
-  background: var(--primary);
-  color: var(--on-primary);
 }
 
 .frame-info {
