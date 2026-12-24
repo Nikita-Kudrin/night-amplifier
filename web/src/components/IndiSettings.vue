@@ -202,12 +202,12 @@ async function test() {
           {{ testing ? 'Testing…' : 'Test' }}
         </button>
       </div>
-      <p v-if="inputError" class="indi-note indi-error" role="alert">{{ inputError }}</p>
+      <p v-if="inputError" class="note indi-error" role="alert">{{ inputError }}</p>
       <div role="status">
-        <p v-if="testNote" class="indi-note indi-test">{{ testNote }}</p>
-        <p v-if="detectNote" class="indi-note indi-detect">{{ detectNote }}</p>
+        <p v-if="testNote" class="note indi-test">{{ testNote }}</p>
+        <p v-if="detectNote" class="note indi-detect">{{ detectNote }}</p>
       </div>
-      <label class="indi-scan">
+      <label class="checkbox-row indi-scan">
         <input v-model="scanNetwork" type="checkbox"/>
         Scan local network
         <BaseInfoIcon :message="HELP.indi_scan_network"/>
@@ -223,10 +223,8 @@ async function test() {
   align-items: stretch;
 }
 
-.indi-note {
-  margin: 0.25rem 0 0;
-  font-size: var(--fs-xs);
-  color: var(--text-secondary);
+.note {
+  margin-top: 0.25rem;
 }
 
 .indi-error {
@@ -234,9 +232,6 @@ async function test() {
 }
 
 .indi-scan {
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
   margin-top: 0.375rem;
   font-size: var(--fs-sm);
   color: var(--text-secondary);

@@ -27,7 +27,7 @@ function submit() {
 </script>
 
 <template>
-  <div class="simulator-config">
+  <div class="inset simulator-config">
     <div class="config-header">
       <span>
         Configure Simulator Directory
@@ -51,7 +51,7 @@ function submit() {
         {{ busy ? '...' : 'Set' }}
       </button>
     </div>
-    <div class="config-hint">
+    <div class="hint">
       Enter the full path to a directory containing FITS, TIFF, or PNG files
     </div>
   </div>
@@ -59,9 +59,6 @@ function submit() {
 
 <style scoped>
 .simulator-config {
-  background: var(--surface-elevated);
-  border-radius: var(--radius-md);
-  padding: 0.5rem;
   margin-bottom: 0.375rem;
 }
 
@@ -87,9 +84,4 @@ function submit() {
   background: var(--surface);
 }
 
-.config-hint {
-  font-size: var(--fs-2xs);
-  color: var(--text-muted);
-  margin-top: 0.25rem;
-}
 </style>

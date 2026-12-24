@@ -129,7 +129,7 @@ function formatPower(v: number | null | undefined) {
         @change="handleTargetChange"
     />
 
-    <div class="cooler-status">
+    <div class="inset cooler-status">
       <div class="status-item">
         <span class="status-label">Sensor</span>
         <span class="status-value">
@@ -148,7 +148,7 @@ function formatPower(v: number | null | undefined) {
       </div>
     </div>
 
-    <p v-if="localCoolerEnabled" class="cooler-hint">
+    <p v-if="localCoolerEnabled" class="hint">
       Cooler activates while capturing — start a capture session to engage the TEC.
     </p>
   </div>
@@ -166,9 +166,6 @@ function formatPower(v: number | null | undefined) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0.375rem 0.5rem;
-  background: var(--surface-elevated);
-  border-radius: var(--radius-md);
   margin-top: 0.5rem;
 }
 
@@ -186,13 +183,6 @@ function formatPower(v: number | null | undefined) {
 .status-value {
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
-}
-
-
-.cooler-hint {
-  font-size: var(--fs-xs);
-  color: var(--text-muted);
-  margin: 0.5rem 0 0;
 }
 
 .fast-warning-icon {

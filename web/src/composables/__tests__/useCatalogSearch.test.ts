@@ -25,26 +25,26 @@ vi.mock('../api', async (importOriginal) =>
 import {searchCatalog} from '../api'
 
 describe('getCatalogClass', () => {
-    it('returns badge-messier for Messier objects', () => {
-        expect(getCatalogClass('messier')).toBe('badge-messier')
-        expect(getCatalogClass('Messier')).toBe('badge-messier')
-        expect(getCatalogClass('MESSIER')).toBe('badge-messier')
+    it('returns category-blue for Messier objects', () => {
+        expect(getCatalogClass('messier')).toBe('category-blue')
+        expect(getCatalogClass('Messier')).toBe('category-blue')
+        expect(getCatalogClass('MESSIER')).toBe('category-blue')
     })
 
-    it('returns badge-ngc for NGC objects', () => {
-        expect(getCatalogClass('ngc')).toBe('badge-ngc')
-        expect(getCatalogClass('NGC')).toBe('badge-ngc')
+    it('returns category-orange for NGC objects', () => {
+        expect(getCatalogClass('ngc')).toBe('category-orange')
+        expect(getCatalogClass('NGC')).toBe('category-orange')
     })
 
-    it('returns badge-ic for IC objects', () => {
-        expect(getCatalogClass('ic')).toBe('badge-ic')
-        expect(getCatalogClass('IC')).toBe('badge-ic')
+    it('returns category-purple for IC objects', () => {
+        expect(getCatalogClass('ic')).toBe('category-purple')
+        expect(getCatalogClass('IC')).toBe('category-purple')
     })
 
-    it('returns badge-other for unknown types', () => {
-        expect(getCatalogClass('unknown')).toBe('badge-other')
-        expect(getCatalogClass(undefined)).toBe('badge-other')
-        expect(getCatalogClass(null)).toBe('badge-other')
+    it('returns tone-muted for unknown types', () => {
+        expect(getCatalogClass('unknown')).toBe('tone-muted')
+        expect(getCatalogClass(undefined)).toBe('tone-muted')
+        expect(getCatalogClass(null)).toBe('tone-muted')
     })
 })
 

@@ -563,6 +563,41 @@ input[type="checkbox"]:disabled {
     margin: 0 0 0.375rem;
 }
 
+/* The row a group's eyebrow shares with what is on its right */
+.eyebrow-row {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+}
+
+.eyebrow-row .eyebrow {
+    flex: 1;
+    margin-bottom: 0;
+}
+
+/* A box set into a panel: a readout, a small form; `-accent` marks what is chosen or computed */
+.inset {
+    padding: 0.375rem 0.5rem;
+    background: var(--surface-elevated);
+    border-radius: var(--radius-md);
+}
+
+.inset-accent {
+    border-left: 3px solid var(--primary);
+}
+
+/* A plain checkbox and its label */
+.checkbox-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    cursor: pointer;
+}
+
+.checkbox-row input {
+    flex-shrink: 0;
+}
+
 /* Control group - form control wrapper */
 .control-group {
     margin-bottom: 0.375rem;
@@ -682,6 +717,27 @@ input[type="checkbox"]:disabled {
     font-size: var(--fs-xs);
     color: var(--text-muted);
     margin-top: 0.125rem;
+}
+
+/* A dialog's hint, over what it explains */
+.hint-dialog {
+    font-size: var(--fs-sm);
+    line-height: 1.4;
+    margin: 0 0 0.75rem;
+}
+
+/* What a control has to report: read, where a hint is looked up */
+.note {
+    margin: 0;
+    font-size: var(--fs-xs);
+    color: var(--text-secondary);
+}
+
+/* What a dialog is for, over its steps */
+.dialog-intro {
+    margin: 0 0 1.25rem;
+    line-height: 1.5;
+    color: var(--text-secondary);
 }
 
 /* Row-based control layout */

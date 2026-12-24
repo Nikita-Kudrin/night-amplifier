@@ -110,9 +110,9 @@ function saveMinAltitude(value: number) {
 
 <template>
   <div class="telescope-section" data-test="telescope">
-    <div class="telescope-header">
+    <div class="eyebrow-row">
       <h3 class="eyebrow">Telescope <BaseInfoIcon :message="HELP_TEXTS.telescope_mount"/></h3>
-      <span v-if="linkText" class="link-state">{{ linkText }}</span>
+      <span v-if="linkText" class="note">{{ linkText }}</span>
     </div>
 
     <BaseAlert v-if="error" type="error" @dismiss="clearError">{{ error }}</BaseAlert>
@@ -130,7 +130,7 @@ function saveMinAltitude(value: number) {
       </ul>
 
       <form v-if="unreached && !busy" class="telescope-port" @submit.prevent="tryPort">
-        <p class="telescope-note">
+        <p class="note">
           How is {{ unreached }} connected? <BaseInfoIcon :message="HELP_TEXTS.telescope_port"/>
         </p>
         <div class="telescope-row">
@@ -164,10 +164,10 @@ function saveMinAltitude(value: number) {
         <button class="btn btn-sm btn-danger" :disabled="busy" @click="whileBusy(disconnectTelescope)">Disconnect</button>
       </div>
 
-      <p v-if="connected && !mount.can_slew" class="telescope-note">
+      <p v-if="connected && !mount.can_slew" class="note">
         It reports where it points but cannot move itself: follow the arrow.
       </p>
-      <p v-if="mount.notice" class="telescope-note telescope-notice" role="status">{{ mount.notice }}</p>
+      <p v-if="mount.notice" class="note telescope-notice" role="status">{{ mount.notice }}</p>
 
       <form v-if="connected && mount.needs_site" class="telescope-site" @submit.prevent="saveSite">
         <div class="telescope-row">
@@ -211,27 +211,10 @@ function saveMinAltitude(value: number) {
   gap: 0.375rem;
 }
 
-.telescope-header,
 .telescope-row {
   display: flex;
   align-items: center;
   gap: 0.375rem;
-}
-
-.telescope-header .eyebrow {
-  flex: 1;
-  margin-bottom: 0;
-}
-
-.link-state,
-.telescope-note {
-  font-size: var(--fs-xs);
-  color: var(--text-secondary);
-}
-
-.telescope-note,
-.telescope-list {
-  margin: 0;
 }
 
 .telescope-notice {
@@ -242,6 +225,7 @@ function saveMinAltitude(value: number) {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
+  margin: 0;
   padding: 0;
   list-style: none;
 }

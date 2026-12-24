@@ -515,7 +515,7 @@ onUnmounted(() => {
 .debug-overlay {
   background: rgba(0, 0, 0, 0.6);
   color: var(--on-primary);
-  font-family: monospace;
+  font-family: var(--font-mono);
   font-size: var(--fs-sm);
   padding: 0.25rem 0.5rem;
   border-radius: var(--radius-sm);

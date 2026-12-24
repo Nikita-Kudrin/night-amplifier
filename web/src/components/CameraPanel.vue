@@ -311,7 +311,7 @@ async function handleRemoveSimulatedCamera(cam: ListedCamera) {
       <!-- Simulator section - always show when simulator enabled -->
       <div v-if="isSimulatorEnabled" class="camera-section">
         <h3 class="section-title section-title-plain">Simulator</h3>
-        <div class="simulator-add">
+        <div class="inset simulator-add">
           <button class="btn btn-sm btn-secondary" @click="promptSimulatorConfig">
             + Add Simulated Camera
           </button>
@@ -430,9 +430,6 @@ async function handleRemoveSimulatedCamera(cam: ListedCamera) {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.375rem;
-  background: var(--surface-elevated);
-  border-radius: var(--radius-md);
 }
 
 .simulator-count {

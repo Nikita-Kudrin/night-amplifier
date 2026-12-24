@@ -64,10 +64,10 @@ useClickOutside([containerRef], hideResults)
           @click="select(entry)"
       >
         <div class="result-main">
-          <span v-if="messierLabel(entry)" class="catalog-badge badge-messier">
+          <span v-if="messierLabel(entry)" class="pill catalog-badge badge-messier category-blue">
             {{ messierLabel(entry) }}
           </span>
-          <span :class="['catalog-badge', getCatalogClass(entry.catalog_type)]">
+          <span :class="['pill catalog-badge', getCatalogClass(entry.catalog_type)]">
             {{ entry.designation }}
           </span>
           <span class="result-name">{{ entry.name }}</span>
@@ -112,33 +112,6 @@ useClickOutside([containerRef], hideResults)
 .catalog-badge {
   font-size: var(--fs-2xs);
   font-weight: 600;
-  padding: 0.125rem 0.375rem;
-  border-radius: var(--radius-sm);
-}
-
-.badge-messier {
-  color: var(--category-blue);
-  background: var(--category-blue-bg);
-}
-
-.badge-ngc {
-  color: var(--category-orange);
-  background: var(--category-orange-bg);
-}
-
-.badge-ic {
-  color: var(--category-purple-text);
-  background: var(--category-purple-bg);
-}
-
-.badge-star {
-  color: var(--category-yellow);
-  background: var(--category-yellow-bg);
-}
-
-.badge-other {
-  background: var(--surface);
-  color: var(--text-secondary);
 }
 
 .result-name {
