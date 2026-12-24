@@ -418,10 +418,6 @@ export function useWebGLRenderer({onRestored, onLostForGood}: WebGLRendererOptio
         backend.value = 'unknown'
     }
 
-    function isInitialized() {
-        return backend.value !== 'unknown' && backend.value !== 'none'
-    }
-
     /** The largest source side `render` can upload; unbounded before `init`. */
     function maxSourceEdge() {
         return maxTextureSize
@@ -433,7 +429,6 @@ export function useWebGLRenderer({onRestored, onLostForGood}: WebGLRendererOptio
         render,
         maxSourceEdge,
         cleanup,
-        isInitialized,
     }
 }
 

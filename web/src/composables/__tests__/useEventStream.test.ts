@@ -622,7 +622,7 @@ describe('useEventStream', () => {
 
             expect(currentTarget.value).toEqual({name: 'Andromeda', designation: 'M31', ra_degrees: 10.68, dec_degrees: 41.27})
             expect(pushDirection.value).toEqual({
-                angleDeg: 120, distanceDeg: 4.5, directionHint: 'SE', isClose: false,
+                angleDeg: 120, distanceDeg: 4.5, directionHint: 'SE',
                 fovDeg: 1.45, solvedCamera: 'Main', stale: false,
             })
             expect(plateSolving.value).toEqual({
@@ -737,7 +737,7 @@ describe('useEventStream', () => {
             })
 
             expect(pushDirection.value).toEqual({
-                angleDeg: 37, distanceDeg: 26.1, directionHint: 'NE', isClose: false,
+                angleDeg: 37, distanceDeg: 26.1, directionHint: 'NE',
                 fovDeg: 1.45, solvedCamera: 'Neptune-C II', stale: false,
             })
         })

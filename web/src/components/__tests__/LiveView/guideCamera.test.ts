@@ -135,7 +135,7 @@ describe('LiveView guide camera source', () => {
         const wrapper = mountLiveView({
             hasGuideCamera: true,
             currentTarget: catalogEntry({designation: 'M42'}),
-            pushDirection: clientDirection({angleDeg: 45, distanceDeg: 2, isClose: false, directionHint: 'NE', fovDeg: 1.2}),
+            pushDirection: clientDirection({angleDeg: 45, distanceDeg: 2, directionHint: 'NE', fovDeg: 1.2}),
         })
 
         expect(wrapper.findComponent({name: 'GuideArrow'}).exists()).toBe(true)
@@ -154,7 +154,7 @@ describe('LiveView guide camera source', () => {
             guideCamera: camera({name: 'Guide Cam'}),
             settings: {camera_telescope_profiles: {'Guide Cam': {...settings().telescope, ...guideOptics}}},
             currentTarget: catalogEntry({designation: 'M42'}),
-            pushDirection: clientDirection({angleDeg: 45, distanceDeg: 2, isClose: false, directionHint: 'NE', fovDeg: 0.5}),
+            pushDirection: clientDirection({angleDeg: 45, distanceDeg: 2, directionHint: 'NE', fovDeg: 0.5}),
         })
 
         const expected = (2 * Math.atan((1080 * 2.9) / 1000 / 240) * 180) / Math.PI

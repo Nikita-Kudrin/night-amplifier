@@ -36,7 +36,6 @@ vi.mock('../../composables/useWebGLRenderer', () => ({
     render: vi.fn(() => true), // drew, as a live context does
     maxSourceEdge: vi.fn(() => Infinity),
     cleanup: vi.fn(),
-    isInitialized: vi.fn(() => true),
     backend: ref<RendererBackend>('webgl2-8bit'),
   } satisfies WebGLRenderer))
 }))
@@ -47,7 +46,6 @@ vi.mock('../../composables/useCanvas2DRenderer', () => ({
     render: vi.fn(() => true),
     maxSourceEdge: vi.fn(() => Infinity),
     cleanup: vi.fn(),
-    isInitialized: vi.fn(() => false),
     backend: ref<RendererBackend>('canvas2d'),
   } satisfies Canvas2DRenderer))
 }))
@@ -279,7 +277,7 @@ describe('EyepieceView.vue Layout', () => {
         provide: contextProvides({
           settings: eyepieceSettings({ binoview: true, circular_view: true }),
           eventStream: createEventStreamStub({
-            pushDirection: clientDirection({ angleDeg: 45, distanceDeg: 10, isClose: false, directionHint: 'NE' }),
+            pushDirection: clientDirection({ angleDeg: 45, distanceDeg: 10, directionHint: 'NE' }),
             currentTarget: catalogEntry(),
           }),
         })
@@ -794,7 +792,7 @@ describe('EyepieceView.vue Overlay auto-hide', () => {
         provide: contextProvides({
           settings: eyepieceSettings({ binoview: false, circular_view: true }),
           eventStream: createEventStreamStub({
-            pushDirection: clientDirection({ angleDeg: 45, distanceDeg: 10, isClose: false, directionHint: 'NE' }),
+            pushDirection: clientDirection({ angleDeg: 45, distanceDeg: 10, directionHint: 'NE' }),
             currentTarget: catalogEntry(),
           }),
         }),
@@ -870,7 +868,7 @@ describe('EyepieceView.vue follows the operator', () => {
       },
       eventStream: {
         viewedCamera,
-        pushDirection: clientDirection({ angleDeg: 45, distanceDeg: 10, isClose: false, directionHint: 'NE', fovDeg: 0.5 }),
+        pushDirection: clientDirection({ angleDeg: 45, distanceDeg: 10, directionHint: 'NE', fovDeg: 0.5 }),
         currentTarget: catalogEntry(),
       },
       provide: {
@@ -897,7 +895,7 @@ describe('EyepieceView.vue follows the operator', () => {
       eventStream: {
         viewedCamera: ref<CameraRole>('guide'),
         pushDirection: clientDirection({
-          angleDeg: 60.14, distanceDeg: 10, isClose: false, directionHint: 'NW', fovDeg: 1.45, solvedCamera: 'Guide Cam',
+          angleDeg: 60.14, distanceDeg: 10, directionHint: 'NW', fovDeg: 1.45, solvedCamera: 'Guide Cam',
         }),
         currentTarget: catalogEntry(),
       },
@@ -919,7 +917,7 @@ describe('EyepieceView.vue follows the operator', () => {
     const wrapper = mountEyepiece({ binoview: true, circular_view: true }, {
       eventStream: {
         viewedCamera,
-        pushDirection: clientDirection({ angleDeg: 37, distanceDeg: 26.1, isClose: false, directionHint: 'NE', solvedCamera: 'Guide Cam' }),
+        pushDirection: clientDirection({ angleDeg: 37, distanceDeg: 26.1, directionHint: 'NE', solvedCamera: 'Guide Cam' }),
         currentTarget: catalogEntry({ designation: 'NGC 40', name: 'Bow-Tie nebula', messier: null }),
       },
       provide: {
@@ -942,7 +940,7 @@ describe('EyepieceView.vue follows the operator', () => {
     const wrapper = mountEyepiece({ binoview: true, circular_view: true }, {
       eventStream: {
         viewedCamera: ref<CameraRole>('main'),
-        pushDirection: clientDirection({ angleDeg: 37, distanceDeg: 26.1, isClose: false, directionHint: 'NE', solvedCamera: 'Guide Cam' }),
+        pushDirection: clientDirection({ angleDeg: 37, distanceDeg: 26.1, directionHint: 'NE', solvedCamera: 'Guide Cam' }),
         currentTarget: catalogEntry({ designation: 'NGC 40', name: 'Bow-Tie nebula', messier: null }),
       },
       provide: {
@@ -987,7 +985,7 @@ describe('EyepieceView.vue follows the operator', () => {
       const wrapper = mountEyepiece({ binoview: false, circular_view: false }, {
         eventStream: {
           viewedCamera: 'main',
-          pushDirection: clientDirection({ angleDeg: 45, distanceDeg: 10, isClose: false, directionHint: 'NE', fovDeg: 1 }),
+          pushDirection: clientDirection({ angleDeg: 45, distanceDeg: 10, directionHint: 'NE', fovDeg: 1 }),
           currentTarget: catalogEntry(),
         },
       })
@@ -1054,7 +1052,7 @@ describe('EyepieceView.vue Teardown', () => {
  */
 describe('EyepieceView.vue Push-To solving', () => {
   const SOLVING: PlateSolving = { ...NOT_SOLVING, inProgress: true, targetName: 'M31' }
-  const POINTING = clientDirection({ angleDeg: 45, distanceDeg: 10, isClose: false, directionHint: 'NE' })
+  const POINTING = clientDirection({ angleDeg: 45, distanceDeg: 10, directionHint: 'NE' })
 
   beforeEach(async () => {
     vi.clearAllMocks()

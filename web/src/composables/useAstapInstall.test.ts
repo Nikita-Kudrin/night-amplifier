@@ -235,7 +235,7 @@ describe('useAstapInstall after a sync', () => {
 
         send('astap_install_completed', {component: 'ASTAP CLI', stage_id: 'cli_completed'})
         await nextTick()
-        expect(install.stageCompletion.value).toMatchObject({cliExtracted: true, cliCompleted: true})
+        expect(install.stageCompletion.value).toMatchObject({cliCompleted: true})
 
         send('astap_install_completed', {component: 'D80 Database', stage_id: 'database_completed'})
         await nextTick()

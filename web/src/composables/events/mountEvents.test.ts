@@ -10,11 +10,11 @@ describe('the mount events', () => {
     it('follow the slew and the wait for a solve', () => {
         const {handlers, state} = createMountEvents()
         handlers.mount_status(status({run}))
-        expect([state.isSlewing.value, state.isGoingTo.value]).toEqual([true, true])
+        expect(state.isGoingTo.value).toBe(true)
         handlers.mount_status(status({run: {...run, phase: 'checking'}}))
-        expect([state.isSlewing.value, state.isGoingTo.value]).toEqual([false, true])
+        expect(state.isGoingTo.value).toBe(true)
         handlers.mount_status(status({outcome: {kind: 'centred'}}))
-        expect([state.isSlewing.value, state.isGoingTo.value]).toEqual([false, false])
+        expect(state.isGoingTo.value).toBe(false)
     })
 
     it('keep a dismissed outcome away until another GoTo ends', () => {

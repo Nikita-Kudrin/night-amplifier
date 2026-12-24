@@ -35,7 +35,6 @@ export function createMountEvents() {
     // The outcome the observer dismissed: the server restates it with every later status.
     const dismissed = ref<string | null>(null)
 
-    const isSlewing = computed(() => mount.value.run?.phase === 'slewing')
     const isGoingTo = computed(() => mount.value.run !== null)
     const outcomeKey = computed(() => (mount.value.outcome ? JSON.stringify(mount.value.outcome) : null))
     /** The last GoTo's outcome, until dismissed. */
@@ -53,5 +52,5 @@ export function createMountEvents() {
         },
     } satisfies EventHandlers
 
-    return {handlers, state: {mount, isSlewing, isGoingTo, gotoOutcome, dismissGotoOutcome}}
+    return {handlers, state: {mount, isGoingTo, gotoOutcome, dismissGotoOutcome}}
 }

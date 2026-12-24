@@ -74,8 +74,6 @@ useClickOutside([cameraSearchRef], () => {
 })
 
 const hasMultipleDatabases = computed(() => props.installedDatabases.length > 1)
-
-defineExpose({calculatedFov})
 </script>
 
 <template>

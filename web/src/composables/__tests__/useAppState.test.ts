@@ -291,8 +291,6 @@ describe('useAppState cameras', () => {
         expect(app.mainCamera.value?.id).toBe('zwo_0')
         expect(app.guideCamera.value?.id).toBe('qhy_1')
         expect(app.hasGuideCamera.value).toBe(true)
-        expect(app.connectedCameras.value).toHaveLength(2)
-        expect(app.availableCameras.value).toHaveLength(0)
     })
 
     it('keeps a deliberate guide selection and drops one whose camera went away', async () => {
@@ -300,7 +298,7 @@ describe('useAppState cameras', () => {
         vi.mocked(listCameras).mockResolvedValue([main, guideCam])
         await app.refreshCameras()
 
-        app.selectCamera('qhy_1')
+        app.selection.value = 'qhy_1'
         expect(app.selectedCameraRole.value).toBe('guide')
 
         vi.mocked(listCameras).mockResolvedValue([main])
@@ -308,7 +306,7 @@ describe('useAppState cameras', () => {
         expect(app.selectedCamera.value?.id).toBe('zwo_0')
     })
 
-    it('knows the simulator, and adds a discovered camera once', async () => {
+    it('adds a discovered camera once', async () => {
         const app = await freshAppState()
         vi.mocked(listCameras).mockResolvedValue([])
         await app.refreshCameras()
@@ -316,10 +314,6 @@ describe('useAppState cameras', () => {
         app.addDiscoveredCamera(sim)
         app.addDiscoveredCamera(sim)
         expect(app.cameras.value).toHaveLength(1)
-        expect(app.availableCameras.value).toHaveLength(1)
-
-        app.selectCamera('sim_0')
-        expect(app.isSimulatorCamera.value).toBe(true)
     })
 
     it('keeps the latest live status per camera', async () => {
@@ -336,14 +330,7 @@ describe('useAppState cameras', () => {
         app.updateCameraPhase('ASI533MC Pro', 'disconnected')
         expect(app.cameraPhase.value).toEqual({})
     })
-
-    it('lets the simulator switch be set directly', async () => {
-        const app = await freshAppState()
-        app.setSimulatorEnabled(true)
-        expect(app.simulatorEnabled.value).toBe(true)
-    })
 })
-
 
 describe('useAppState events', () => {
     let app: AppState

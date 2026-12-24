@@ -30,8 +30,6 @@ export interface AstapProgressView {
 
 /** Which parts of an ASTAP install finished, by the stage ids the server reports. */
 export interface AstapStageCompletion {
-    cliDownloaded: boolean
-    cliExtracted: boolean
     cliCompleted: boolean
     completedDatabases: Set<string>
 }
@@ -226,13 +224,6 @@ export function useAstapInstall({onComplete}: InstallOptions<AstapStatus | null>
 
     useInstallSettle(installComplete, {loadStatus, installing, status, onComplete})
 
-    function resetState() {
-        installProgress.value = createEmptyProgress()
-        stageCompletion.value = createEmptyStageCompletion()
-        installing.value = false
-        error.value = null
-    }
-
     // Watch for ASTAP install progress updates from eventStream
     const stopWatch = watch(
         () => eventStream?.astapInstallProgress.value,
@@ -273,7 +264,6 @@ export function useAstapInstall({onComplete}: InstallOptions<AstapStatus | null>
         loadStatus,
         startInstall,
         handleProgressUpdate,
-        resetState,
     }
 }
 
@@ -297,8 +287,6 @@ function createEmptyProgress(): AstapProgressView {
 
 function createEmptyStageCompletion(): AstapStageCompletion {
     return {
-        cliDownloaded: false,
-        cliExtracted: false,
         cliCompleted: false,
         completedDatabases: new Set(),
     }
@@ -371,19 +359,10 @@ function updateStageCompletion(
     component: string,
 ) {
     if (stage === 'downloading') {
-        if (stageId === 'downloading_cli') {
-            completion.cliDownloaded = false
-        } else if (stageId === 'downloading_database') {
-            completion.cliCompleted = true
-        }
-    } else if (stage === 'extracting') {
-        if (stageId === 'extracting_cli') {
-            completion.cliDownloaded = true
-            completion.cliExtracted = false
-        }
+        // The database comes second, so its download says the solver is in.
+        if (stageId === 'downloading_database') completion.cliCompleted = true
     } else if (stage === 'completed') {
         if (stageId === 'cli_completed') {
-            completion.cliExtracted = true
             completion.cliCompleted = true
         } else if (stageId === 'database_completed' && component) {
             completion.completedDatabases.add(component)
