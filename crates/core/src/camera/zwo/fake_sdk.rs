@@ -10,7 +10,13 @@ pub(in crate::camera::zwo) const CAMERA_ID: c_int = 3;
 const OK: ASI_ERROR_CODE = ASI_ERROR_CODE_ASI_SUCCESS;
 
 thread_local! {
+    static INIT_FAILS: Cell<bool> = const { Cell::new(false) };
     static ROI: Cell<(c_int, c_int, c_int, ASI_IMG_TYPE)> = const { Cell::new((6248, 4176, 1, ASI_IMG_TYPE_ASI_IMG_RAW8)) };
+}
+
+/// From now on `ASIInitCamera` fails, as it does on a bus in trouble.
+pub(in crate::camera::zwo) fn fail_init() {
+    INIT_FAILS.set(true);
 }
 
 /// Getters and setters no test here needs an answer from.
@@ -43,7 +49,6 @@ unanswered! {
 
 commands! {
     ASIOpenCamera();
-    ASIInitCamera();
     ASICloseCamera();
     ASISetControlValue(control: c_int, value: c_long, auto: ASI_BOOL);
     ASISetStartPos(x: c_int, y: c_int);
@@ -51,6 +56,11 @@ commands! {
     ASIStopExposure();
     ASIStartVideoCapture();
     ASIStopVideoCapture();
+}
+
+unsafe extern "C" fn ASIInitCamera(_id: c_int) -> ASI_ERROR_CODE {
+    record("InitCamera()");
+    if INIT_FAILS.get() { ASI_ERROR_CODE_ASI_ERROR_GENERAL_ERROR } else { OK }
 }
 
 unsafe extern "C" fn ASIGetNumOfConnectedCameras() -> c_int {
