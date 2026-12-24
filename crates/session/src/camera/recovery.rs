@@ -117,7 +117,7 @@ pub(super) async fn isolate_from_sibling(state: &Arc<AppState>, recorded: &Conne
         info!(camera = %recorded.info.name, sibling = %sibling.info.name, "Not closing the other camera: it is warming up to disconnect");
         return;
     }
-    if role == CameraRole::Main && !matches!(state.capture_state(), CaptureState::Idle | CaptureState::Error) {
+    if role == CameraRole::Main && state.capture_state().in_session() {
         info!(camera = %recorded.info.name, sibling = %sibling.info.name, "Not closing the imaging camera mid-capture to reopen this one alone");
         return;
     }

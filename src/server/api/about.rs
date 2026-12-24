@@ -40,7 +40,7 @@ pub async fn update_license(
     let details = updater(payload.token).map_err(|e| ApiFailure::new(StatusCode::BAD_REQUEST, e))?;
     // A licence activated after startup: the benchmark did not run then. Under a
     // running capture it waits for the capture's end (`end_capture_state`).
-    if !super::ai_compute::capture_running(state.capture_state()) {
+    if !state.capture_state().in_session() {
         crate::render::denoise::ai::start_benchmark(&state.plugins);
     }
     Ok(ApiResponse::ok(LicenseStatus { active: true, details: Some(details) }))
