@@ -209,54 +209,15 @@ impl RenderPipelineConfig {
         self
     }
 
-    /// Preset for deep sky imaging (nebulae, galaxies)
+    /// Preset for deep sky imaging (nebulae, galaxies): every stage on.
     pub fn deep_sky() -> Self {
         Self {
-            tone: ToneProfile::DeepSky,
-            daylight_balance: DaylightBalance::IDENTITY,
             neutralize_background: true,
             background_subtraction: true,
-            background_config: BackgroundConfig::default(),
-            auto_stretch: true,
-            stretch_config: AutoStretchConfig::default(),
             saturation_boost: true,
-            saturation_config: SaturationBoostConfig {
-                enabled: true,
-                strength: 0.5,
-                shadow_peak: 0.15,
-                upper_limit: 0.4,
-            },
-            contrast: true,
-            contrast_config: ContrastConfig::default(),
+            saturation_config: SaturationBoostConfig { enabled: true, ..SaturationBoostConfig::default() },
             scnr: true,
-            scnr_amount: 1.0,
-            display: DisplayOutput::PLAIN,
-            shadow_floor: ShadowFloorRequest::NONE,
-            denoise: DenoiseConfig::OFF,
-            plugins: Plugins::installed(),
-        }
-    }
-
-    /// Preset for preview mode (fast, less aggressive)
-    pub fn preview() -> Self {
-        Self {
-            tone: ToneProfile::DeepSky,
-            daylight_balance: DaylightBalance::IDENTITY,
-            neutralize_background: false,
-            background_subtraction: false,
-            background_config: BackgroundConfig::default(),
-            auto_stretch: true,
-            stretch_config: AutoStretchConfig::default(),
-            saturation_boost: false,
-            saturation_config: SaturationBoostConfig::default(),
-            contrast: true,
-            contrast_config: ContrastConfig::default(),
-            scnr: false,
-            scnr_amount: 1.0,
-            display: DisplayOutput::PLAIN,
-            shadow_floor: ShadowFloorRequest::NONE,
-            denoise: DenoiseConfig::OFF,
-            plugins: Plugins::installed(),
+            ..Self::default()
         }
     }
 }
