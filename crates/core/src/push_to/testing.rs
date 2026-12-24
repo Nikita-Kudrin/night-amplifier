@@ -1,9 +1,25 @@
 //! A Push-To plugin tests script: every frame it is offered solves to the position the test
-//! set, unless it was told to be quiet.
+//! set, unless it was told to be quiet. And a port that keeps what a plugin reports.
 
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use super::*;
+
+/// Every event a plugin emits, in order.
+#[derive(Default)]
+pub struct RecordedEvents(Mutex<Vec<PushToEvent>>);
+
+impl RecordedEvents {
+    pub fn all(&self) -> Vec<PushToEvent> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+}
+
+impl PushToEvents for RecordedEvents {
+    fn emit(&self, event: PushToEvent) {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).push(event);
+    }
+}
 
 #[derive(Default)]
 struct Inner {
