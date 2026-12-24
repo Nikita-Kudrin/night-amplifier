@@ -29,12 +29,12 @@ describe('PushToSetupOverlay', () => {
         astap.vm.$emit('installed')
         await wrapper.vm.$nextTick()
         expect(wrapper.emitted('installed')).toBeUndefined()
-        expect(wrapper.find('.actions .btn').text()).toBe('Cancel')
+        expect(wrapper.find('.base-modal-footer .btn').text()).toBe('Cancel')
 
         catalog.vm.$emit('installed')
         await wrapper.vm.$nextTick()
         expect(wrapper.emitted('installed')).toHaveLength(1)
-        expect(wrapper.find('.actions .btn').text()).toBe('Done')
+        expect(wrapper.find('.base-modal-footer .btn').text()).toBe('Done')
     })
 
     it('cannot be closed while either part installs', async () => {
@@ -43,12 +43,12 @@ describe('PushToSetupOverlay', () => {
 
         catalog.vm.$emit('state-change', true)
         await wrapper.vm.$nextTick()
-        expect(wrapper.find('.actions .btn').exists()).toBe(false)
+        expect(wrapper.find('.base-modal-footer .btn').exists()).toBe(false)
         expect(wrapper.findComponent({name: 'BaseModal'}).props('persistent')).toBe(true)
 
         catalog.vm.$emit('state-change', false)
         await wrapper.vm.$nextTick()
-        await wrapper.find('.actions .btn').trigger('click')
+        await wrapper.find('.base-modal-footer .btn').trigger('click')
         expect(wrapper.emitted('close')).toHaveLength(1)
     })
 })

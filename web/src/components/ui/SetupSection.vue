@@ -108,10 +108,4 @@ withDefaults(defineProps<{
   padding: 0.75rem 1rem;
 }
 
-:slotted(.section-hint) {
-  font-size: var(--fs-sm);
-  color: var(--text-muted);
-  margin: 0 0 0.75rem;
-  line-height: 1.4;
-}
 </style>

@@ -44,6 +44,10 @@ describe('stylesheets', () => {
         expect(sources[path].match(/var\(--[a-z0-9-]+\s*,[^)]*\)/g)).toBeNull()
     })
 
+    it.each(Object.keys(sources))('%s sets monospaced text in the theme\'s font', (path) => {
+        expect(sources[path]).not.toMatch(/font-family: monospace/)
+    })
+
     // Safari before 16.2 drops the whole declaration, and Vite does not transpile it: tints
     // are precomputed in `:root`.
     it.each(Object.keys(sources))('%s uses no color-mix()', (path) => {

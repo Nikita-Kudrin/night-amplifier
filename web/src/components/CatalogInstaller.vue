@@ -53,11 +53,11 @@ const statusItems = computed(() => [
     <div v-else class="section-content">
       <InstallStatusList :items="statusItems"/>
 
-      <p class="section-hint">
+      <p class="hint hint-dialog">
         Downloads the OpenNGC and HYG target catalogs (~15MB compressed) with Messier, NGC, IC and other deep sky objects + 120k stars.
       </p>
 
-      <label class="checkbox-label">
+      <label class="checkbox-row include-stars">
         <input v-model="includeStars" type="checkbox" :disabled="!canInstall" />
         <span>Include HYG star catalog (~15MB)</span>
       </label>
@@ -74,13 +74,7 @@ const statusItems = computed(() => [
 </template>
 
 <style scoped>
-.checkbox-label {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
+.include-stars {
   margin-bottom: 1rem;
-  font-size: var(--fs-base);
-  color: var(--text-primary);
-  cursor: pointer;
 }
 </style>
