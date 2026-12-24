@@ -250,13 +250,12 @@ pub(crate) fn track_daylight_balance(
         .map(|camera| crate::camera::lifecycle::camera_profile_key(&camera.provider, &camera.info.name, role));
     state.settings.update(|settings| {
         let profile = settings.profile_for(role).calibrated_on_the_moon(next);
-        profile.apply_to(settings);
+        settings.set_profile(role, &profile);
         if let Some(key) = key {
             settings.camera_profiles.insert(key, profile);
         }
     });
-    state.save_settings();
-    let _ = state.events.send(crate::events::ServerEvent::SettingsUpdated);
+    state.publish_settings();
     tracing::info!(red = next.red, green = next.green, blue = next.blue, "Daylight balance read off the Moon");
 }
 

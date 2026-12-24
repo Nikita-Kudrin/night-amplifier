@@ -368,8 +368,7 @@ async fn resume_capture_if_planned(state: &Arc<AppState>, connected: &ConnectedC
 /// (cooler, dew heater, sensor mode) stay as the reopen set them; those belong to the device.
 async fn restore_settings(state: &Arc<AppState>, plan: &SessionResumePlan) {
     state.settings.update(|settings| restore_capture_fields(settings, plan));
-    state.save_settings();
-    let _ = state.events.send(ServerEvent::SettingsUpdated);
+    state.publish_settings();
 }
 
 fn restore_capture_fields(settings: &mut crate::state::CaptureSettings, plan: &SessionResumePlan) {

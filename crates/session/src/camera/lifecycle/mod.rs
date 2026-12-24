@@ -264,7 +264,7 @@ pub fn apply_camera_profile_on_connect(
         None => settings.profile_for(role).uncalibrated(),
     };
     clamp_profile_to_camera(&mut profile, info);
-    apply_profile_to_role(settings, role, &profile);
+    settings.set_profile(role, &profile);
     settings.camera_profiles.insert(key, profile);
 }
 
@@ -313,18 +313,6 @@ pub(crate) fn clamp_profile_to_camera(profile: &mut CameraCaptureProfile, info: 
             .first()
             .copied()
             .unwrap_or(defaults.bin);
-    }
-}
-
-/// Write a profile into whichever live fields belong to `role`.
-fn apply_profile_to_role(
-    settings: &mut CaptureSettings,
-    role: CameraRole,
-    profile: &CameraCaptureProfile,
-) {
-    match role {
-        CameraRole::Main => profile.apply_to(settings),
-        CameraRole::Guide => settings.guide_camera = profile.clone(),
     }
 }
 

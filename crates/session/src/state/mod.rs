@@ -378,6 +378,13 @@ impl AppState {
         self.settings_writer.save(|| self.settings.snapshot());
     }
 
+    /// Save settings the server changed itself, and have every client read them again. A write
+    /// the clients were not told of left them showing, and posting back, the old values.
+    pub fn publish_settings(&self) {
+        self.save_settings();
+        let _ = self.events.send(ServerEvent::SettingsUpdated);
+    }
+
     /// Wait for every queued settings save to be written. Blocking.
     pub fn flush_settings(&self) {
         self.settings_writer.flush();

@@ -14,7 +14,6 @@ use tracing::info;
 
 use super::CameraService;
 use crate::error::{ApiError, ApiResult};
-use crate::events::ServerEvent;
 use crate::state::{is_valid_indi_host, AppState, INVALID_INDI_HOST, IndiDetectionStatus, IndiServerMode, IndiServerSource};
 
 /// What a probe of one server proved.
@@ -128,8 +127,7 @@ impl IndiService {
             return;
         };
         if moved {
-            state.save_settings();
-            let _ = state.events.send(ServerEvent::SettingsUpdated);
+            state.publish_settings();
         }
         let cameras = match best.outcome {
             IndiProbeOutcome::Verified { cameras, .. } => cameras,
