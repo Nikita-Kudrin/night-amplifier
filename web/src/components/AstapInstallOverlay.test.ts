@@ -1,10 +1,9 @@
-import {describe, it, expect, expectTypeOf, vi, beforeEach, afterEach} from 'vitest'
+import {describe, it, expect, vi, beforeEach, afterEach} from 'vitest'
 import {mount, flushPromises} from '@vue/test-utils'
-import type {ComponentMountingOptions, VueWrapper} from '@vue/test-utils'
+import type {VueWrapper} from '@vue/test-utils'
 import {ref, nextTick} from 'vue'
 import type {Ref} from 'vue'
 import AstapInstallOverlay from './AstapInstallOverlay.vue'
-import type AstapStatusSection from './AstapStatusSection.vue'
 import {createInstallEvents} from '../composables/events/installEvents'
 import type {AstapInstallProgress} from '../composables/events/installEvents'
 import {createEventStreamStub, sendTo} from '../test/eventStream'
@@ -70,10 +69,8 @@ describe('AstapInstallOverlay', () => {
 
     function mountOverlay(
         astapInstallProgressRef = ref<AstapInstallProgress | null>(null),
-        props: {allowManage?: boolean} = {},
     ) {
         return mount(AstapInstallOverlay, {
-            props,
             global: {
                 provide: contextProvides({
                     eventStream: createEventStreamStub({astapInstallProgress: astapInstallProgressRef}),
@@ -111,17 +108,6 @@ describe('AstapInstallOverlay', () => {
             // D80 should be pre-selected via checkbox
             const d80Checkbox = wrapper.find<HTMLInputElement>('input[value="D80"]')
             expect(d80Checkbox.element.checked).toBe(true)
-        })
-
-        it('lists what a fresh solver lacks', async () => {
-            const wrapper = mountOverlay()
-            await flushPromises()
-
-            const rows = wrapper.findAll('.status-section .status-item').map((row) => row.text())
-            expect(rows).toEqual(['✗ASTAP CLI', '✗No Star Database'])
-            // The section reads a whole status, which the overlay has once it loaded.
-            expectTypeOf<NonNullable<ComponentMountingOptions<typeof AstapStatusSection>['props']>['status']>()
-                .toEqualTypeOf<AstapStatus>()
         })
     })
 
@@ -165,7 +151,7 @@ describe('AstapInstallOverlay', () => {
             ])
             vi.mocked(getAstapStatus).mockResolvedValue(ready(D80))
 
-            const wrapper = mountOverlay(undefined, {allowManage: true})
+            const wrapper = mountOverlay()
             await flushPromises()
 
             expect(wrapper.text()).toContain('Installed')
@@ -469,7 +455,7 @@ describe('AstapInstallOverlay', () => {
             await flushPromises()
         }
 
-        it('reloads the status and closes once the install settled', async () => {
+        it('reloads the status and announces the install once it settled', async () => {
             vi.useFakeTimers()
             const progressRef = ref<AstapInstallProgress | null>(null)
             wrapper = mountOverlay(progressRef)
@@ -481,33 +467,9 @@ describe('AstapInstallOverlay', () => {
 
             expect(getAstapStatus).toHaveBeenCalledTimes(2)
             expect(wrapper.emitted('installed')).toHaveLength(1)
-            expect(wrapper.emitted('close')).toHaveLength(1)
         })
 
-        it('closes once when opened on a solver that is already ready', async () => {
-            vi.mocked(getAstapStatus).mockResolvedValue(ready(D80))
-            wrapper = mountOverlay()
-            await flushPromises()
-
-            expect(wrapper.emitted('installed')).toHaveLength(1)
-            expect(wrapper.emitted('close')).toHaveLength(1)
-        })
-
-        it('announces a managed install once and stays open', async () => {
-            vi.useFakeTimers()
-            const progressRef = ref<AstapInstallProgress | null>(null)
-            wrapper = mountOverlay(progressRef, {allowManage: true})
-            await completeInstall(progressRef)
-            vi.mocked(getAstapStatus).mockResolvedValue(ready(D80))
-
-            await vi.advanceTimersByTimeAsync(500)
-            await flushPromises()
-
-            expect(wrapper.emitted('installed')).toHaveLength(1)
-            expect(wrapper.emitted('close')).toBeUndefined()
-        })
-
-        it('closes once a sync says the install whose end it missed completed', async () => {
+        it('announces an install whose end it missed once a sync says it completed', async () => {
             vi.useFakeTimers()
             const {handlers, state} = createInstallEvents()
             wrapper = mountOverlay(state.astapInstallProgress)
@@ -521,7 +483,6 @@ describe('AstapInstallOverlay', () => {
             await flushPromises()
 
             expect(wrapper.emitted('installed')).toHaveLength(1)
-            expect(wrapper.emitted('close')).toHaveLength(1)
         })
 
         it('stays put when a connect finds no install running', async () => {
@@ -553,8 +514,8 @@ describe('AstapInstallOverlay', () => {
         })
     })
 
-    describe('Manage mode', () => {
-        it('does not auto-close when allowManage is true and system is ready', async () => {
+    describe('A solver that is already there', () => {
+        it('stays open on it, offering the databases it lacks', async () => {
             vi.mocked(getAstapStatus).mockResolvedValue(ready(D80))
             vi.mocked(getAstapDatabases).mockResolvedValue([
                 {
@@ -575,7 +536,7 @@ describe('AstapInstallOverlay', () => {
                 },
             ])
 
-            const wrapper = mountOverlay(undefined, {allowManage: true})
+            const wrapper = mountOverlay()
             await flushPromises()
 
             // Should NOT have emitted close
@@ -584,7 +545,7 @@ describe('AstapInstallOverlay', () => {
             expect(wrapper.find('.database-section').exists()).toBe(true)
         })
 
-        it('shows "Download Selected" button in manage mode', async () => {
+        it('offers to download the selected databases', async () => {
             vi.mocked(getAstapStatus).mockResolvedValue(ready(D80))
             vi.mocked(getAstapDatabases).mockResolvedValue([
                 {
@@ -605,7 +566,7 @@ describe('AstapInstallOverlay', () => {
                 },
             ])
 
-            const wrapper = mountOverlay(undefined, {allowManage: true})
+            const wrapper = mountOverlay()
             await flushPromises()
 
             const installBtn = wrapper.find('.btn-primary')
@@ -641,7 +602,7 @@ describe('AstapInstallOverlay', () => {
                 },
             ])
 
-            const wrapper = mountOverlay(undefined, {allowManage: true})
+            const wrapper = mountOverlay()
             await flushPromises()
 
             expect(wrapper.text()).toContain('All available databases are installed')

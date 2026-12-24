@@ -130,12 +130,6 @@ export function createMockPanZoom() {
         handleTouchCancel: vi.fn(() => {
             isDragging.value = false
         }),
-        zoomIn: vi.fn(),
-        zoomOut: vi.fn(),
-        resetView: vi.fn(() => {
-            scaleRef.value = 1
-            positionRef.value = {x: 0, y: 0}
-        }),
         fitToView: vi.fn<PanZoom['fitToView']>(),
         toggleFullscreen: vi.fn<PanZoom['toggleFullscreen']>(() => {
             Element.prototype.requestFullscreen()

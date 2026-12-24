@@ -194,7 +194,6 @@ onMounted(fetchAstapStatus)
 
       <AstapInstallOverlay
           v-if="showDatabaseManager"
-          :allow-manage="true"
           @close="showDatabaseManager = false"
           @installed="showDatabaseManager = false"
       />

@@ -2,7 +2,6 @@
 import BaseInfoIcon from './ui/BaseInfoIcon.vue'
 
 withDefaults(defineProps<{
-  scale?: number
   fps?: number
   backendLabel?: string
   debugLogging?: boolean
@@ -15,7 +14,6 @@ withDefaults(defineProps<{
   /** True while the server views the guide camera — here and on the viewer pages. */
   showGuide?: boolean
 }>(), {
-  scale: 1.0,
   fps: 0,
   backendLabel: 'Canvas2D',
   debugLogging: false,
@@ -28,10 +26,7 @@ withDefaults(defineProps<{
 })
 
 defineEmits<{
-  zoomIn: []
-  zoomOut: []
   fitToView: []
-  resetView: []
   toggleFullscreen: []
   startCometRoiSelection: []
   'update:showGuide': [show: boolean]

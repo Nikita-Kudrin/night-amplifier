@@ -120,9 +120,6 @@ const {
   handleTouchMove: handleTouchMoveBase,
   handleTouchEnd: handleTouchEndBase,
   handleTouchCancel: handleTouchCancelBase,
-  zoomIn,
-  zoomOut,
-  resetView,
   fitToView: fitToViewBase,
   toggleFullscreen: toggleFullscreenBase,
   handleFullscreenChange,
@@ -440,7 +437,6 @@ onUnmounted(() => {
     <LiveViewControls
         class="overlay-fade"
         :class="{ 'overlay-hidden': !overlayVisible }"
-        :scale="scale"
         :fps="fps"
         :backend-label="backendLabel"
         :debug-logging="debugLogging"
@@ -451,10 +447,7 @@ onUnmounted(() => {
         :has-guide-camera="hasGuideCamera"
         :show-guide="showGuide"
         @update:show-guide="setShowGuide"
-        @zoom-in="zoomIn"
-        @zoom-out="zoomOut"
         @fit-to-view="fitToView"
-        @reset-view="resetView"
         @toggle-fullscreen="toggleFullscreen"
         @start-comet-roi-selection="startCometRoiSelection"
     />

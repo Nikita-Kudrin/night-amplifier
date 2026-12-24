@@ -2,7 +2,6 @@ import {describe, it, expect, vi, beforeEach, afterEach} from 'vitest'
 import {nextTick} from 'vue'
 import {setupMocks, mountLiveView, createMockFrameData} from './setup'
 import type {Mocks} from './setup'
-import LiveViewControls from '../../LiveViewControls.vue'
 
 describe('LiveView - Mouse Interactions', () => {
     let mocks: Mocks
@@ -41,9 +40,7 @@ describe('LiveView - Mouse Interactions', () => {
         // Zoom in (negative deltaY)
         await liveView.trigger('wheel', {deltaY: -100, preventDefault: vi.fn()})
 
-        // Check scale changed in LiveViewControls
-        const controls = wrapper.findComponent(LiveViewControls)
-        expect(controls.props('scale')).not.toBe(1.0)
+        expect(wrapper.find<HTMLElement>('.live-canvas').element.style.transform).toContain('scale(1.1)')
     })
 })
 
