@@ -25,6 +25,8 @@ mod simulated;
 mod traits;
 mod types;
 
+#[cfg(all(test, any(feature = "touptek", feature = "zwo")))]
+mod call_log;
 #[cfg(test)]
 mod sdk_loading_tests;
 #[cfg(any(test, feature = "test-support"))]

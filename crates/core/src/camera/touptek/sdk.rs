@@ -173,3 +173,7 @@ pub fn check_hresult(hr: i32, context: &str) -> Result<(), String> {
     }
     Err(detail)
 }
+
+#[cfg(test)]
+#[path = "fake_sdk.rs"]
+pub(super) mod fake;
