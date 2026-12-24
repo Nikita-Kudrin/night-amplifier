@@ -1,7 +1,8 @@
 import {ref, computed} from 'vue'
 import {EYEPIECE_ZOOM, MIN_PINCH_SPREAD_PX} from '../constants'
 import {createPinch} from '../utils/pinch'
-import {clamp, touchCenter} from '../utils/viewGeometry'
+import {clamp, touchCenter, zoomedOffset} from '../utils/viewGeometry'
+import type {Point} from '../utils/viewGeometry'
 import type {GestureTouches, TouchGesture} from './usePanZoom'
 
 const zoomed = (value: number) => clamp(value, 1, EYEPIECE_ZOOM.max)
@@ -40,7 +41,7 @@ export function useEyepieceZoom(enabled: () => boolean) {
         return {x: clamp(x, minX, 0), y: clamp(y, minY, 0)}
     }
 
-    function setView(x: number, y: number, s: number) {
+    function setView({x, y}: Point, s: number) {
         const clamped = clampPan(x, y, s)
         panX.value = clamped.x
         panY.value = clamped.y
@@ -68,13 +69,8 @@ export function useEyepieceZoom(enabled: () => boolean) {
         const newScale = zoomed(oldScale - e.deltaY * EYEPIECE_ZOOM.wheelSensitivity)
         if (newScale === oldScale) return
 
-        const cx = e.clientX
-        const cy = e.clientY
-        setView(
-            cx - (cx - panX.value) * (newScale / oldScale),
-            cy - (cy - panY.value) * (newScale / oldScale),
-            newScale
-        )
+        const pointer = {x: e.clientX, y: e.clientY}
+        setView(zoomedOffset({x: panX.value, y: panY.value}, newScale / oldScale, pointer), newScale)
     }
 
     function touchStart(e: TouchGesture) {
@@ -93,14 +89,10 @@ export function useEyepieceZoom(enabled: () => boolean) {
             if (!move) return
             const {ratio, from, to, view} = move
             const newScale = zoomed(view.scale * ratio)
-            setView(
-                to.x - (from.x - view.x) * (newScale / view.scale),
-                to.y - (from.y - view.y) * (newScale / view.scale),
-                newScale
-            )
+            setView(zoomedOffset(view, newScale / view.scale, from, to), newScale)
         } else if (e.touches.length === 1 && scale.value > 1) {
             const center = touchCenter(e.touches)
-            setView(initialPanX + center.x - initialCx, initialPanY + center.y - initialCy, scale.value)
+            setView({x: initialPanX + center.x - initialCx, y: initialPanY + center.y - initialCy}, scale.value)
         }
     }
 
