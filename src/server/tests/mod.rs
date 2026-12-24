@@ -19,6 +19,7 @@ mod indi;
 mod mount;
 mod image_stream_clients;
 mod push_to_state;
+mod routes;
 mod server_config;
 mod settings;
 mod state_management;
