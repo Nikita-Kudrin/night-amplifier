@@ -2,14 +2,16 @@
 //! each sensor pixel has only one colour filter. The four 2x2 patterns (named by
 //! top-left arrangement): RGGB (most common in astro cameras), BGGR, GRBG, GBRG.
 //!
-//! Algorithms: **Bilinear** (fast, for live stacking), **VNG** (edge-aware, better for
-//! final output), **Superpixel** (one RGB pixel per 2x2 quad, half resolution).
-//! Submodules: `pattern`, `detection` (auto pattern detection), `algorithms`.
+//! Algorithms: **Bilinear** (full resolution, the default) and **Superpixel** (one RGB pixel
+//! per 2x2 quad, half resolution). The camera names the pattern; `detection`, which guesses
+//! it from the samples, serves test fixtures that come without a camera.
 
 mod algorithms;
+#[cfg(any(test, feature = "test-support"))]
 mod detection;
 mod pattern;
 
+#[cfg(any(test, feature = "test-support"))]
 pub use detection::{detect_cfa_pattern, PatternDetectionResult};
 pub use pattern::CfaPattern;
 
@@ -17,17 +19,14 @@ use crate::error::{Result, StackError};
 use crate::frame::Frame;
 use tracing::instrument;
 
-use algorithms::{debayer_bilinear, debayer_bilinear_to_rgb8, debayer_superpixel, debayer_vng};
+use algorithms::{debayer_bilinear, debayer_superpixel};
 
 /// Debayering algorithm selection
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum DebayerAlgorithm {
-    /// Simple bilinear interpolation - fast, suitable for live preview
-    Bilinear,
-
-    /// Variable Number of Gradients - higher quality, edge-aware
+    /// Simple bilinear interpolation at full resolution
     #[default]
-    Vng,
+    Bilinear,
 
     /// One RGB pixel per 2x2 CFA quad - half resolution, no interpolation
     ///
@@ -45,15 +44,6 @@ pub struct DebayerConfig {
     pub pattern: CfaPattern,
     /// The debayering algorithm to use
     pub algorithm: DebayerAlgorithm,
-}
-
-impl Default for DebayerConfig {
-    fn default() -> Self {
-        Self {
-            pattern: CfaPattern::Rggb,
-            algorithm: DebayerAlgorithm::Bilinear,
-        }
-    }
 }
 
 impl DebayerConfig {
@@ -83,16 +73,6 @@ impl Debayerer {
         Self { config }
     }
 
-    /// Create a debayerer with default settings (RGGB, bilinear)
-    pub fn with_defaults() -> Self {
-        Self::new(DebayerConfig::default())
-    }
-
-    /// Create a debayerer for a specific CFA pattern
-    pub fn with_pattern(pattern: CfaPattern) -> Self {
-        Self::new(DebayerConfig::new(pattern))
-    }
-
     /// Debayer a single-channel frame to RGB
     ///
     /// # Arguments
@@ -120,20 +100,14 @@ impl Debayerer {
 
         match self.config.algorithm {
             DebayerAlgorithm::Bilinear => debayer_bilinear(frame, self.config.pattern),
-            DebayerAlgorithm::Vng => debayer_vng(frame, self.config.pattern),
             DebayerAlgorithm::Superpixel => debayer_superpixel(frame, self.config.pattern),
         }
     }
 }
 
-/// Convenience function to debayer a frame with default settings (RGGB, bilinear)
-pub fn debayer(frame: &Frame) -> Result<Frame> {
-    Debayerer::with_defaults().debayer(frame)
-}
-
 /// Convenience function to debayer with a specific CFA pattern
 pub fn debayer_with_pattern(frame: &Frame, pattern: CfaPattern) -> Result<Frame> {
-    Debayerer::with_pattern(pattern).debayer(frame)
+    debayer_with_config(frame, DebayerConfig::new(pattern))
 }
 
 /// Convenience function to debayer with full configuration
@@ -141,63 +115,22 @@ pub fn debayer_with_config(frame: &Frame, config: DebayerConfig) -> Result<Frame
     Debayerer::new(config).debayer(frame)
 }
 
-/// Fast path: debayer with bilinear interpolation straight to interleaved RGB8,
-/// skipping the intermediate f32 `Frame`.
-///
-/// # Errors
-/// `ChannelMismatch` unless single-channel — bypasses `Debayerer` entirely, so without this
-/// check a 3-channel frame demosaics silently from its red plane (`frame.data()` starts at
-/// plane 0, stays in bounds over `width * height`). No in-tree caller as of 2026-08; kept
-/// for `layout_tests`'s interleaved-write coverage the f32 sibling lacks.
-pub fn debayer_bilinear_to_rgb8_fast(frame: &Frame, pattern: CfaPattern) -> Result<Vec<u8>> {
-    if frame.channels() != 1 {
-        return Err(StackError::ChannelMismatch {
-            expected: 1,
-            actual: frame.channels(),
-        });
-    }
-    debayer_bilinear_to_rgb8(frame, pattern)
-}
-
-/// Debayer a frame with automatic CFA pattern detection: analyzes the raw Bayer data
-/// to detect the pattern, then debayers with it. Returns (RGB frame, detection result).
-///
-/// ```
-/// use night_amplifier_core::{Frame, PixelFormat};
-/// use night_amplifier_core::debayer::debayer_auto;
-///
-/// let raw_data = vec![0u8; 100 * 100 * 2];
-/// let frame = Frame::from_raw(&raw_data, 100, 100, 1, PixelFormat::Bayer16).unwrap();
-/// let (rgb_frame, detection) = debayer_auto(&frame).unwrap();
-/// println!("Used pattern {:?} with {:.0}% confidence", detection.pattern, detection.confidence * 100.0);
-/// ```
+/// Debayers `frame` by the pattern its samples suggest, for a fixture that names none.
+/// Returns the RGB frame and the detection.
+#[cfg(any(test, feature = "test-support"))]
 pub fn debayer_auto(frame: &Frame) -> Result<(Frame, PatternDetectionResult)> {
     let detection = detect_cfa_pattern(frame)?;
     let rgb = debayer_with_pattern(frame, detection.pattern)?;
     Ok((rgb, detection))
 }
 
-/// Debayer with automatic pattern detection and specified algorithm
-///
-/// # Arguments
-/// * `frame` - Single-channel frame containing raw Bayer data
-/// * `algorithm` - The debayering algorithm to use
-///
-/// # Returns
-/// A tuple of (RGB frame, detection result)
-pub fn debayer_auto_with_algorithm(
-    frame: &Frame,
-    algorithm: DebayerAlgorithm,
-) -> Result<(Frame, PatternDetectionResult)> {
-    let detection = detect_cfa_pattern(frame)?;
-    let config = DebayerConfig::new(detection.pattern).with_algorithm(algorithm);
-    let rgb = debayer_with_config(frame, config)?;
-    Ok((rgb, detection))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn debayer(frame: &Frame) -> Result<Frame> {
+        debayer_with_pattern(frame, CfaPattern::Rggb)
+    }
 
     #[test]
     fn test_debayer_creates_rgb_output() {
@@ -218,17 +151,6 @@ mod tests {
         let frame = Frame::zeros(4, 4, 3).unwrap();
         let result = debayer(&frame);
         assert!(matches!(result, Err(StackError::ChannelMismatch { .. })));
-    }
-
-    #[test]
-    fn test_debayer_vng_algorithm() {
-        let data = vec![0.5f32; 64];
-        let frame = Frame::from_f32_vec(data, 8, 8, 1).unwrap();
-
-        let config = DebayerConfig::new(CfaPattern::Rggb).with_algorithm(DebayerAlgorithm::Vng);
-        let result = debayer_with_config(&frame, config).unwrap();
-
-        assert_eq!(result.channels(), 3);
     }
 
     #[test]
@@ -277,69 +199,6 @@ mod tests {
 
         assert_eq!(rgb.channels(), 3);
         assert_eq!(detection.pattern, CfaPattern::Rggb);
-    }
-
-    #[test]
-    fn test_vng_odd_dimensions() {
-        // Test VNG with odd dimensions that don't divide evenly by 4
-        // This exercises the SIMD remainder handling
-        for (width, height) in [(17, 17), (33, 33), (65, 65), (127, 127)] {
-            let data = vec![0.3f32; width * height];
-            let frame = Frame::from_f32_vec(data, width, height, 1).unwrap();
-
-            let config = DebayerConfig::new(CfaPattern::Rggb).with_algorithm(DebayerAlgorithm::Vng);
-            let result = debayer_with_config(&frame, config).unwrap();
-
-            assert_eq!(result.width(), width);
-            assert_eq!(result.height(), height);
-            assert_eq!(result.channels(), 3);
-
-            // Verify no NaN or infinite values
-            for val in result.data() {
-                assert!(val.is_finite(), "Found non-finite value in VNG output");
-            }
-        }
-    }
-
-    #[test]
-    fn test_vng_small_images() {
-        // Test VNG with images smaller than SIMD width (< 8 pixels wide)
-        // These should fall back entirely to scalar/bilinear processing
-        for (width, height) in [(4, 4), (5, 5), (6, 6), (7, 7), (8, 8)] {
-            let data = vec![0.4f32; width * height];
-            let frame = Frame::from_f32_vec(data, width, height, 1).unwrap();
-
-            let config = DebayerConfig::new(CfaPattern::Rggb).with_algorithm(DebayerAlgorithm::Vng);
-            let result = debayer_with_config(&frame, config).unwrap();
-
-            assert_eq!(result.width(), width);
-            assert_eq!(result.height(), height);
-            assert_eq!(result.channels(), 3);
-        }
-    }
-
-    #[test]
-    fn test_vng_output_valid() {
-        // Verify VNG produces valid output (no NaN, Inf, or out-of-range values)
-        let mut data = vec![0.0f32; 64 * 64];
-        // Create a realistic Bayer pattern with some variation
-        for y in 0..64 {
-            for x in 0..64 {
-                let base = 0.1 + 0.01 * (x as f32 + y as f32) / 128.0;
-                data[y * 64 + x] = base + 0.05 * ((x * 7 + y * 11) as f32 * 0.1).sin().abs();
-            }
-        }
-
-        let frame = Frame::from_f32_vec(data, 64, 64, 1).unwrap();
-        let config = DebayerConfig::new(CfaPattern::Rggb).with_algorithm(DebayerAlgorithm::Vng);
-        let result = debayer_with_config(&frame, config).unwrap();
-
-        // Check that all output values are finite and in valid range
-        for (i, val) in result.data().iter().enumerate() {
-            assert!(val.is_finite(), "Non-finite value at index {}: {}", i, val);
-            assert!(*val >= 0.0, "Negative value at index {}: {}", i, val);
-            assert!(*val <= 1.5, "Value too large at index {}: {}", i, val); // Allow slight overshoot from interpolation
-        }
     }
 
     #[test]

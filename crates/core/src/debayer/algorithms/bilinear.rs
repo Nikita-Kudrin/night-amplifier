@@ -7,7 +7,7 @@ use rayon::prelude::*;
 
 use crate::debayer::CfaPattern;
 use crate::error::Result;
-use crate::frame::{sample_to_u8 as to_u8, Frame};
+use crate::frame::Frame;
 
 use super::{
     get_rb_orientation, interpolate_blue_at_green, interpolate_diagonal,
@@ -70,7 +70,7 @@ pub fn debayer_bilinear(frame: &Frame, pattern: CfaPattern) -> Result<Frame> {
                 .zip(b_rows.chunks_mut(width));
 
             for (offset, ((r, g), b)) in rows.enumerate() {
-                let mut writer = F32RowWriter::new(r, g, b);
+                let mut writer = RowWriter::new(r, g, b);
                 debayer_row(input, width, height, pattern, y_start + offset, &mut writer);
             }
         });
@@ -78,73 +78,28 @@ pub fn debayer_bilinear(frame: &Frame, pattern: CfaPattern) -> Result<Frame> {
     Frame::from_f32_vec(output, width, height, 3)
 }
 
-/// Perform bilinear debayering directly to a 8-bit RGB vector
-/// Bypasses intermediate f32 Frame allocations for encoding/streaming
-pub fn debayer_bilinear_to_rgb8(frame: &Frame, pattern: CfaPattern) -> Result<Vec<u8>> {
-    let width = frame.width();
-    let height = frame.height();
-    let input = frame.data();
-    let area = width * height;
-
-    let mut output = vec![0u8; area * 3];
-    output
-        .par_chunks_mut(width * 3 * ROWS_PER_TASK)
-        .with_min_len(chunk_min_len())
-        .enumerate()
-        .for_each(|(task, rows)| {
-            let y_start = task * ROWS_PER_TASK;
-            for (offset, out_row) in rows.chunks_mut(width * 3).enumerate() {
-                let mut writer = Rgb8RowWriter { dst: out_row };
-                debayer_row(input, width, height, pattern, y_start + offset, &mut writer);
-            }
-        });
-
-    Ok(output)
-}
-
-trait RowWriter {
-    fn write_pixel(&mut self, x: usize, rgb: (f32, f32, f32));
-}
-
-struct F32RowWriter<'a> {
+/// One output row, plane by plane.
+struct RowWriter<'a> {
     r: &'a mut [f32],
     g: &'a mut [f32],
     b: &'a mut [f32],
 }
 
-impl<'a> F32RowWriter<'a> {
+impl<'a> RowWriter<'a> {
     /// Asserting the three rows are the same length once per row lets the compiler
-    /// collapse the three per-pixel bounds checks in `write_pixel` into one. The
-    /// interleaved writer gets this for free because its three stores share a slice;
-    /// the planar one has to say so explicitly.
+    /// collapse the three per-pixel bounds checks in `write_pixel` into one.
     #[inline(always)]
     fn new(r: &'a mut [f32], g: &'a mut [f32], b: &'a mut [f32]) -> Self {
         assert_eq!(r.len(), g.len());
         assert_eq!(r.len(), b.len());
         Self { r, g, b }
     }
-}
 
-impl<'a> RowWriter for F32RowWriter<'a> {
     #[inline(always)]
     fn write_pixel(&mut self, x: usize, (r, g, b): (f32, f32, f32)) {
         self.r[x] = r;
         self.g[x] = g;
         self.b[x] = b;
-    }
-}
-
-struct Rgb8RowWriter<'a> {
-    dst: &'a mut [u8],
-}
-
-impl<'a> RowWriter for Rgb8RowWriter<'a> {
-    #[inline(always)]
-    fn write_pixel(&mut self, x: usize, (r, g, b): (f32, f32, f32)) {
-        let idx = x * 3;
-        self.dst[idx] = to_u8(r);
-        self.dst[idx + 1] = to_u8(g);
-        self.dst[idx + 2] = to_u8(b);
     }
 }
 
@@ -172,13 +127,13 @@ impl RowLayout {
     }
 }
 
-fn debayer_row<W: RowWriter>(
+fn debayer_row(
     input: &[f32],
     width: usize,
     height: usize,
     pattern: CfaPattern,
     y: usize,
-    writer: &mut W,
+    writer: &mut RowWriter,
 ) {
     // No row above or below, so every neighbour fetch has to clamp.
     if y == 0 || y + 1 == height {
@@ -300,10 +255,10 @@ fn diagonal(prev: &[f32], next: &[f32], x: usize) -> f32 {
 
 /// Bilinear interpolation at a single pixel, clamping at the frame edge.
 ///
-/// Correct anywhere, which is why the borders and `debayer_vng` use it; [`interior_pixel`] is the
-/// fast path for everything else.
+/// Correct anywhere, which is why the borders use it; [`interior_pixel`] is the fast path for
+/// everything else.
 #[inline]
-pub(crate) fn bilinear_at(
+fn bilinear_at(
     data: &[f32],
     width: usize,
     height: usize,
@@ -430,32 +385,6 @@ mod tests {
         }
     }
 
-    /// Same property through the 8-bit path, which applies its own clamp and rounding.
-    #[test]
-    fn test_debayer_to_rgb8_reproduces_constant_colour_planes() {
-        let expected = (
-            (R_LEVEL * 255.0 + 0.5) as u8,
-            (G_LEVEL * 255.0 + 0.5) as u8,
-            (B_LEVEL * 255.0 + 0.5) as u8,
-        );
-
-        for pattern in CfaPattern::all() {
-            let frame = constant_plane_frame(pattern, TEST_WIDTH, TEST_HEIGHT);
-            let rgb = debayer_bilinear_to_rgb8(&frame, pattern).unwrap();
-
-            for y in 1..TEST_HEIGHT - 1 {
-                for x in 1..TEST_WIDTH - 1 {
-                    let idx = (y * TEST_WIDTH + x) * 3;
-                    assert_eq!(
-                        (rgb[idx], rgb[idx + 1], rgb[idx + 2]),
-                        expected,
-                        "{pattern:?} at ({x}, {y})"
-                    );
-                }
-            }
-        }
-    }
-
     /// Guards the interior/border split and the per-task row indexing against the plain scalar
     /// `bilinear_at` walk — *not* against any older implementation. The interior kernel keeps the
     /// summation order of its clamping counterpart, so this is exact.
@@ -477,14 +406,10 @@ mod tests {
                             fast.get_pixel(x, y, 2)
                         ),
                         (reference[idx], reference[idx + 1], reference[idx + 2]),
-                        "f32 path, {pattern:?} at ({x}, {y})"
+                        "{pattern:?} at ({x}, {y})"
                     );
                 }
             }
-
-            let fast_rgb8 = debayer_bilinear_to_rgb8(&frame, pattern).unwrap();
-            let reference_rgb8: Vec<u8> = reference.iter().map(|&v| to_u8(v)).collect();
-            assert_eq!(fast_rgb8, reference_rgb8, "rgb8 path, {pattern:?}");
         }
     }
 
@@ -493,22 +418,14 @@ mod tests {
     #[test]
     fn test_output_is_independent_of_thread_count() {
         let frame = mixed_frame(TEST_WIDTH, TEST_HEIGHT);
-        let mut expected: Option<(Vec<f32>, Vec<u8>)> = None;
+        let mut expected: Option<Vec<f32>> = None;
 
         for threads in [1usize, 3, 8] {
             let pool = rayon::ThreadPoolBuilder::new()
                 .num_threads(threads)
                 .build()
                 .unwrap();
-            let produced = pool.install(|| {
-                (
-                    debayer_bilinear(&frame, CfaPattern::Grbg)
-                        .unwrap()
-                        .data()
-                        .to_vec(),
-                    debayer_bilinear_to_rgb8(&frame, CfaPattern::Grbg).unwrap(),
-                )
-            });
+            let produced = pool.install(|| debayer_bilinear(&frame, CfaPattern::Grbg).unwrap().data().to_vec());
 
             match &expected {
                 None => expected = Some(produced),
