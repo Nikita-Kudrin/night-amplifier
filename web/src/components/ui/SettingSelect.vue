@@ -60,7 +60,8 @@ function emitChange(event: Event) {
           v-for="opt in options"
           :key="opt.value"
           :value="opt.value"
-          :disabled="opt.pro && locked"
+          :disabled="opt.disabled || (opt.pro && locked)"
+          :title="opt.title"
       >
         {{ opt.label }}{{ opt.pro && locked ? ' 🔒' : '' }}
       </option>

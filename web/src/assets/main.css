@@ -323,7 +323,7 @@ button.btn.active:hover:not(:disabled) {
     cursor: not-allowed;
 }
 
-/* Dense field for the Push-To panel's forms */
+/* Dense field for the sidebar's forms */
 .input-dense {
     padding: 0.375rem 0.5rem;
     font-size: var(--fs-sm);
@@ -344,6 +344,38 @@ button.btn.active:hover:not(:disabled) {
     background-repeat: no-repeat;
     background-position: right 0.5rem center;
     padding-right: 2rem;
+}
+
+/* A select the size of `.input-dense`, with room for its chevron */
+.select-dense {
+    padding: 0.375rem 1.5rem 0.375rem 0.5rem;
+    font-size: var(--fs-sm);
+    background-position: right 0.25rem center;
+    border-radius: var(--radius-sm);
+}
+
+/* A field with its unit joined to it */
+.input-with-unit {
+    display: flex;
+}
+
+.input-with-unit .input {
+    min-width: 0;
+    border-right: none;
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+}
+
+.input-unit {
+    display: flex;
+    align-items: center;
+    padding: 0 0.375rem;
+    font-size: var(--fs-2xs);
+    color: var(--text-muted);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+    white-space: nowrap;
 }
 
 /* Slider */

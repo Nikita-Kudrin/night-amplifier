@@ -112,7 +112,7 @@ function commitTyped(key: TypedField, value: number) {
             :valid="isSize"
             :min="1"
             :step="0.1"
-            class="screen-field screen-number"
+            class="input input-dense screen-number"
             title="Width"
         />
         <span class="screen-times">x</span>
@@ -122,12 +122,12 @@ function commitTyped(key: TypedField, value: number) {
             :valid="isSize"
             :min="1"
             :step="0.1"
-            class="screen-field screen-number"
+            class="input input-dense screen-number"
             title="Height"
         />
         <select
             v-model="local.screen_measurement"
-            class="screen-field screen-unit"
+            class="select select-dense screen-unit"
             @change="sendField('screen_measurement')"
         >
           <option value="mm">mm</option>
@@ -143,7 +143,7 @@ function commitTyped(key: TypedField, value: number) {
             :valid="isPixels"
             :min="1"
             :step="1"
-            class="screen-field screen-number"
+            class="input input-dense screen-number"
             title="Resolution X"
         />
         <span class="screen-times">x</span>
@@ -153,7 +153,7 @@ function commitTyped(key: TypedField, value: number) {
             :valid="isPixels"
             :min="1"
             :step="1"
-            class="screen-field screen-number"
+            class="input input-dense screen-number"
             title="Resolution Y"
         />
       </div>
@@ -162,14 +162,6 @@ function commitTyped(key: TypedField, value: number) {
 </template>
 
 <style scoped>
-.screen-field {
-  background: var(--surface);
-  color: var(--text-primary);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 4px;
-}
-
 .screen-number {
   width: 70px;
 }
@@ -191,6 +183,7 @@ function commitTyped(key: TypedField, value: number) {
 }
 
 .screen-unit {
+  width: auto;
   margin-left: 8px;
 }
 
