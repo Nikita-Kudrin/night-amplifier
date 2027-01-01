@@ -20,7 +20,7 @@ export interface SidebarTabsOptions {
  * Which sidebar tab shows: Main (camera + capture), Push-To or Settings, one at a time.
  *
  * A tab is mounted on its first visit and only hidden afterwards (`visited`): remounting
- * dropped typed coordinates and refetched on every switch. Pro's Push-To first checks
+ * dropped typed coordinates and refetched on every switch. Push-To first checks
  * ASTAP and the catalog, and opens the setup overlay instead when either is missing.
  */
 export function useSidebarTabs({capabilities, getAstapStatus, getCatalogStatus, scroller = null}: SidebarTabsOptions) {
@@ -40,7 +40,7 @@ export function useSidebarTabs({capabilities, getAstapStatus, getCatalogStatus, 
     }
 
     async function openPushTo() {
-        // Community gets the panel's lock screen without touching ASTAP or the catalog.
+        // A build without Push-To gets the panel's download screen without touching ASTAP or the catalog.
         if (!capabilities.value.push_to.astap_solver) return show(SIDEBAR_TABS.PUSH_TO)
 
         const token = ++choice

@@ -1,7 +1,7 @@
 //! ASTAP and Catalog installation API handlers
 //!
-//! These endpoints delegate to the Push-To installer plugin if present,
-//! otherwise they return an error indicating the feature requires the Pro version.
+//! These endpoints delegate to the Push-To installer plugin; a build without it refuses an
+//! install and reports nothing installed.
 
 use axum::{extract::State, http::StatusCode, Json};
 use std::future::Future;
@@ -11,7 +11,8 @@ use super::super::dto::{ApiResponse, AstapInstallRequest, CatalogInstallRequest,
 use super::ApiFailure;
 use crate::session::state::{AppState, Installer};
 use crate::push_to::{
-    AstapStatusResponse, CatalogStatusResponse, DatabaseTypeResponse, PushToEvents, PushToInstallerPlugin, PushToResult,
+    AstapStatusResponse, CatalogStatusResponse, DatabaseTypeResponse, PushToError, PushToEvents, PushToInstallerPlugin,
+    PushToResult,
 };
 
 /// 202: the install runs on after the answer.
@@ -33,11 +34,8 @@ where
     Ok((StatusCode::ACCEPTED, ApiResponse::ok(answer)))
 }
 
-fn installer_for<'a>(state: &'a AppState, what: &str) -> Result<&'a dyn PushToInstallerPlugin, ApiFailure> {
-    let plugin = state.plugins.push_to_installer();
-    plugin.ok_or_else(|| {
-        ApiFailure::new(StatusCode::FORBIDDEN, format!("{what} installation requires Night Amplifier Pro."))
-    })
+fn installer(state: &AppState) -> Result<&dyn PushToInstallerPlugin, ApiFailure> {
+    Ok(state.plugins.push_to_installer().ok_or(PushToError::PluginRequired)?)
 }
 
 /// GET /api/astap/status
@@ -78,7 +76,7 @@ pub async fn install_astap(
     Json(request): Json<AstapInstallRequest>,
 ) -> InstallStarted {
     let database_types = request.into_database_types();
-    let plugin = installer_for(&state, "ASTAP")?;
+    let plugin = installer(&state)?;
     start_install(&state, Installer::Astap, "Installation started.", |events| {
         plugin.install_astap(&database_types, events)
     })
@@ -109,7 +107,7 @@ pub async fn install_catalog(
     State(state): State<Arc<AppState>>,
     Json(request): Json<CatalogInstallRequest>,
 ) -> InstallStarted {
-    let plugin = installer_for(&state, "Catalog")?;
+    let plugin = installer(&state)?;
     start_install(&state, Installer::Catalog, "Catalog installation started.", |events| {
         plugin.install_catalog(request.include_stars, events)
     })
@@ -120,7 +118,7 @@ pub async fn install_catalog(
 mod tests {
     use super::*;
     use crate::plugins::Plugins;
-    use crate::push_to::{InstallStage, PushToError, PushToEvent};
+    use crate::push_to::{InstallStage, PushToEvent};
     use crate::session::state::InstallStatus;
     use async_trait::async_trait;
     use axum::response::{IntoResponse, Response};
@@ -211,6 +209,18 @@ mod tests {
             state.installs.status(Installer::Catalog),
             InstallStatus::Failed { error } if error == "No valid database types specified"
         ));
+    }
+
+    /// As every Push-To route without the plugin.
+    #[tokio::test]
+    async fn without_the_plugin_an_install_is_forbidden_and_says_where_to_get_it() {
+        let (state, _disk_writer) = AppState::new_for_testing();
+        let response = post_astap(&Arc::new(state)).await;
+
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(body["error"], PushToError::PluginRequired.to_string());
     }
 
     /// Another tab's click while an install runs is refused, and the running one carries

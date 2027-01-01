@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {ref, onMounted} from 'vue'
+import {computed, ref, onMounted} from 'vue'
 import {getLicenseStatus, updateLicense} from '../composables/api'
 import {useError} from '../composables/useError'
 import {useCredits} from '../composables/useSoftwareLicenses'
@@ -7,10 +7,12 @@ import {BaseAlert, BaseDisclosure, BaseModal, BaseSpinner, ButtonGroup} from './
 import CreditsList from './CreditsList.vue'
 import LicenseText from './LicenseText.vue'
 import OtherComponents from './OtherComponents.vue'
+import {DOWNLOAD_URL, PRO_UPGRADE_URL} from '../constants'
 import type {Option} from '../constants/tables'
 import type {LicenseStatus} from '../composables/api.types'
 
-defineEmits<{close: []}>()
+/** `licensed`: a pasted licence was accepted, and the server's Pro features are on. */
+const emit = defineEmits<{close: []; licensed: []}>()
 
 type Tab = 'license' | 'legal'
 
@@ -21,6 +23,8 @@ const TABS: readonly Option<Tab>[] = [
 const activeTab = ref<Tab>('license')
 
 const licenseStatus = ref<LicenseStatus | null>(null)
+/** A build from public source has nothing to unlock. Unknown, it shows the form and the error. */
+const canActivate = computed(() => licenseStatus.value?.can_activate ?? true)
 const licenseToken = ref('')
 const isLoadingLicense = ref(true)
 const licenseSuccess = ref(false)
@@ -54,6 +58,7 @@ async function handleUpdateLicense() {
     licenseStatus.value = await updateLicense(token)
     licenseSuccess.value = true
     licenseToken.value = ''
+    emit('licensed')
   })
 }
 
@@ -140,14 +145,19 @@ onMounted(fetchLicenseStatus)
               </svg>
               Pro License Not Active
             </div>
-            <p class="community-text">
-              You are currently using the Community Edition. Upgrade to Pro for advanced features like
-              advanced stacking, background removal, GoTo and Push-To with plate solving, and more.
+            <p v-if="canActivate" class="community-text">
+              You are using the free edition. A Pro license adds outlier rejection, background
+              removal, noise reduction, comet stacking, GoTo and more. Paste yours below to unlock them, or
+              <a :href="PRO_UPGRADE_URL" target="_blank" rel="noopener">get Night Amplifier Pro</a>.
+            </p>
+            <p v-else class="community-text">
+              This build was made from the public source code and takes no license. To use one, install the free
+              <a :href="DOWNLOAD_URL" target="_blank" rel="noopener">Night Amplifier download</a> and paste it there.
             </p>
           </div>
 
           <!-- Update License Form -->
-          <div class="update-license-section">
+          <div v-if="canActivate" class="update-license-section">
             <h3 class="section-subtitle">Update License Key</h3>
             
             <BaseAlert v-if="licenseError" bordered :dismissible="false">

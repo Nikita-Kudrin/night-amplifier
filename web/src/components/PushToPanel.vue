@@ -5,12 +5,13 @@ import {usePushToTarget} from '../composables/usePushToTarget'
 import {useCapabilities, useEventStreamContext, useSelectedCamera} from '../composables/appContext'
 import {formatDec, formatRA} from '../utils/coordinates'
 import {fovWarning as warnOnFov} from '../utils/fovWarning'
-import {BaseAlert, BaseIcon, BaseProLock, BaseInfoIcon, BasePanel, CollapseToggle} from './ui'
+import {BaseAlert, BaseIcon, BaseInfoIcon, BasePanel, CollapseToggle} from './ui'
 import AstapInstallOverlay from './AstapInstallOverlay.vue'
 import CatalogSearch from './CatalogSearch.vue'
-import {HELP_TEXTS, PRO_UPGRADE_URL} from '../constants'
+import {DOWNLOAD_URL, HELP_TEXTS} from '../constants'
 import EquipmentSection from './EquipmentSection.vue'
 import ManualCoordinates from './ManualCoordinates.vue'
+import LockedTelescope from './LockedTelescope.vue'
 import TelescopeSection from './TelescopeSection.vue'
 import {ignoreProOnly, updatePushToConfig} from '../composables/api'
 import {fetchAstapState} from '../composables/useAstapInstall'
@@ -69,9 +70,8 @@ const eventStream = useEventStreamContext()
 // No stand-in for the server's socket: the panel cannot follow a target without one.
 if (!eventStream) throw new Error('PushToPanel needs the provided event stream')
 const selectedCamera = useSelectedCamera()
-const {astapSolver: hasProSolver, gotoMount} = useCapabilities()
+const {astapSolver: hasPushTo, gotoMount} = useCapabilities()
 const {isGoingTo} = eventStream
-const showProOverlay = computed(() => !hasProSolver.value)
 
 // Target management
 const {
@@ -118,7 +118,7 @@ onMounted(fetchAstapStatus)
       </button>
 
       <BaseInfoIcon
-          v-if="!calculatedFov && hasProSolver"
+          v-if="!calculatedFov && hasPushTo"
           type="warning"
           :message="HELP_TEXTS.push_to_without_optics"
           class="header-warning-icon"
@@ -136,17 +136,17 @@ onMounted(fetchAstapStatus)
 
     <div v-show="!collapsed" class="push-to-content">
 
-      <!-- Pro Only Overlay -->
-      <div v-if="showProOverlay" class="pro-overlay">
-        <div class="pro-message">
-          <BaseProLock feature="Plate Solving" size="32px" class="pro-message-lock"/>
-          <h3>Pro Feature</h3>
-          <p>{{ HELP_TEXTS.push_to_pro }}</p>
-          <a :href="PRO_UPGRADE_URL" target="_blank" rel="noopener" class="btn btn-primary btn-sm">Upgrade to Pro</a>
+      <!-- A build from public source: free, but not in it -->
+      <div v-if="!hasPushTo" class="missing-overlay">
+        <div class="missing-message">
+          <h3>Not in this build</h3>
+          <p>{{ HELP_TEXTS.push_to_missing }}</p>
+          <a :href="DOWNLOAD_URL" target="_blank" rel="noopener" class="btn btn-primary btn-sm">Download Night Amplifier</a>
         </div>
       </div>
 
       <TelescopeSection v-if="gotoMount"/>
+      <LockedTelescope v-else/>
 
       <!-- Current Target Display -->
       <div v-if="currentTarget" class="inset inset-accent current-target">
@@ -181,7 +181,7 @@ onMounted(fetchAstapStatus)
 
       <!-- Manage Databases -->
       <button
-          v-if="hasProSolver"
+          v-if="hasPushTo"
           class="btn btn-link"
           @click="showDatabaseManager = true"
       >
@@ -245,7 +245,7 @@ onMounted(fetchAstapStatus)
   font-family: var(--font-mono);
 }
 
-.pro-overlay {
+.missing-overlay {
   position: absolute;
   top: 0;
   left: 0;
@@ -263,17 +263,13 @@ onMounted(fetchAstapStatus)
   border: 1px dashed var(--border);
 }
 
-.pro-message-lock {
-  margin-bottom: 0.5rem;
-}
-
-.pro-message h3 {
+.missing-message h3 {
   font-size: var(--fs-xl);
   margin: 0.5rem 0;
   color: var(--text-primary);
 }
 
-.pro-message p {
+.missing-message p {
   font-size: var(--fs-md);
   color: var(--text-secondary);
   margin-bottom: 1rem;

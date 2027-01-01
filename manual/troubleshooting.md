@@ -26,6 +26,11 @@
 - **uses CPU features the host lacks** or *Illegal instruction*: download the generic build ([details](./system-dependencies.md)).
 - **runs under emulation**: use the native Arm build.
 
+## It does not start
+
+- *cannot write to …*: start it from a folder you can write to, such as one in your home folder.
+- *Night Amplifier may be running already*: open `http://localhost:8844`, or give it [another port](./installation.md#run).
+
 ## Logs
 
 Daily log files in `logs/` beside `settings.json`. Send these when reporting problems. The startup report includes host name and paths; review before posting.

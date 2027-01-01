@@ -26,7 +26,7 @@ pub async fn get_license() -> Json<ApiResponse<LicenseStatus>> {
         None
     };
 
-    ApiResponse::ok(LicenseStatus { active, details })
+    ApiResponse::ok(LicenseStatus { active, can_activate: LICENSE_UPDATER.get().is_some(), details })
 }
 
 /// POST /api/about/license
@@ -35,7 +35,10 @@ pub async fn update_license(
     Json(payload): Json<UpdateLicenseRequest>,
 ) -> ApiReply<LicenseStatus> {
     let updater = LICENSE_UPDATER.get().ok_or_else(|| {
-        ApiFailure::new(StatusCode::NOT_IMPLEMENTED, "License updater not registered (Community Version)")
+        ApiFailure::new(
+            StatusCode::NOT_IMPLEMENTED,
+            "This build was made from the public source code and takes no license. Install the free Night Amplifier download and paste it there.",
+        )
     })?;
     let details = updater(payload.token).map_err(|e| ApiFailure::new(StatusCode::BAD_REQUEST, e))?;
     // A licence activated after startup: the benchmark did not run then. Under a
@@ -43,7 +46,7 @@ pub async fn update_license(
     if !state.capture_state().in_session() {
         crate::render::denoise::ai::start_benchmark(&state.plugins);
     }
-    Ok(ApiResponse::ok(LicenseStatus { active: true, details: Some(details) }))
+    Ok(ApiResponse::ok(LicenseStatus { active: true, can_activate: true, details: Some(details) }))
 }
 
 /// The build's version and the installed core licence.
@@ -73,7 +76,7 @@ pub async fn get_credits() -> Json<ApiResponse<CreditsResponse>> {
 mod tests {
     use axum::response::IntoResponse;
 
-    use super::{get_credits, get_software_licenses};
+    use super::{get_credits, get_license, get_software_licenses};
     use crate::license_texts::{install, LicenseTexts};
 
     async fn json(response: impl IntoResponse) -> serde_json::Value {
@@ -85,6 +88,14 @@ mod tests {
         let mut keys: Vec<_> = object.as_object().unwrap().keys().cloned().collect();
         keys.sort();
         keys
+    }
+
+    /// Nothing in this test process registers an updater, as in a build from public source.
+    /// About asked for a licence there, and the paste was refused.
+    #[tokio::test]
+    async fn a_build_from_public_source_says_it_takes_no_licence() {
+        let status = json(get_license().await).await;
+        assert_eq!(status, serde_json::json!({ "active": false, "can_activate": false, "details": null }));
     }
 
     /// The texts come from the binary, so the answers are the same whatever directory it runs

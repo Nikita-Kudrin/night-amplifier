@@ -1,5 +1,12 @@
 <script setup lang="ts">
+/**
+ * A switch with its label. `locked` is a Pro feature without the licence: the switch stays
+ * visible, disabled and marked, and reads off whatever is saved, since the feature is not
+ * running. The saved value is never touched, so a licence brings the observer's choice back.
+ */
+import {computed} from 'vue'
 import BaseInfoIcon from './BaseInfoIcon.vue'
+import BaseProLock from './BaseProLock.vue'
 
 const props = withDefaults(defineProps<{
   modelValue?: boolean
@@ -7,13 +14,21 @@ const props = withDefaults(defineProps<{
   size?: 'small' | 'normal'
   help?: string
   disabled?: boolean
+  /** Whether the feature is unavailable; `proFeature` names it on the lock. */
+  locked?: boolean
+  proFeature?: string
 }>(), {
   modelValue: false,
   label: '',
   size: 'normal',
   help: '',
-  disabled: false
+  disabled: false,
+  locked: false,
+  proFeature: '',
 })
+
+const checked = computed(() => props.modelValue && !props.locked)
+const inert = computed(() => props.disabled || props.locked)
 
 const emit = defineEmits<{'update:modelValue': [value: boolean]}>()
 
@@ -22,23 +37,24 @@ import { useScrollProtect } from '../../composables/useScrollProtect'
 const { blockIfScrolling } = useScrollProtect()
 
 function handleChange(event: Event) {
-  if (blockIfScrolling(event, props.modelValue)) return
+  if (blockIfScrolling(event, checked.value)) return
   emit('update:modelValue', (event.target as HTMLInputElement).checked)
 }
 </script>
 
 <template>
-  <label class="toggle-label" :class="{ 'toggle-small': size === 'small', 'toggle-disabled': disabled }">
+  <label class="toggle-label" :class="{ 'toggle-small': size === 'small', 'toggle-disabled': inert }">
     <input
         type="checkbox"
-        :checked="modelValue"
-        :disabled="disabled"
+        :checked="checked"
+        :disabled="inert"
         class="toggle"
         @change="handleChange"
     />
     <span v-if="label" class="toggle-text">
       {{ label }}
       <BaseInfoIcon v-if="help" :message="help"/>
+      <BaseProLock v-if="locked && proFeature" :feature="proFeature"/>
       <slot name="label-extra"></slot>
     </span>
     <slot v-else/>

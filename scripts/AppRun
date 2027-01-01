@@ -1,0 +1,38 @@
+#!/bin/bash
+# What the AppImage runs. A double-click has no folder, window or terminal of its own, so
+# this gives it a data folder that is always the same one, the page in the browser, and an
+# error someone can see. build-appimage.sh fills in the name of the binary.
+
+APPDIR="$(dirname "$(readlink -f "$0")")"
+
+has_desktop() {
+    [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]
+}
+
+fail() {
+    echo "Night Amplifier: $1" >&2
+    if [[ ! -t 2 ]] && has_desktop; then
+        # Chosen by what is installed, not by what fails: a dialog closed with Esc fails too.
+        if command -v zenity >/dev/null; then
+            zenity --error --no-markup --title="Night Amplifier" --text="$1"
+        elif command -v kdialog >/dev/null; then
+            kdialog --title "Night Amplifier" --error "$1"
+        else
+            notify-send --urgency=critical "Night Amplifier" "$1"
+        fi
+    fi
+    exit 1
+}
+
+DATA_DIR="${NIGHT_AMPLIFIER_DATA_DIR:-}"
+# Unquoted for the tilde, which finds the home folder of a service started without HOME too.
+[[ -n "${DATA_DIR}" ]] || DATA_DIR=~/NightAmplifier
+
+if ! { mkdir -p "${DATA_DIR}" && [[ -w "${DATA_DIR}" ]] && cd "${DATA_DIR}"; } 2>/dev/null; then
+    fail "Cannot write to ${DATA_DIR}, where settings, captures and logs are kept. Make it writable, or name another folder in NIGHT_AMPLIFIER_DATA_DIR."
+fi
+
+if has_desktop; then
+    set -- --open-browser "$@"
+fi
+exec "${APPDIR}/usr/bin/@APP_ID@" "$@"

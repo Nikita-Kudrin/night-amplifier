@@ -1,9 +1,9 @@
-# GoTo / Push-To (Pro)
+# GoTo / Push-To
 
 Works out where the telescope points by matching the stars in the live picture to a star map (**plate solving**).
 
 - **Push-To**: an arrow shows which way to push. For mounts you move by hand, like a Dobsonian.
-- **GoTo**: with a motorised mount [connected](#connecting-a-telescope), the telescope goes there by itself and corrects its aim.
+- **GoTo** *(Pro)*: with a motorised mount [connected](#connecting-a-telescope-pro), the telescope goes there by itself and corrects its aim.
 
 ## Setup
 
@@ -14,7 +14,7 @@ The first time you tap the **compass**, **GoTo / Push-To Setup** opens:
 
 **Manage Star Databases** (bottom of the panel) adds more later.
 
-## Connecting a telescope
+## Connecting a telescope (Pro)
 
 For mounts with an [INDI](./indi.md) driver. Without one, skip this and follow the arrow.
 
@@ -46,7 +46,7 @@ The current target shows its name and RA/Dec; **×** clears it.
 
 **With a telescope connected, choosing a target sends it there.**
 
-## GoTo
+## GoTo (Pro)
 
 1. The telescope slews. The status bar and the live view show how far is left.
 2. It takes a picture, finds where it really points, and corrects up to three times.

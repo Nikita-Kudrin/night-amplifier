@@ -17,9 +17,11 @@
 [Releases](https://github.com/Nikita-Kudrin/night-amplifier/releases):
 
 - **Raspberry Pi 5 / Orange Pi 5**: the build optimised for them.
-- **Desktop Linux**: the `.AppImage` (make it executable, double-click), or the `.tar.gz`.
+- **Desktop Linux**: the `.AppImage` ([start it with a double-click](#appimage)), or the `.tar.gz`.
 - **Windows**: the `.zip`.
 - **macOS**: the `.tar.gz`.
+
+The app is free and includes Push-To; a [licence](./pro.md) unlocks Pro in the same app.
 
 Install the SDK (driver library) for your camera brand: [System dependencies](./system-dependencies.md). INDI cameras need none.
 
@@ -34,6 +36,19 @@ cd night-amplifier-*/
 
 Open `http://localhost:8844`, or `http://<computer name or IP>:8844` from a phone, tablet or laptop on the same network. Any number of devices can connect at once.
 
+### AppImage
+
+Make the file executable (**Properties → Permissions**, or `chmod +x`), then double-click it. The app opens in your browser. It has no window of its own and keeps running when you close the browser; double-click again to get back to it.
+
+To stop it, run `pkill night-amplifier` in a terminal. A capture in progress is saved first.
+
+<details>
+<summary>It does not start</summary>
+
+Run it from a terminal to see why: `./Night_Amplifier-*.AppImage`. If it says *Cannot mount AppImage*, install `fuse3`, or start it with `APPIMAGE_EXTRACT_AND_RUN=1 ./Night_Amplifier-*.AppImage`.
+
+</details>
+
 ## First start
 
 1. Accept the licence agreement.
@@ -43,7 +58,7 @@ Then follow [Your First Stack](./getting-started.md).
 
 ## Files
 
-Kept in the folder Night Amplifier is started from:
+Kept in the folder Night Amplifier is started from; the AppImage keeps them in `NightAmplifier` in your home folder, or in the folder named by `NIGHT_AMPLIFIER_DATA_DIR`:
 
 | Path | Contents |
 |---|---|
@@ -57,6 +72,7 @@ Kept in the folder Night Amplifier is started from:
 | Option | Effect |
 |---|---|
 | `[PORT]` | Web port (default 8844). |
+| `--open-browser` | Open the app in this computer's browser. The AppImage does so by itself. |
 | `--indi-host HOST`, `--indi-port PORT` | Set the [INDI server](./indi.md) and save it. |
 | `--help` | List all options. |
 

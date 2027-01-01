@@ -1,6 +1,6 @@
-//! Push-To Navigation System (Pro feature). Plugin interfaces only, so Community
-//! compiles safely while the functionality itself is gated. The ports speak this
-//! module's own types ([`types`], [`events`]); the server maps them to the wire.
+//! Push-To Navigation System: free, but closed source. Plugin interfaces only, so a build
+//! from public source compiles without the functionality, which Pro's crate brings. The ports
+//! speak this module's own types ([`types`], [`events`]); the server maps them to the wire.
 //!
 //! Split into three sub-traits (Interface Segregation):
 //! - [`PushToSolverPlugin`] — plate solving, position tracking, direction calculation

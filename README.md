@@ -44,12 +44,15 @@ hostnames) or set under **Settings → INDI server**; `--indi-host`/`--indi-port
   (round or uncropped). The `/eyepiece` page can run unattended as a kiosk.
 - **Sensor corrections** - hot-pixel rejection and row/column pattern removal on the raw mosaic, before demosaic;
   optional superpixel debayer.
+- **Push-To navigation** (via ASTAP) - shows where to push a manual mount to reach a target. Free in the
+  [download](https://github.com/Nikita-Kudrin/night-amplifier/releases), but closed source: a build from this repository
+  does not have it ![In Development](manual/in-development.svg)
 
 The [user manual](manual/index.md) covers every setting.
 
 > [!NOTE]
-> Pro features, in 'Night Amplifier Pro' (their controls show a lock without a licence):
-> - **GoTo and Push-To Navigation** (via ASTAP) - sends an INDI mount to a target and centers it, or shows where to push by hand ![In Development](manual/in-development.svg)
+> Pro features, unlocked in the same download by a licence key (their controls show a lock without one):
+> - **GoTo** - sends an INDI mount to a target and centers it by plate solving ![In Development](manual/in-development.svg)
 > - **Comet Stacking** - aligns frames on the comet's nucleus ![In Development](manual/in-development.svg)
 > - **Multi-Point Alignment** (Planetary) - aligns many points across the disc to undo seeing distortion
 > - **Outlier Rejection** - removes satellite trails, aircraft and cosmic rays (Sigma clipping, Winsorized)
@@ -115,11 +118,16 @@ depth.
 
 A single self-contained binary with the web UI embedded — no external files needed.
 
+The downloads are one app: free, with Push-To, and unlocked to Pro by a licence key. It contains closed-source parts, so
+it comes under its own licence. A build from this repository is the AGPL-3.0 part alone, without Push-To and the Pro
+features.
+
 ### Pre-built Downloads
 
 [Releases](https://github.com/Nikita-Kudrin/night-amplifier/releases) has Linux (x86_64, ARM64) and Windows (x86_64,
-ARM64) binaries, including optimized Raspberry Pi 5 / Orange Pi 5 builds. On desktop Linux, the `.AppImage` is easiest
-(make it executable, double-click). Otherwise extract the `.tar.gz` for your platform and run:
+ARM64) binaries, including optimized Raspberry Pi 5 / Orange Pi 5 builds. On desktop Linux, the `.AppImage` is easiest:
+make it executable and double-click it, and the app opens in your browser
+([details](manual/installation.md#appimage)). Otherwise extract the `.tar.gz` for your platform and run:
 
 ```bash
 tar xzf night-amplifier-*.tar.gz
@@ -196,8 +204,9 @@ cargo run --release -- 3000
 cargo run --release --features telemetry -- --telemetry
 ```
 
-REST under `/api`, WebSocket streams under `/ws`; the Push-To and mount routes need the **Night Amplifier Pro** plugin. The
-route list and the Push-To solve lifecycle are developer reference, kept in [AGENTS.md](AGENTS.md).
+REST under `/api`, WebSocket streams under `/ws`; the Push-To and mount routes need plugins that only the
+[download](https://github.com/Nikita-Kudrin/night-amplifier/releases) has.
+The route list and the Push-To solve lifecycle are developer reference, kept in [AGENTS.md](AGENTS.md).
 
 The Vue 3 frontend is embedded in the binary; `--static-dir web/dist` serves it from disk instead.
 
@@ -254,7 +263,7 @@ OpenTelemetry Collector, Prometheus (metrics) and Grafana (dashboards); then run
 
 Vue 3 and strict TypeScript interface for camera control from any browser: mobile-first, dark theme for night use, real-time WebSocket
 streaming (dynamic JPEG for WiFi, LZ4 for the lossless eyepiece), WebGL rendering with Canvas2D fallback,
-pinch-to-zoom, and GoTo / Push-To and Comet Stacking panels (Pro). All npm commands run from `web/`:
+pinch-to-zoom, and a GoTo / Push-To panel. All npm commands run from `web/`:
 
 ```bash
 npm install
@@ -276,8 +285,8 @@ nobody follows.
 
 ## Commercial license
 
-Night Amplifier is free under the AGPL-3.0, companies included, as long as every product that ships it or serves it
-over a network publishes its complete source under the AGPL too.   
+The source code in this repository is free under the AGPL-3.0, companies included, as long as every product that ships
+it or serves it over a network publishes its complete source under the AGPL too.   
 If you build it into a smart telescope, a digital
 eyepiece, an astronomy computer or an app whose source you keep closed, a commercial license from the copyright holder
 replaces those obligations: write to [info@skycontrast.com](mailto:info@skycontrast.com) (details at

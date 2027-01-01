@@ -1,170 +1,27 @@
 name: Release
 
-env:
-  INSTALL_TIMEOUT: '15'
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
-
+# A tag here drafts the GitHub release with "What's changed" and builds nothing: the one
+# release is built from Night Amplifier Pro's repo, whose workflow for the same tag adds the
+# downloads to this draft. So tag this repo first.
 on:
   push:
-    tags: 
+    tags:
       - 'v*'
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: 'Version tag (e.g. v0.1.0)'
-        required: true
 
 permissions:
   contents: write
 
 jobs:
-  # A tag never ships a stale notice or a dependency deny.toml refuses.
-  licenses:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v6
-      - name: Check licences and notices
-        timeout-minutes: 15
-        uses: ./.github/actions/licenses
-
-  build:
-    needs: licenses
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # ── Linux x86_64 ───────────────────────────────────────────
-          - target: x86_64-unknown-linux-gnu
-            runner: ubuntu-22.04
-            target_cpu: x86-64-v3
-            artifact_name: linux-x64
-            use_cross: false
-
-          # ── Linux ARM64 (generic — all aarch64 devices) ────────────
-          - target: aarch64-unknown-linux-gnu
-            runner: ubuntu-22.04-arm
-            target_cpu: generic
-            artifact_name: linux-arm64-generic
-            use_cross: false
-
-          # ── Linux ARM64 (Pi5 / Orange Pi5 — Cortex-A76 optimized) ─
-          - target: aarch64-unknown-linux-gnu
-            runner: ubuntu-22.04-arm
-            target_cpu: cortex-a76
-            artifact_name: linux-arm64-pi5
-            use_cross: false
-
-          # ── Windows x86_64 ──────────────────────────────────────────
-          - target: x86_64-pc-windows-msvc
-            runner: windows-2025
-            target_cpu: x86-64-v3
-            artifact_name: windows-x64
-            use_cross: false
-
-          # ── Windows ARM64 ───────────────────────────────────────────
-          - target: aarch64-pc-windows-msvc
-            runner: windows-11-arm
-            target_cpu: generic
-            artifact_name: windows-arm64
-            use_cross: false
-
-          # ── macOS x86_64 ───────────────────────────────────────────
-          - target: x86_64-apple-darwin
-            runner: macos-15-intel
-            target_cpu: generic
-            artifact_name: macos-x64
-            use_cross: false
-
-          # ── macOS ARM64 ────────────────────────────────────────────
-          - target: aarch64-apple-darwin
-            runner: macos-latest
-            target_cpu: apple-m1
-            artifact_name: macos-arm64
-            use_cross: false
-
-    runs-on: ${{ matrix.runner }}
-
-    steps:
-      - uses: actions/checkout@v6
-
-      # ── Frontend build ───────────────────────────────────────────
-      - name: Build frontend
-        timeout-minutes: ${{ fromJSON(env.INSTALL_TIMEOUT) }}
-        uses: ./.github/actions/setup-npm
-        with:
-          script: build
-
-      # ── Rust toolchain ───────────────────────────────────────────
-      - name: Install cross (ARM64 builds)
-        timeout-minutes: ${{ fromJSON(env.INSTALL_TIMEOUT) }}
-        if: matrix.use_cross
-        uses: taiki-e/install-action@cross
-
-      - name: Install Rust target
-        timeout-minutes: ${{ fromJSON(env.INSTALL_TIMEOUT) }}
-        if: "!matrix.use_cross"
-        run: rustup target add ${{ matrix.target }}
-
-      - name: Install system deps
-        timeout-minutes: ${{ fromJSON(env.INSTALL_TIMEOUT) }}
-        if: "!matrix.use_cross"
-        uses: ./.github/actions/system-deps
-        with:
-          apt-packages: nasm libcfitsio-dev
-
-      - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
-        with:
-          key: release-${{ matrix.artifact_name }}
-
-      # ── Build distribution ───────────────────────────────────────
-      - name: Build distribution archive
-        shell: bash
-        run: |
-          REF_NAME="${{ github.event.inputs.tag || github.ref_name }}"
-          VERSION="${REF_NAME#v}"
-          
-          ./scripts/build-dist.sh \
-            --target ${{ matrix.target }} \
-            --target-cpu ${{ matrix.target_cpu }} \
-            --version "${VERSION}" \
-            --no-frontend \
-            ${{ runner.os == 'Linux' && '--appimage' || '' }} \
-            ${{ matrix.use_cross && '--cross' || '' }}
-
-      # ── Upload artifacts ─────────────────────────────────────────
-      - name: Upload distribution archives
-        uses: actions/upload-artifact@v7
-        with:
-          name: night-amplifier-${{ matrix.artifact_name }}
-          path: |
-            dist/*.tar.gz
-            dist/*.AppImage
-            dist/*.zip
-          retention-days: 7
-
-  # ── GitHub Release ───────────────────────────────────────────────
   release:
-    needs: build
-    runs-on: ubuntu-22.04
-    if: startsWith(github.ref, 'refs/tags/v')
-
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
-      - name: Download all artifacts
-        uses: actions/download-artifact@v8
-        with:
-          path: artifacts/
-
-      - name: List artifacts
-        run: find artifacts/ -type f | sort
-
-      - name: Create GitHub Release
+      - name: Draft the GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            artifacts/**/*.tar.gz
-            artifacts/**/*.AppImage
-            artifacts/**/*.zip
+          body: |
+            The downloads are the Night Amplifier app: free, with Push-To, and unlocked to Pro by a licence key.
+            It contains closed-source parts, so the "Source code" archives below are not its complete source: they
+            are the AGPL-3.0 part in this repository, which builds without Push-To and the Pro features.
           generate_release_notes: true
           draft: true

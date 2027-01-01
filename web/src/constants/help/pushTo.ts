@@ -2,7 +2,10 @@
 export const PUSH_TO_HELP = {
     push_to_without_optics:
         'Without the focal length and the sensor pixel size, finding where the telescope points is slower and fails more often.',
-    push_to_pro: 'GoTo, Push-To and plate solving require Night Amplifier Pro.',
+    push_to_missing:
+        'Push-To is part of the free Night Amplifier download. This build was made from the public source code, which does not include it.',
+    telescope_goto_pro:
+        'With Night Amplifier Pro, a motorised mount with an INDI driver goes to the target by itself, and plate solving corrects its aim. Without it, follow the arrow by hand.',
     telescope_mount:
         'A motorised mount with an INDI driver. Once it is connected, choosing a target sends it there, and plate solving corrects its aim. Without one, follow the arrow by hand.',
     telescope_port:

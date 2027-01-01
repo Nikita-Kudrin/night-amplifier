@@ -26,9 +26,7 @@ pub struct MountService;
 impl MountService {
     /// Hands the plugin its port. No-op without the plugin.
     pub fn init(state: &Arc<AppState>) {
-        if let Some(plugin) = state.plugins.mount() {
-            plugin.init(Arc::new(SessionPort(Arc::downgrade(state))));
-        }
+        state.plugins.init_mount(Arc::new(SessionPort(Arc::downgrade(state))));
     }
 
     /// The telescopes on the INDI server. In `Auto`, a server that does not answer is looked

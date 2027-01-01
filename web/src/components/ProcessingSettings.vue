@@ -7,7 +7,7 @@
  * belong to the `eyepiece` group, which Eyepiece edits too, so only the changed field goes
  * (`apply('eyepiece', {field})`) and the panel sends it over its own copy of the group.
  */
-import {BaseToggle, BaseSlider, BaseProLock, SettingSelect} from './ui'
+import {BaseToggle, BaseSlider, SettingSelect} from './ui'
 import {useSectionMirror} from '../composables/useSectionMirror'
 import {formatPercent} from '../utils/format'
 import {applyArgs} from '../utils/settings'
@@ -142,16 +142,14 @@ function applyTone(field: ToneField) {
           v-model="local.background_subtraction"
           label="Background Subtraction"
           :help="HELP.background_subtraction"
-          :disabled="!backgroundSubtractionAvailable || focusMode || planetary"
+          :locked="!backgroundSubtractionAvailable"
+          pro-feature="Background Subtraction"
+          :disabled="focusMode || planetary"
           @update:model-value="apply('background_subtraction')"
-      >
-        <template #label-extra>
-          <BaseProLock v-if="!backgroundSubtractionAvailable" feature="Background Subtraction"/>
-        </template>
-      </BaseToggle>
+      />
     </div>
 
-    <div v-if="local.background_subtraction" class="control-group">
+    <div v-if="backgroundSubtractionAvailable && local.background_subtraction" class="control-group">
       <SettingSelect
           id="bg-algorithm-select"
           v-model="local.background_extraction_algorithm"
@@ -178,17 +176,15 @@ function applyTone(field: ToneField) {
           v-model="local.saturation_boost"
           label="Shadow Saturation Boost"
           :help="HELP.saturation_boost"
-          :disabled="!saturationBoostAvailable || focusMode || planetary"
+          :locked="!saturationBoostAvailable"
+          pro-feature="Saturation Boost"
+          :disabled="focusMode || planetary"
           @update:model-value="apply('saturation_boost')"
-      >
-        <template #label-extra>
-          <BaseProLock v-if="!saturationBoostAvailable" feature="Saturation Boost"/>
-        </template>
-      </BaseToggle>
+      />
     </div>
 
     <BaseSlider
-        v-if="local.saturation_boost"
+        v-if="saturationBoostAvailable && local.saturation_boost"
         v-model="local.saturation_boost_strength"
         label="Saturation Strength"
         large-gap
@@ -196,13 +192,9 @@ function applyTone(field: ToneField) {
         :max="SATURATION_BOOST_LIMITS.max"
         :step="SATURATION_BOOST_LIMITS.step"
         :format-value="formatPercent"
-        :disabled="!saturationBoostAvailable || planetary"
+        :disabled="planetary"
         :help="HELP.saturation_boost_strength"
         @change="apply('saturation_boost_strength')"
-    >
-      <template #label-extra>
-        <BaseProLock v-if="!saturationBoostAvailable" feature="Saturation Boost"/>
-      </template>
-    </BaseSlider>
+    />
   </div>
 </template>

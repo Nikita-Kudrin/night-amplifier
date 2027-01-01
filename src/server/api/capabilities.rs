@@ -15,21 +15,23 @@ use crate::session::state::AppState;
 
 /// GET /api/capabilities
 ///
-/// What the server's plugins offer while the licence is active.
+/// What the server's plugins offer now: a Pro one only while the licence is active.
 pub async fn get_capabilities(State(state): State<Arc<AppState>>) -> Json<ApiResponse<CapabilitiesResponse>> {
     let plugins = &state.plugins;
     let has_rejection = plugins.rejection().is_some();
     let has_background = plugins.background().is_some();
     let has_push_to = plugins.push_to_solver().is_some();
     let has_saturation = plugins.saturation().is_some();
+    let has_planetary = plugins.planetary().is_some();
     let has_comet = plugins.comet().is_some();
     let has_denoise = plugins.denoise().is_some();
     let has_ai_denoise = plugins.ai_denoise().is_some();
 
+    // Not Push-To: it answers without a licence, so it says nothing about Pro.
     let has_pro = has_rejection
         || has_background
-        || has_push_to
         || has_saturation
+        || has_planetary
         || has_comet
         || has_denoise
         || has_ai_denoise;
@@ -44,7 +46,7 @@ pub async fn get_capabilities(State(state): State<Arc<AppState>>) -> Json<ApiRes
             ai_denoise: has_ai_denoise,
         },
         planetary: PlanetaryCapabilities {
-            advanced_stacking: true,
+            advanced_stacking: has_planetary,
         },
         push_to: PushToCapabilities {
             astap_solver: has_push_to,

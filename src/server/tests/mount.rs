@@ -54,6 +54,23 @@ async fn community_answers_403_on_every_telescope_route() {
     }
 }
 
+/// The free edition: a picked target is Push-To's alone, and no command reaches the mount.
+#[tokio::test]
+async fn without_a_licence_a_picked_target_is_push_tos_and_moves_nothing() {
+    let mount = FakeMount::default();
+    let plugins = FakePushTo::default().installed_in(Plugins::none().with_mount(Arc::new(mount.clone())));
+    let (app, _state) = served(plugins.push_to_without_licence());
+
+    let (status, body) = post_json(&app, "/api/push-to/target", json!({"name": "M31"})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = get_json(&app, "/api/push-to/status").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["data"]["current_target"]["messier"], "M31", "{body}");
+
+    assert_eq!(get_json(&app, "/api/mount/status").await.0, StatusCode::FORBIDDEN);
+    assert!(mount.calls().is_empty(), "{:?}", mount.calls());
+}
+
 #[tokio::test]
 async fn a_telescope_connects_and_a_picked_target_sends_it_there() {
     let (app, state, mount) = pro();

@@ -17,6 +17,7 @@ function mockAppState() {
     applySettings: vi.fn(),
     refreshCameras: vi.fn(),
     initializeState: vi.fn(),
+    refreshCapabilities: vi.fn(),
     connectEvents: vi.fn(),
     cameras: ref([]),
     selection: ref(null),

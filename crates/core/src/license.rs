@@ -15,6 +15,8 @@ pub struct LicenseDetails {
 #[cfg_attr(feature = "api-schema", derive(schemars::JsonSchema))]
 pub struct LicenseStatus {
     pub active: bool,
+    /// Whether this build takes a licence: one from the public source has nothing to unlock.
+    pub can_activate: bool,
     pub details: Option<LicenseDetails>,
 }
 
@@ -26,8 +28,9 @@ pub static PRO_LICENSE_DATA: OnceLock<RwLock<Option<LicenseDetails>>> = OnceLock
 pub type LicenseUpdaterFn = Box<dyn Fn(String) -> Result<LicenseDetails, String> + Send + Sync>;
 pub static LICENSE_UPDATER: OnceLock<LicenseUpdaterFn> = OnceLock::new();
 
-/// When `false`, every [`crate::plugins::Plugins`] accessor answers `None` (Community
-/// behaviour), unless the set was built `always_licensed`. Set by the Pro binary.
+/// When `false`, a [`crate::plugins::Plugins`] accessor answers `None` (Community behaviour),
+/// unless the plugin was installed as free or the set was built `always_licensed`. Set by the
+/// Pro binary.
 pub static PRO_LICENSE_ACTIVE: AtomicBool = AtomicBool::new(false);
 
 pub fn is_pro_active() -> bool {

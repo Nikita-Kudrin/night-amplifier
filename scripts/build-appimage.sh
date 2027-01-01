@@ -3,6 +3,7 @@
 #
 # Called by build-dist.sh --appimage or standalone:
 #   ./scripts/build-appimage.sh --binary dist/night-amplifier --version 0.1.0 --arch x86_64-unknown-linux-gnu
+#   PROJECT_ROOT (environment) names the repo whose dist/ gets the AppImage, as in build-dist.sh.
 #   --doc <file> (repeatable) installs a file under usr/share/doc/<app-id>/ (licences, notices).
 #
 # Requires: appimagetool (downloaded automatically if not on PATH)
@@ -10,7 +11,8 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+COMMUNITY_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+PROJECT_ROOT="${PROJECT_ROOT:-${COMMUNITY_ROOT}}"
 
 BINARY=""
 VERSION="0.0.0"
@@ -49,12 +51,7 @@ esac
 
 APPDIR="${PROJECT_ROOT}/dist/${APP_ID}.AppDir"
 SAFE_APP_NAME=$(echo "${APP_NAME}" | tr ' ' '_')
-PRO_SUFFIX=""
-if [[ "${SAFE_APP_NAME}" == *"_Pro" ]]; then
-    SAFE_APP_NAME=$(echo "${SAFE_APP_NAME}" | sed 's/_Pro$//')
-    PRO_SUFFIX="-pro"
-fi
-APPIMAGE_NAME="${SAFE_APP_NAME}-${VERSION}-${ARCH}${CPU_SUFFIX}${PRO_SUFFIX}.AppImage"
+APPIMAGE_NAME="${SAFE_APP_NAME}-${VERSION}-${ARCH}${CPU_SUFFIX}.AppImage"
 
 rm -rf "${APPDIR}"
 mkdir -p "${APPDIR}/usr/bin"
@@ -83,7 +80,7 @@ EOF
 
 # ── Icon ─────────────────────────────────────────────────────────────
 if [[ -z "${ICON_SRC}" ]]; then
-    ICON_SRC="${PROJECT_ROOT}/web/src/assets/night_amplifier_logo_256.png"
+    ICON_SRC="${COMMUNITY_ROOT}/web/src/assets/night_amplifier_logo_256.png"
 fi
 
 if [[ -f "${ICON_SRC}" ]]; then
@@ -93,12 +90,7 @@ else
 fi
 
 # ── AppRun launcher ─────────────────────────────────────────────────
-cat > "${APPDIR}/AppRun" <<RUNEOF
-#!/bin/bash
-SELF="\$(readlink -f "\$0")"
-APPDIR="\$(dirname "\${SELF}")"
-exec "\${APPDIR}/usr/bin/${APP_ID}" "\$@"
-RUNEOF
+sed "s/@APP_ID@/${APP_ID}/g" "${SCRIPT_DIR}/AppRun" > "${APPDIR}/AppRun"
 chmod +x "${APPDIR}/AppRun"
 
 # ── Build AppImage ───────────────────────────────────────────────────
@@ -119,11 +111,9 @@ else
 fi
 
 cd "${PROJECT_ROOT}/dist"
-ARCH="${ARCH}" "${APPIMAGETOOL}" "${APPDIR}" "${APPIMAGE_NAME}" || {
-    echo "WARNING: appimagetool failed. AppImage not created." >&2
-    echo "  The tar.gz archive is still available." >&2
-    exit 0
-}
+# A failure fails the build: a release went out without its AppImage and nobody was told. The
+# tool is an AppImage itself, and a build machine may have no FUSE to mount it with.
+APPIMAGE_EXTRACT_AND_RUN=1 ARCH="${ARCH}" "${APPIMAGETOOL}" "${APPDIR}" "${APPIMAGE_NAME}"
 
 APPIMAGE_PATH="${PROJECT_ROOT}/dist/${APPIMAGE_NAME}"
 if [[ -f "${APPIMAGE_PATH}" ]]; then

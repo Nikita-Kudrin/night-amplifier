@@ -41,6 +41,9 @@ struct Args {
     /// Serve the frontend from this directory instead of the bundle embedded at build
     /// time. Opt-in: see `Args::parse` for why it is not inferred.
     static_dir: Option<String>,
+    /// Show the page once the server is up. The AppImage asks for it: a double-click has no
+    /// window and no terminal to read the address from.
+    open_browser: bool,
 }
 
 impl Args {
@@ -76,6 +79,7 @@ impl Args {
         let mut indi_port = None;
         let mut span_timings = false;
         let mut static_dir = None;
+        let mut open_browser = false;
 
         while let Some(arg) = args.next() {
             match arg.as_str() {
@@ -84,6 +88,7 @@ impl Args {
                     std::process::exit(0);
                 }
                 "--span-timings" => span_timings = true,
+                "--open-browser" => open_browser = true,
                 #[cfg(feature = "telemetry")]
                 "--telemetry" => telemetry = true,
                 #[cfg(feature = "telemetry")]
@@ -162,6 +167,7 @@ impl Args {
             indi_port,
             span_timings,
             static_dir,
+            open_browser,
         }
     }
 
@@ -177,6 +183,7 @@ impl Args {
         println!();
         println!("Options:");
         println!("  -h, --help          Show this help message");
+        println!("  --open-browser      Open the app in this computer's browser");
         println!(
             "  --span-timings      Log per-stage durations (capture, debayer, stack, render, encode)"
         );
@@ -322,7 +329,13 @@ pub async fn run(plugins: crate::plugins::Plugins, license_texts: crate::license
 
     // Initialize logging - keep the guard alive for the duration of main
     let log_dir = log_config.log_dir.clone();
-    let _log_guard = init_logging(log_config).expect("Failed to initialize logging");
+    let _log_guard = match init_logging(log_config) {
+        Ok(guard) => guard,
+        Err(e) => {
+            eprintln!("{}", cannot_keep_files(&std::env::current_dir().unwrap_or_default(), &e));
+            std::process::exit(1);
+        }
+    };
 
     info!(version = app_version(), "========== Night Amplifier - EAA Live Stacking Server is starting");
     crate::system_info::log_startup_report(startup_context(&args, log_dir)).await;
@@ -365,6 +378,22 @@ pub async fn run(plugins: crate::plugins::Plugins, license_texts: crate::license
 
     let server = Server::new(config);
 
+    let listener = match server.bind().await {
+        Ok(listener) => listener,
+        Err(e) => {
+            error!("{e}. Night Amplifier may be running already; to use another port, give it as an argument");
+            // Most likely a second double-click, and the page is what it was for.
+            if args.open_browser {
+                crate::browser::open(port);
+            }
+            drop(_log_guard);
+            std::process::exit(1);
+        }
+    };
+    if args.open_browser {
+        crate::browser::open(listener.local_addr().map_or(port, |bound| bound.port()));
+    }
+
     server.state().settings.update(|settings| apply_cli_indi_override(settings, &args));
     #[cfg(feature = "indi")]
     crate::session::services::IndiService::spawn_startup_detection(&server.state());
@@ -372,7 +401,7 @@ pub async fn run(plugins: crate::plugins::Plugins, license_texts: crate::license
 
     let state = server.state();
     tokio::select! {
-        served = server.run() => {
+        served = server.run(listener) => {
             if let Err(e) = served {
                 error!("Server error: {}", e);
                 std::process::exit(1);
@@ -390,6 +419,15 @@ pub async fn run(plugins: crate::plugins::Plugins, license_texts: crate::license
             std::process::exit(0);
         }
     }
+}
+
+/// What a start in a folder that takes no files says, in place of a panic's backtrace note.
+fn cannot_keep_files(folder: &std::path::Path, error: &crate::logging::LoggingError) -> String {
+    format!(
+        "Night Amplifier keeps its settings, captures and logs in the folder it is started from, \
+         and cannot write to {}.\nStart it from a folder you can write to. ({error})",
+        folder.display()
+    )
 }
 
 /// What `--indi-host`/`--indi-port` may name: the API's rule, or a run saved a server

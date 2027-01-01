@@ -3,7 +3,7 @@ import {mount} from '@vue/test-utils'
 import type {ComponentMountingOptions, VueWrapper} from '@vue/test-utils'
 import StackingSettings from './StackingSettings.vue'
 import {settings} from '../test/fixtures'
-import {findSliderByLabel} from '../test/settingsPanel'
+import {findSliderByLabel, findToggleByLabel} from '../test/settingsPanel'
 import type {SettingApply} from '../utils/settings'
 
 const PROPS = {
@@ -52,6 +52,43 @@ describe('StackingSettings', () => {
 
         await wrapper.find('#weighting-preset-select').setValue('nebulae')
         expect(wrapper.emitted<SettingApply>('apply')).toEqual([['weighting_preset', 'nebulae']])
+    })
+
+    // The Pro build's default is sigma clipping; without a licence the stack averages.
+    it('reads a saved Pro method as the average it runs until there is a licence', async () => {
+        const wrapper = mount(StackingSettings, {
+            props: {...PROPS, settings: settings({rejection_method: 'SigmaClip'}), advancedRejectionAvailable: false},
+            global: {stubs: {BaseProLock: true}},
+        })
+        const method = () => wrapper.find<HTMLSelectElement>('#rejection-method-select').element.value
+
+        expect(method()).toBe('None')
+        expect(wrapper.text()).not.toContain('Rejection Sigma')
+
+        await wrapper.setProps({advancedRejectionAvailable: true})
+
+        expect(method()).toBe('SigmaClip')
+        expect(wrapper.text()).toContain('Rejection Sigma')
+        expect(wrapper.emitted('apply')).toBeUndefined()
+    })
+
+    it('locks Multi-Point Alignment off without the capability', async () => {
+        const wrapper = mount(StackingSettings, {
+            props: {
+                ...PROPS,
+                planetary: true,
+                settings: settings({planetary_multi_point_alignment: true}),
+                advancedPlanetaryAvailable: false,
+            },
+            global: {stubs: {BaseProLock: true}},
+        })
+        const toggle = () => findToggleByLabel(wrapper, 'Multi-Point Alignment').element
+
+        expect([toggle().checked, toggle().disabled]).toEqual([false, true])
+        expect(wrapper.find('[feature="Multi-Point Alignment"]').exists()).toBe(true)
+
+        await wrapper.setProps({advancedPlanetaryAvailable: true})
+        expect([toggle().checked, toggle().disabled]).toEqual([true, false])
     })
 
     // A section's `apply` pairs each key with its own value's type (`SettingApply`).

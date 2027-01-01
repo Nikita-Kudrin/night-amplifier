@@ -7,7 +7,8 @@
 //!
 //! # async fn example() {
 //! let server = Server::new(ServerConfig::default());
-//! server.run().await.unwrap();
+//! let listener = server.bind().await.unwrap();
+//! server.run(listener).await.unwrap();
 //! # }
 //! ```
 
@@ -31,6 +32,7 @@ use crate::session::state::AppState;
 use axum::{routing::get, Router};
 use std::net::SocketAddr;
 use std::sync::Arc;
+use tokio::net::TcpListener;
 use tower_http::cors::{Any, CorsLayer};
 use tower_http::services::ServeDir;
 use tracing::{info, warn};
@@ -183,8 +185,13 @@ impl Server {
         app.with_state(Arc::clone(&self.state))
     }
 
-    /// Run the server
-    pub async fn run(mut self) -> Result<(), ServerError> {
+    /// Takes the port, before anything starts: a second instance ends here.
+    pub async fn bind(&self) -> Result<TcpListener, ServerError> {
+        TcpListener::bind(self.config.bind_addr).await.map_err(|e| ServerError::BindFailed(e.to_string()))
+    }
+
+    /// Run the server on the port [`Self::bind`] took
+    pub async fn run(mut self, listener: TcpListener) -> Result<(), ServerError> {
         // Spawn the disk writer on a dedicated OS thread so file I/O
         // never competes with the tokio blocking-thread pool.
         if let Some(disk_writer) = self.disk_writer.take() {
@@ -196,7 +203,7 @@ impl Server {
 
         self.propagate_telescope_settings().await;
 
-        // Before the listener: a stored result makes the first report already `Ready`,
+        // Before the first request: a stored result makes the first report already `Ready`,
         // and a fresh machine shows the benchmark overlay from the first page load.
         crate::render::denoise::ai::start_benchmark(&self.state.plugins);
         crate::session::events::spawn_ai_compute_watcher(
@@ -205,10 +212,6 @@ impl Server {
         );
 
         let app = self.build_router();
-        let listener = tokio::net::TcpListener::bind(self.config.bind_addr)
-            .await
-            .map_err(|e| ServerError::BindFailed(e.to_string()))?;
-
         info!("Server listening on {}", self.config.bind_addr);
 
         // Connect info lets the image streams log which client asked for which size.

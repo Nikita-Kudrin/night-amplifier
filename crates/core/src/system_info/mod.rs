@@ -386,14 +386,14 @@ mod tests {
             .with_ansi(false)
             .finish();
         let mut app = app();
-        app.build.version = "1.4.0 (Pro)";
+        app.build.version = "1.4.0";
         app.build.git = "4fc50530449c";
         app.build.pro_git = Some("e671b31a0c2d-dirty");
 
         tracing::subscriber::with_default(subscriber, || log_build(&app));
 
         let line = String::from_utf8(captured.0.lock().unwrap().clone()).unwrap();
-        assert!(line.contains(r#"version="1.4.0 (Pro)""#), "{line}");
+        assert!(line.contains(r#"version="1.4.0""#), "{line}");
         assert!(line.contains(r#"git="4fc50530449c""#), "{line}");
         assert!(line.contains(r#"pro_git="e671b31a0c2d-dirty""#), "{line}");
     }

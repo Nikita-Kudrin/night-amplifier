@@ -12,7 +12,8 @@ pub enum PushToError {
     #[error("{0}")]
     InvalidRequest(String),
 
-    #[error("Push-To navigation requires Night Amplifier Pro")]
+    /// Push-To is free but closed source: only a build from Community's source lacks it.
+    #[error("This build does not include Push-To; the free Night Amplifier download does")]
     PluginRequired,
 
     #[error("Detection failed: {0}")]

@@ -44,6 +44,7 @@ import {
 import ManualCoordinates from './ManualCoordinates.vue'
 import {fieldOfViewDeg} from '../utils/optics'
 import {contextProvides} from '../composables/appContext'
+import {DOWNLOAD_URL, HELP_TEXTS} from '../constants'
 
 // ─── FOV calculation helpers ──────────────────────────────────────────────────
 //
@@ -759,11 +760,11 @@ describe('PushToPanel – event stream', () => {
 })
 
 describe('PushToPanel – telescope', () => {
-    const panel = (goto: boolean, run: MountStatus['run'] = null) => mount(PushToPanel, {
+    const panel = (goto: boolean, run: MountStatus['run'] = null, astap_solver = true) => mount(PushToPanel, {
         global: {
             provide: contextProvides({
                 settings: ref(settings()),
-                capabilities: ref(capabilities({has_pro: true, push_to: {astap_solver: true, goto}})),
+                capabilities: ref(capabilities({has_pro: goto, push_to: {astap_solver, goto}})),
                 eventStream: createEventStreamStub({mount: {...NO_MOUNT, run}}),
             }),
             stubs: {AstapInstallOverlay: true, BaseProLock: true},
@@ -771,8 +772,32 @@ describe('PushToPanel – telescope', () => {
     })
 
     it('offers to connect one only where the server can', () => {
-        expect(panel(true).text()).toContain('Connect telescope')
-        expect(panel(false).find('[data-test="telescope"]').exists()).toBe(false)
+        expect(panel(true).get<HTMLButtonElement>('.connect-telescope').element.disabled).toBe(false)
+        expect(panel(true).find('[data-test="telescope-locked"]').exists()).toBe(false)
+    })
+
+    // The free edition: everything of Push-To works, and GoTo is one locked row.
+    it('locks only the telescope without a licence', () => {
+        const wrapper = panel(false)
+        const locked = wrapper.get('[data-test="telescope-locked"]')
+
+        expect(wrapper.find('[data-test="telescope"]').exists()).toBe(false)
+        expect(locked.text()).toContain('Connect telescope')
+        expect(locked.get<HTMLButtonElement>('button').element.disabled).toBe(true)
+        expect(locked.find('[feature="GoTo"]').exists()).toBe(true)
+
+        expect(wrapper.find('.missing-overlay').exists()).toBe(false)
+        expect(wrapper.find('.search-input').attributes('disabled')).toBeUndefined()
+        expect(wrapper.text()).toContain('Manage Star Databases')
+    })
+
+    // A build from public source: nothing to buy, so it names the free download.
+    it('points a build without Push-To at the free download, not at Pro', () => {
+        const overlay = panel(false, null, false).get('.missing-overlay')
+
+        expect(overlay.text()).toContain(HELP_TEXTS.push_to_missing)
+        expect(overlay.text()).not.toContain('Pro')
+        expect(overlay.get('a').attributes('href')).toBe(DOWNLOAD_URL)
     })
 
     // A pick is the GoTo and Cancel the stop: neither has a button of its own.

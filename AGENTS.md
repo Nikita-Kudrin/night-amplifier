@@ -77,6 +77,9 @@ When designing new features or refactoring, adhere to the following architectura
   installer, the field-objects port background protection solves stacks through, and the telescope mount) so Community works standalone. The binary `install`s its set via `app::run`; `AppState::plugins` carries
   it to stacking, rendering and Push-To, so a test hands in its own set (`always_licensed` for fakes) instead of
   filling process-wide slots. Accessors are licence-gated per call: a lapsed licence degrades the next frame.
+  **Push-To is free but closed source**: Pro's `PluginSet` installs it with `push_to_without_licence()`, so it answers
+  without a licence in the one released app (Pro's crate) and is missing from a build of this repo, whose messages
+  name the free download, never Pro. The mount and `field_objects` stay gated. Pro decides what is free, not a slot.
   A Pro default is keyed on the build (`best_available`, `ships_*`) and resolved per frame (`resolve_rejection`,
   background subtraction and the boost gated on their plugin in `get_render_pipeline_config`): an unresolved RBF
   once failed every lapsed frame's background, and a boost Community could not run held the contrast out of the LUT.
@@ -177,7 +180,7 @@ against `deny.toml` and regenerates `licenses.txt` with cargo-about (`about.toml
 features on every release target, splicing in the npm notices `npm run build` / `npm run docs:build` write
 (`web/`, `manual/third-party-licenses.txt`; a licence outside the allow-list, or a package with no licence text and no
 `MISSING_LICENSE_TEXTS` entry, fails the build) and Pro's `licenses-extra.txt`. After a dependency change: build both,
-run it, commit the results; CI's `licenses` job and the release run `--check`. Each binary hands its `LicenseTexts` to
+run it, commit the results; CI's `licenses` job and Pro's release run `--check`. Each binary hands its `LicenseTexts` to
 `app::run` (read from the working directory, no shipped build had them). Bundled C libraries: libjpeg-turbo,
 CFITSIO + zlib are clarified with checksummed licence files in both configs, AWS-LC (complete manifest) only in
 `about.toml`, which cuts its LICENSE per licence. A failing checksum is a changed licence to re-read, never a hash to
@@ -204,6 +207,15 @@ release vulnerable) until a stable vitepress 2; `web/` lifts js-beautify's edito
 
 **Clippy while editing**: point the IDE's on-save check at clippy (rust-analyzer `check.command = "clippy"`, or
 RustRover's external linter). It costs about a second over `cargo check` (2.0 → 2.8 s after touching one core file).
+
+**One app is released, from Pro's repo.** A `v*` tag here only drafts the GitHub release with its generated notes; the
+same tag on Pro builds and adds the downloads to that draft (`COMMUNITY_RELEASE_TOKEN`), so tag Community first: Pro's
+workflow waits 5 minutes for the draft, then fails before building, and never builds a tag from Community's `main`.
+
+**The AppImage starts through `scripts/AppRun`**, which gives a double-click what it lacks: one data folder
+(`~/NightAmplifier`, or `NIGHT_AMPLIFIER_DATA_DIR`), `--open-browser` on a desktop, a dialog when the folder is not
+writable. It changes folder before the binary starts, as Pro reads `license.jwt` from the working directory first thing.
+The server takes its port (`Server::bind`) before it looks for hardware, so a second double-click only shows the page.
 
 **CI steps both repos repeat are composite actions in `.github/actions/`** (system deps, npm, benchmarks, disk
 space); Pro runs them from its Community checkout (branch of the same name, else `main`), so a change to one lands
@@ -245,7 +257,7 @@ have answered mid-test.
 
 Axum: REST `/api/*`; WS `/ws/stream` + `/ws/guest` (JPEG), `/ws/eyepiece` (lossless LZ4), `/ws/events`
 (JSON). `GET /api/cameras` carries `phase`/`warmup_remaining_s` for every client, not just the one that acted.
-Routes (`server/api/mod.rs` is the source of truth; 🔒 = needs the Pro plugin, 403 without it):
+Routes (`server/api/mod.rs` is the source of truth; 🔒 = needs a Pro licence, 🧩 = free but needs Pro's plugin; 403 without):
 
 | Group        | Routes under `/api`                                                                              |
 |--------------|---------------------------------------------------------------------------------------------------|
@@ -254,9 +266,9 @@ Routes (`server/api/mod.rs` is the source of truth; 🔒 = needs the Pro plugin,
 | INDI / sim   | `indi/test`·`detect` POST, `simulator/configure` POST, `simulator/config`, `simulator/{index}` DELETE |
 | Capture      | `capture/start`·`stop` POST, `capture/status`, `eyepiece/snapshot`, `streams/viewers`             |
 | Settings     | `settings` GET/POST, `settings/reset` POST, `settings/stacking-types`                             |
-| Push-To 🔒   | `push-to/status`, `push-to/target` POST/DELETE, `push-to/cancel`·`config` POST, `push-to/catalog/search` |
+| Push-To 🧩   | `push-to/status`, `push-to/target` POST/DELETE, `push-to/cancel`·`config` POST, `push-to/catalog/search` |
 | Mount 🔒     | `mount/status`·`devices`, `mount/connect`·`disconnect`·`stop`·`unpark`·`site` POST; a GoTo is `push-to/target` |
-| Installs 🔒  | `astap/status`·`databases`, `astap/install` POST, `catalog/status`, `catalog/install` POST         |
+| Installs 🧩  | `astap/status`·`databases`, `astap/install` POST, `catalog/status`, `catalog/install` POST         |
 
 **Every `/ws/events` event is a topic or a notice** (`session::events::sync`). A topic is state the server can always
 restate, *including "none"* (`target_cleared`, `camera_recovery_cleared`), and is changed before its event is sent —
@@ -286,7 +298,9 @@ in place; their viewers have no control. A guide *disconnect* falls back to Main
 `SNAPSHOT_SLOT` *refuses* rather than queues (503 + `Retry-After`).
 
 Vue 3 SPA, mobile-first, dark theme, proxying `/api`/`/ws` to `localhost:9955` in dev. Pro-only controls stay
-visible and locked (`BaseProLock`) on `/api/capabilities`. `useCatalogSearch` skips a programmatic query by
+visible and locked (`BaseProLock`) on `/api/capabilities`, and a `locked` `BaseToggle`/`SettingSelect` reads off (what
+runs) over the saved value, which a licence brings back: the Pro build's defaults are on. A pasted licence re-reads the
+capabilities (`AboutDialog`'s `licensed`), or the open page stayed locked until a reload. `useCatalogSearch` skips a programmatic query by
 *value*, never a one-shot flag — a flag-based version once left M1-M9 unfindable after clearing a 1-character query.
 Sockets: `useWebSocket` (reconnect, ping; no answer within `livenessTimeout` — two ping intervals, five minutes for
 image streams, since a lossless frame on weak Wi-Fi outlasted a minute and was cut mid-frame forever — drops a
