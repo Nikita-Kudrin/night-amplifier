@@ -31,10 +31,6 @@ pub enum StackError {
         expected_height: usize,
     },
 
-    /// Flat field contains zero or near-zero values
-    #[error("Flat field contains invalid values (zero or near-zero) at {count} pixels")]
-    InvalidFlatField { count: usize },
-
     /// Channel count mismatch between frames
     #[error("Channel count mismatch: expected {expected}, got {actual}")]
     ChannelMismatch { expected: usize, actual: usize },

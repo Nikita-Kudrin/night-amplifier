@@ -629,6 +629,7 @@ impl AppState {
         self.roster.record_status(role, camera_name, status.clone());
         let _ = self.events.send(ServerEvent::camera_status_updated(
             camera_name,
+            role,
             status.temperature_c,
             status.cooler_power,
             status.cooler_on,

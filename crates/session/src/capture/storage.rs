@@ -234,8 +234,14 @@ pub async fn sync_disk_session(
 }
 
 /// The providers that pass the offset setting on. The others keep the camera's own, which
-/// they never read back: a header stating the setting would be made up.
-const SENDS_OFFSET: [&str; 3] = ["PlayerOne", "QHY", "INDI"];
+/// they never read back: a header stating the setting would be made up. Compared as the
+/// roster compares providers, since INDI registers as `indi`: matched by case, its subs
+/// lost the card.
+const SENDS_OFFSET: [&str; 4] = ["PlayerOne", "QHY", "indi", "Simulator"];
+
+fn sends_offset(provider: &str) -> bool {
+    SENDS_OFFSET.iter().any(|sends| sends.eq_ignore_ascii_case(provider))
+}
 
 /// Build the FITS header for one raw frame.
 ///
@@ -259,7 +265,7 @@ pub(crate) fn raw_frame_metadata(
         .with_binning(profile.bin)
         .with_date_obs(Utc::now().format("%Y-%m-%dT%H:%M:%S%.3f").to_string());
 
-    if SENDS_OFFSET.contains(&camera_info.provider.as_str()) {
+    if sends_offset(&camera_info.provider) {
         metadata = metadata.with_offset(profile.offset);
     }
     if camera_info.info.sensor_type == SensorType::Color {
@@ -1007,5 +1013,38 @@ mod tests {
         let mono = metadata_of("ZWO", SensorType::Mono);
         assert_eq!(mono.cfa_pattern, None);
         assert_eq!(mono.offset, None, "ZWO's driver is never sent the offset setting");
+
+        let indi = metadata_of("indi", SensorType::Mono);
+        assert_eq!(indi.offset, Some(30), "INDI's driver is sent the offset, under the name it registers");
+        assert_eq!(metadata_of("Simulator", SensorType::Color).offset, Some(30));
+    }
+
+    /// The FITS is balanced on every pixel, the live view on a sample of each block
+    /// (`WhiteBalanceConfig::preview`, a stride of 2 on these 66 px blocks). Red riding on
+    /// the odd pixels alone tells the two apart: the sample never reads one.
+    #[test]
+    fn the_saved_fits_is_balanced_on_every_pixel() {
+        use night_amplifier_core::render::linear::measure_white_balance;
+        use night_amplifier_core::render::{neutralize_background, WhiteBalanceConfig};
+        let (w, h) = (1056, 1056);
+        let mut data = vec![0.2f32; w * h * 3];
+        for y in 0..h {
+            for x in (0..w).filter(|x| x % 2 == 1 || y % 2 == 1) {
+                data[y * w + x] = 0.3;
+            }
+        }
+        let frame = Frame::from_f32_vec(data, w, h, 3).unwrap();
+        let exact = measure_white_balance(&frame, WhiteBalanceConfig::exact()).unwrap();
+        let preview = measure_white_balance(&frame, WhiteBalanceConfig::preview()).unwrap();
+        assert!((exact[0] - preview[0]).abs() > 0.05, "the fixture reads the same both ways: {exact:?} {preview:?}");
+
+        let settings =
+            CaptureSettings { background_neutralization: true, background_subtraction: false, ..Default::default() };
+        let linear = linear_stack(&FinalStack::bare(frame.clone(), 10), &settings, &Plugins::none());
+        let mut expected = frame;
+        neutralize_background(&mut expected, &exact).unwrap();
+        for channel in [0, 2] {
+            assert_eq!(linear.channel_data(channel), expected.channel_data(channel), "channel {channel}");
+        }
     }
 }

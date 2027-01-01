@@ -59,15 +59,9 @@ async function applySetting(patch: UpdateSettingsRequest) {
   })
 }
 
-const groups = useGroupWrites(localSettings, applySetting)
+const groups = useGroupWrites(localSettings, settings, applySetting)
 
-watch(
-    settings,
-    (newSettings) => {
-      if (newSettings) localSettings.value = groups.overlay(settingsMirror(newSettings))
-    },
-    {immediate: true}
-)
+watch(settings, groups.follow, {immediate: true})
 
 /** The panel's own copy of one setting, set to the value a section sent with its key. */
 function keepLocal<K extends SettingKey>(key: K, value: Settings[K]) {

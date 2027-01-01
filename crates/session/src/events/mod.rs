@@ -96,8 +96,10 @@ pub enum ServerEvent {
     MountStatus { status: MountStatus },
 
     /// Cooled camera status sample (sensor temperature, cooler power, cooler state)
+    /// `role` tells two bodies of one model apart, which `name` cannot.
     CameraStatusUpdated {
         name: String,
+        role: CameraRole,
         temperature_c: f64,
         #[serde(skip_serializing_if = "Option::is_none")]
         cooler_power: Option<f64>,
@@ -500,6 +502,7 @@ impl ServerEvent {
 
     pub fn camera_status_updated(
         name: impl Into<String>,
+        role: CameraRole,
         temperature_c: f64,
         cooler_power: Option<f64>,
         cooler_on: bool,
@@ -508,6 +511,7 @@ impl ServerEvent {
     ) -> Self {
         ServerEvent::CameraStatusUpdated {
             name: name.into(),
+            role,
             temperature_c,
             cooler_power,
             cooler_on,
@@ -789,6 +793,7 @@ mod tests {
     fn test_camera_status_updated_serialization() {
         let event = ServerEvent::camera_status_updated(
             "Test Cam",
+            CameraRole::Guide,
             -8.5,
             Some(42.0),
             true,
@@ -799,6 +804,7 @@ mod tests {
 
         assert_eq!(json["type"], "camera_status_updated");
         assert_eq!(json["name"], "Test Cam");
+        assert_eq!(json["role"], "guide");
         assert_eq!(json["temperature_c"], -8.5);
         assert_eq!(json["cooler_power"], 42.0);
         assert_eq!(json["cooler_on"], true);
@@ -808,7 +814,7 @@ mod tests {
 
     #[test]
     fn test_camera_status_updated_omits_none_fields() {
-        let event = ServerEvent::camera_status_updated("Test Cam", 20.0, None, false, false, None);
+        let event = ServerEvent::camera_status_updated("Test Cam", CameraRole::Main, 20.0, None, false, false, None);
         let json: serde_json::Value = serde_json::from_str(&event.to_json()).unwrap();
 
         assert_eq!(json["type"], "camera_status_updated");

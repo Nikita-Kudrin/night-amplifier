@@ -13,7 +13,7 @@ vi.mock('../composables/api', async (importOriginal) =>
 import {updateSettings} from '../composables/api'
 import {contextProvides} from '../composables/appContext'
 import {camera, settings} from '../test/fixtures'
-import type {ByCameraName, CameraStatus} from '../composables/cameraStore'
+import type {ByCamera, CameraStatus} from '../composables/cameraStore'
 import type {Camera, CameraCaptureProfile, CameraInfo, CameraRole, Settings} from '../composables/api.types'
 
 /** The guide camera's block: the defaults, with `fields` over them. */
@@ -44,7 +44,7 @@ describe('CoolerControl', () => {
         settings?: Partial<Settings>
         cameras?: Camera[]
         selectedCamera?: string | null
-        cameraStatus?: ByCameraName<CameraStatus>
+        cameraStatus?: ByCamera<CameraStatus>
         role?: CameraRole
     }
 
@@ -115,7 +115,7 @@ describe('CoolerControl', () => {
             ],
             selectedCamera: 'cam1',
             cameraStatus: {
-                'Cool Cam': status({
+                'main:Cool Cam': status({
                     temperature_c: -10.1,
                     cooler_power: 50,
                     cooler_on: true,
@@ -135,7 +135,7 @@ describe('CoolerControl', () => {
             ],
             selectedCamera: 'cam1',
             cameraStatus: {
-                'Cool Cam': status({
+                'main:Cool Cam': status({
                     temperature_c: 5.0,
                     cooler_power: 75,
                     cooler_on: true,

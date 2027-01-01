@@ -82,10 +82,14 @@ export interface MountStatusEvent {
     status: MountStatus
 }
 
-/** Cooled camera status sample (sensor temperature, cooler power, cooler state) */
+/**
+ * Cooled camera status sample (sensor temperature, cooler power, cooler state)
+ * `role` tells two bodies of one model apart, which `name` cannot.
+ */
 export interface CameraStatusUpdatedEvent {
     type: 'camera_status_updated'
     name: string
+    role: CameraRole
     temperature_c: number
     cooler_power?: number | null
     cooler_on: boolean

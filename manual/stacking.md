@@ -61,7 +61,7 @@ A few rejected frames are normal. The first six are judged again together: the b
 
 ## Saving the stack
 
-**Settings → Storage → Save Stacked Image** (off, Stacking mode only): on Stop, writes to `captures/stacked/` a PNG that looks like the live view and a 32-bit FITS for further processing. The FITS has [Background](./processing.md#background) correction applied if it is on; turn it off to do that step yourself.
+**Settings → Storage → Save Stacked Image** (off, Stacking mode only): on Stop, writes to `captures/stacked/` a PNG that looks like the live view and a 32-bit FITS for further processing. The FITS is linear (no stretch) with the [Background](./processing.md#background) steps applied as they are set, and the green cast removed as in the live view.
 
 ## Saving raw frames
 
