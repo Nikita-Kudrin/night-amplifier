@@ -232,6 +232,9 @@ jobs:
       - name: Install cargo-llvm-cov
         timeout-minutes: ${{ fromJSON(env.INSTALL_TIMEOUT) }}
         uses: taiki-e/install-action@cargo-llvm-cov
+      - name: Install nextest
+        timeout-minutes: ${{ fromJSON(env.INSTALL_TIMEOUT) }}
+        uses: taiki-e/install-action@nextest
       # The tests read `web/dist/` from disk, as in rust-unit-tests
       - name: Build the frontend bundle
         timeout-minutes: ${{ fromJSON(env.INSTALL_TIMEOUT) }}
@@ -240,9 +243,14 @@ jobs:
           script: build
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
+      # Threads share the coverage counters, so instrumented code gets slower the more of them run
+      # it: under `cargo test` a 0.2 s test outlasted its 10 s timeout. Hence a process per test
+      # (nextest) and one rayon thread each; rust-unit-tests runs the same code in parallel.
       - name: Generate coverage
+        env:
+          RAYON_NUM_THREADS: '1'
         run: |
-          cargo llvm-cov --no-default-features --workspace --no-fail-fast --lcov --output-path lcov.info
+          cargo llvm-cov nextest --no-default-features --workspace --lcov --output-path lcov.info
           echo "### Rust Coverage" >> $GITHUB_STEP_SUMMARY
           echo '```text' >> $GITHUB_STEP_SUMMARY
           cargo llvm-cov report >> $GITHUB_STEP_SUMMARY
