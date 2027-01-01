@@ -7,7 +7,7 @@
  * Mirrors its values and emits `apply(key, value)` per setting, as `ImageQualitySettings`
  * does; the sigma slider sends on release, as every slider does.
  */
-import {BaseToggle, BaseSlider, BaseProLock, SettingSelect} from './ui'
+import {BaseToggle, BaseSlider, SettingSelect} from './ui'
 import {useSectionMirror} from '../composables/useSectionMirror'
 import {
   HELP_TEXTS,
@@ -82,20 +82,15 @@ const local = useSectionMirror(() => props.settings, [
     </div>
 
     <BaseSlider
-        v-if="local.rejection_method !== 'None'"
+        v-if="advancedRejectionAvailable && local.rejection_method !== 'None'"
         v-model="local.rejection_sigma"
         label="Rejection Sigma"
         :min="REJECTION_SIGMA_LIMITS.min"
         :max="REJECTION_SIGMA_LIMITS.max"
         :step="REJECTION_SIGMA_LIMITS.step"
-        :disabled="!advancedRejectionAvailable"
         :help="HELP.rejection_sigma"
         @change="emit('apply', 'rejection_sigma', $event)"
-    >
-      <template #label-extra>
-        <BaseProLock v-if="!advancedRejectionAvailable" feature="Advanced Rejection"/>
-      </template>
-    </BaseSlider>
+    />
 
     <div v-if="deepSky" class="control-group">
       <BaseToggle
@@ -124,13 +119,10 @@ const local = useSectionMirror(() => props.settings, [
           v-model="local.planetary_multi_point_alignment"
           label="Multi-Point Alignment"
 :help="HELP.planetary_multi_point_alignment"
-          :disabled="!advancedPlanetaryAvailable"
+          :locked="!advancedPlanetaryAvailable"
+          pro-feature="Multi-Point Alignment"
           @update:model-value="emit('apply', 'planetary_multi_point_alignment', $event)"
-      >
-        <template #label-extra>
-          <BaseProLock v-if="!advancedPlanetaryAvailable" feature="Multi-Point Alignment"/>
-        </template>
-      </BaseToggle>
+      />
     </div>
   </div>
 </template>

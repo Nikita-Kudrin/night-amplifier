@@ -1,3 +1,4 @@
+use night_amplifier::mount::MountError;
 use night_amplifier::plugins::Plugins;
 use night_amplifier::push_to::PushToError;
 use night_amplifier::stacking::StackingType;
@@ -28,14 +29,14 @@ fn test_push_to_plugin_not_registered_in_community() {
     );
 }
 
+/// Push-To is free, GoTo is not: a build without Push-To points at the free download, never
+/// at Pro, and a refused telescope still names Pro.
 #[test]
-fn test_push_to_plugin_required_error_exists() {
-    // The PluginRequired variant must exist for the server to return proper gating responses
-    let err = PushToError::PluginRequired;
-    let msg = err.to_string();
-    assert!(
-        msg.contains("Pro"),
-        "PluginRequired error should mention Pro: got '{}'",
-        msg
-    );
+fn only_the_telescope_asks_for_pro() {
+    let push_to = PushToError::PluginRequired.to_string();
+    assert!(push_to.contains("free Night Amplifier download"), "{push_to}");
+    assert!(!push_to.contains("Pro"), "{push_to}");
+
+    let mount = MountError::PluginRequired.to_string();
+    assert!(mount.contains("Night Amplifier Pro"), "{mount}");
 }

@@ -3,16 +3,18 @@ import AboutDialog from './AboutDialog.vue'
 
 vi.mock('../composables/api', async (importOriginal) =>
     (await import('../test/mockApi')).mockApi(await importOriginal(), {
-            getLicenseStatus: vi.fn(async () => ({active: false, details: null})),
+            getLicenseStatus: vi.fn(async () => ({active: false, can_activate: true, details: null})),
             getCredits: vi.fn(async () => (await import('../test/fixtures')).creditsAnswer()),
     }))
 
 import {getCredits, getLicenseStatus, getSoftwareLicenses, updateLicense} from '../composables/api'
 import type {LicenseStatus} from '../composables/api.types'
+import {DOWNLOAD_URL, PRO_UPGRADE_URL} from '../constants'
 import {credit, creditsAnswer} from '../test/fixtures'
 
 const ACTIVE: LicenseStatus = {
     active: true,
+    can_activate: true,
     details: {
         name: 'Ada Observer',
         email: 'ada@example.org',
@@ -51,11 +53,23 @@ describe('AboutDialog', () => {
         vi.restoreAllMocks()
     })
 
-    it('names the version and the Community edition without a licence', async () => {
+    it('names the version and the free edition without a licence, Push-To no reason to buy one', async () => {
         const wrapper = await mountDialog()
 
         expect(wrapper.find('.version-badge').text()).toBe('v1.2.3')
         expect(wrapper.find('.status-badge.tone-warning').text()).toContain('Pro License Not Active')
+        expect(wrapper.find('.community-text').text()).toContain('GoTo')
+        expect(wrapper.find('.community-text').text()).not.toContain('Push-To')
+        expect(wrapper.find('.community-text a').attributes('href')).toBe(PRO_UPGRADE_URL)
+    })
+
+    // It asked for a licence and answered the paste with an error.
+    it('sends a licence holder from a public-source build to the download', async () => {
+        vi.mocked(getLicenseStatus).mockResolvedValueOnce({active: false, can_activate: false, details: null})
+        const wrapper = await mountDialog()
+
+        expect(wrapper.find('.community-text a').attributes('href')).toBe(DOWNLOAD_URL)
+        expect(wrapper.find('.update-license-section').exists()).toBe(false)
     })
 
     it('shows who an active licence belongs to and how long it has left', async () => {
@@ -82,6 +96,7 @@ describe('AboutDialog', () => {
         expect(wrapper.find('.alert-success').exists()).toBe(true)
         expect(wrapper.find<HTMLTextAreaElement>('.license-input').element.value).toBe('')
         expect(wrapper.find('.active-license-card').exists()).toBe(true)
+        expect(wrapper.emitted('licensed')).toHaveLength(1)
     })
 
     it('says why a token was refused', async () => {
@@ -93,6 +108,7 @@ describe('AboutDialog', () => {
         await flushPromises()
 
         expect(wrapper.find('.alert-error').text()).toContain('Invalid signature')
+        expect(wrapper.emitted('licensed')).toBeUndefined()
     })
 
     it('shows the licence status error when it cannot be read', async () => {

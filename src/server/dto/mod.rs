@@ -33,7 +33,7 @@ pub struct ApiResponse<T: Serialize> {
     pub error: Option<String>,
 }
 
-/// What `GET /api/capabilities` answers: which Pro plugins are active.
+/// What `GET /api/capabilities` answers: which plugins answer now, licence included.
 #[derive(Debug, Serialize)]
 #[cfg_attr(feature = "api-schema", derive(schemars::JsonSchema))]
 pub struct CapabilitiesResponse {

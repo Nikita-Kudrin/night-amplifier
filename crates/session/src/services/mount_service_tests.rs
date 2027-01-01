@@ -67,6 +67,21 @@ async fn settle() {
     }
 }
 
+/// Startup hands the port over once. Skipped without a licence, one pasted later opened a
+/// telescope that never reported and never moved.
+#[test]
+fn an_unlicensed_start_hands_the_mount_its_port() {
+    let mount = FakeMount::default();
+    let (mut state, _disk_writer) = AppState::new_for_testing();
+    state.plugins = Plugins::none().with_mount(Arc::new(mount.clone()));
+    let state = Arc::new(state);
+
+    MountService::init(&state);
+
+    assert!(state.plugins.mount().is_none(), "the mount itself stays licensed");
+    mount.events();
+}
+
 #[tokio::test]
 async fn picking_a_target_goes_there_only_with_a_telescope_connected() {
     let rig = Rig::new();

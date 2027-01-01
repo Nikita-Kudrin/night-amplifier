@@ -84,8 +84,8 @@ impl Taken {
 
 /// Whether a frame offered now from `source` would be taken.
 ///
-/// Callers check this *before* preparing a frame, so the common case — Community
-/// edition, Pro with no target, or a Push-To task still busy with the last frame — costs
+/// Callers check this *before* preparing a frame, so the common case — a build
+/// without Push-To, no target, or a Push-To task still busy with the last frame — costs
 /// an atomic load instead of a frame conversion or a second frame handle (which makes
 /// the render task's `Arc::try_unwrap` fail and copy). Advisory: the claims in
 /// [`solve_frame`] and [`watch_frame`] still decide.
@@ -294,10 +294,9 @@ pub async fn solve_frame(state: &Arc<AppState>, frame: Arc<Frame>, source: Solve
                     ));
                     report_to_mount(state, solved, pos.fov_deg, taken).await;
 
-                    // The solved FOV is not persisted here. Plate solving is a Pro
-                    // feature and the plugin keeps its own solver state, so this stays
-                    // out of the Community settings file — it also avoids rewriting
-                    // settings.json on every solved frame.
+                    // The solved FOV is not persisted here. The plugin keeps its
+                    // own solver state, and settings.json would be rewritten on every
+                    // solved frame.
                 }
             }
 

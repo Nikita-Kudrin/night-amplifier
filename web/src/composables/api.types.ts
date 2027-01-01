@@ -187,7 +187,7 @@ export interface StackingTypeInfo {
     supports_quality_weighting: boolean
 }
 
-/** What `GET /api/capabilities` answers: which Pro plugins are active. */
+/** What `GET /api/capabilities` answers: which plugins answer now, licence included. */
 export interface Capabilities {
     has_pro: boolean
     deep_sky: DeepSkyCapabilities
@@ -365,6 +365,8 @@ export interface AiComputeReport {
 /** What `GET`/`POST /api/about/license` answer. */
 export interface LicenseStatus {
     active: boolean
+    /** Whether this build takes a licence: one from the public source has nothing to unlock. */
+    can_activate: boolean
     details: LicenseDetails | null
 }
 

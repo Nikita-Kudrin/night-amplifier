@@ -1,6 +1,6 @@
 # INDI
 
-INDI is a common driver system for astronomy gear on Linux. Use it for a camera on another computer or of a brand Night Amplifier has no driver of its own for, and for [telescope mounts](./push-to.md#connecting-a-telescope) *(Pro)*.
+INDI is a common driver system for astronomy gear on Linux. Use it for a camera on another computer or of a brand Night Amplifier has no driver of its own for, and for [telescope mounts](./push-to.md#connecting-a-telescope-pro) *(Pro)*.
 
 ## Connecting
 

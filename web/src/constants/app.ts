@@ -8,8 +8,11 @@ export const SIDEBAR_TABS = {
     SETTINGS: 'settings',
 } as const
 
-/** Where "Upgrade to Pro" leads. */
+/** Where a Pro licence is sold. */
 export const PRO_UPGRADE_URL = 'https://skycontrast.com/software/night-amplifier-pro'
+
+/** Where the app is downloaded: the one release, which a build from public source is not. */
+export const DOWNLOAD_URL = 'https://github.com/Nikita-Kudrin/night-amplifier/releases'
 
 /**
  * `/api/capabilities` before it answers: Community only, every Pro control locked.

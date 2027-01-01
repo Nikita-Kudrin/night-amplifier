@@ -13,7 +13,7 @@
       "pages": [
         {"id": "camera-and-capture", "title": "Camera & Capture", "description": "Connect a camera, set exposure, gain and binning, focus, and use a guide camera or the simulator."},
         {"id": "stacking", "title": "Live Stacking", "description": "Deep Sky, Planetary, Comet and Wanderer stacking, frame weighting and rejection, and saving stacks and raw frames."},
-        {"id": "push-to", "title": "GoTo / Push-To (Pro)", "description": "Connect a telescope mount and choose where it goes, or follow the arrow there with a Dobsonian or another manual mount."},
+        {"id": "push-to", "title": "GoTo / Push-To", "description": "Follow the arrow to a target with a Dobsonian or another manual mount, or connect a motorised one and choose where it goes (Pro)."},
         {"id": "eyepiece-display", "title": "Eyepiece Display", "description": "Show the live picture on an eyepiece screen or share it with guests, and fit it to the display."}
       ]
     },

@@ -78,6 +78,29 @@ describe('ProcessingSettings', () => {
         expect(wrapper.find('#bg-algorithm-select').exists()).toBe(false)
     })
 
+    // The Pro build starts with both on: without a licence they do not run, so they read off,
+    // and the saved values come back with one.
+    it('reads what a licence would run as off until there is one', async () => {
+        const wrapper = mountSection(
+            {backgroundSubtractionAvailable: false, saturationBoostAvailable: false},
+            {background_subtraction: true, saturation_boost: true},
+        )
+        const shown = () => ['Background Subtraction', 'Shadow Saturation Boost']
+            .map((label) => findToggleByLabel(wrapper, label).element)
+            .map(({checked, disabled}) => ({checked, disabled}))
+
+        expect(shown()).toEqual([{checked: false, disabled: true}, {checked: false, disabled: true}])
+        expect(wrapper.find('#bg-algorithm-select').exists()).toBe(false)
+        expect(wrapper.text()).not.toContain('Saturation Strength')
+
+        await wrapper.setProps({backgroundSubtractionAvailable: true, saturationBoostAvailable: true})
+
+        expect(shown()).toEqual([{checked: true, disabled: false}, {checked: true, disabled: false}])
+        expect(wrapper.find('#bg-algorithm-select').exists()).toBe(true)
+        expect(wrapper.text()).toContain('Saturation Strength')
+        expect(wrapper.emitted('apply')).toBeUndefined()
+    })
+
     it('offers both algorithms unlocked with the capability', () => {
         const wrapper = mountSection({}, {background_subtraction: true})
         const options = wrapper.findAll<HTMLOptionElement>('#bg-algorithm-select option')

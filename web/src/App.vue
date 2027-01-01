@@ -30,6 +30,15 @@ const {loading, globalError: error, settings, initializeState, capabilities} = a
 
 const showAbout = ref(false)
 
+/** A pasted licence works at once on the server; without this the controls stayed locked until a reload. */
+async function unlockPro() {
+  try {
+    await appState.refreshCapabilities()
+  } catch {
+    // Logged by the store; a reload reads them again.
+  }
+}
+
 const sidebar = useTemplateRef<HTMLElement>('sidebarElement')
 const {
   activeTab,
@@ -184,7 +193,8 @@ onMounted(() => {
     <!-- About / License Dialog -->
     <AboutDialog 
         v-if="showAbout" 
-        @close="showAbout = false" 
+        @close="showAbout = false"
+        @licensed="unlockPro"
     />
   </div>
 

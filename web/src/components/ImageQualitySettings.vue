@@ -183,7 +183,7 @@ function applyDenoise(field: keyof DenoiseSettings) {
           v-model="local.denoise.enabled"
           label="Denoise"
           :help="HELP.denoise_enabled"
-          :disabled="!denoiseAvailable"
+          :locked="!denoiseAvailable"
           @update:model-value="applyDenoise('enabled')"
       />
     </div>

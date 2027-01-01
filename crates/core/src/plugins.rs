@@ -6,14 +6,15 @@
 //! test instead of filling process-wide slots — one test binary can compare Community and
 //! Pro behaviour. Domain constructors without a set of their own take [`Plugins::installed`].
 //!
-//! Every accessor is **licence-gated**: it answers `None` while the Pro licence is
-//! inactive, so a licence that lapses mid-session degrades the very next frame.
+//! An accessor is **licence-gated**: it answers `None` while the Pro licence is inactive,
+//! so a licence that lapses mid-session degrades the very next frame. The exception is a
+//! plugin its installer declared free ([`Plugins::push_to_without_licence`]).
 
 use std::fmt;
 use std::sync::{Arc, RwLock};
 
 use crate::background::BackgroundPlugin;
-use crate::mount::MountPlugin;
+use crate::mount::{MountEvents, MountPlugin};
 use crate::planetary::PlanetaryStackerPlugin;
 use crate::push_to::{FieldObjectsPlugin, PushToCatalogPlugin, PushToInstallerPlugin, PushToSolverPlugin};
 use crate::render::denoise::ai::AiDenoisePlugin;
@@ -21,15 +22,21 @@ use crate::render::denoise::DenoisePlugin;
 use crate::render::stretch::SaturationPlugin;
 use crate::stacking::{CometPlugin, RejectionPlugin};
 
-/// A filled slot: the plugin, and the type that implements it.
+/// A filled slot: the plugin, the type that implements it, and whether it answers only
+/// under a licence.
 struct Filled<P: ?Sized> {
     plugin: Arc<P>,
     implementation: &'static str,
+    needs_licence: bool,
 }
 
 impl<P: ?Sized> Clone for Filled<P> {
     fn clone(&self) -> Self {
-        Self { plugin: Arc::clone(&self.plugin), implementation: self.implementation }
+        Self {
+            plugin: Arc::clone(&self.plugin),
+            implementation: self.implementation,
+            needs_licence: self.needs_licence,
+        }
     }
 }
 
@@ -74,13 +81,18 @@ macro_rules! slots {
             $(
                 pub fn $with<P: $plugin + 'static>(mut self, plugin: Arc<P>) -> Self {
                     let implementation = std::any::type_name::<P>();
-                    Arc::make_mut(&mut self.0).$slot = Some(Filled::<dyn $plugin> { plugin, implementation });
+                    Arc::make_mut(&mut self.0).$slot = Some(Filled::<dyn $plugin> {
+                        plugin,
+                        implementation,
+                        needs_licence: true,
+                    });
                     self
                 }
 
-                /// Licence-gated: `None` without the plugin or while the licence is inactive.
+                /// Licence-gated: `None` without the plugin, or while the licence is inactive
+                /// unless the plugin is free.
                 pub fn $slot(&self) -> Option<&dyn $plugin> {
-                    self.0.$slot.as_ref().map(|s| &*s.plugin).filter(|_| self.licensed())
+                    self.0.$slot.as_ref().filter(|s| !s.needs_licence || self.licensed()).map(|s| &*s.plugin)
                 }
             )*
 
@@ -145,6 +157,23 @@ impl Plugins {
             .with_push_to_installer(plugin)
     }
 
+    /// Push-To's solver, catalog and installer, as filled so far, answer without a licence.
+    /// Which plugin is free is the decision of whoever builds the set, so no slot is free by
+    /// itself. The stack solve for background protection and the mount stay gated.
+    pub fn push_to_without_licence(mut self) -> Self {
+        let slots = Arc::make_mut(&mut self.0);
+        if let Some(solver) = &mut slots.push_to_solver {
+            solver.needs_licence = false;
+        }
+        if let Some(catalog) = &mut slots.push_to_catalog {
+            catalog.needs_licence = false;
+        }
+        if let Some(installer) = &mut slots.push_to_installer {
+            installer.needs_licence = false;
+        }
+        self
+    }
+
     /// These plugins answer whatever the process licence says. For tests, whose plugins
     /// are their own; the binary's set stays gated.
     pub fn always_licensed(mut self) -> Self {
@@ -152,7 +181,16 @@ impl Plugins {
         self
     }
 
-    /// Whether the accessors answer: the set is licence-free, or the process is licensed.
+    /// Hands the mount its port, licensed or not: it is done once, at startup, and the licence
+    /// may be pasted later. The port does nothing by itself.
+    pub fn init_mount(&self, events: Arc<dyn MountEvents>) {
+        if let Some(mount) = &self.0.mount {
+            mount.plugin.init(events);
+        }
+    }
+
+    /// Whether the licence-gated accessors answer: the set is a test's own, or the process is
+    /// licensed.
     pub fn licensed(&self) -> bool {
         self.0.always_licensed || crate::license::is_pro_active()
     }

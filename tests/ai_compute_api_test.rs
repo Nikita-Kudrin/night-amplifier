@@ -191,6 +191,7 @@ async fn activating_a_licence_during_a_capture_benchmarks_when_the_capture_ends(
     let before = STARTS.load(Ordering::SeqCst);
     let (status, _, body) = call_with(&app, "POST", "/api/about/license", Some(serde_json::json!({ "token": "t" }))).await;
     assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["data"]["can_activate"], true);
     assert_eq!(STARTS.load(Ordering::SeqCst), before, "the benchmark started under a running capture");
 
     server.state().end_capture_state();

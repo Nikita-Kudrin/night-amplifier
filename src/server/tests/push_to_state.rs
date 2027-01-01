@@ -420,9 +420,9 @@ fn an_unrelated_setting_is_never_an_optics_change() {
     assert_eq!(optics_change(&request, &current, CameraRole::Main, None), OpticsChange::default());
 }
 
-// ── Without Pro ──────────────────────────────────────────────────────────────
+// ── Without the plugin ──────────────────────────────────────────────────────────────
 
-/// A missing plugin answers alike on every Push-To route: 403 and the Pro message. The
+/// A missing plugin answers alike on every Push-To route: 403 and where to get it. The
 /// routes used to pick their own status — 404 for a target by name, 400 for a database,
 /// 500 for the rest.
 #[tokio::test]
@@ -449,7 +449,7 @@ async fn without_the_plugin_every_push_to_route_is_forbidden() {
         assert_eq!(status, StatusCode::FORBIDDEN, "{method} {uri} {body}");
         assert_eq!(answer["success"], false);
         assert_eq!(
-            answer["error"], "Push-To navigation requires Night Amplifier Pro",
+            answer["error"], "This build does not include Push-To; the free Night Amplifier download does",
             "{method} {uri} {body}"
         );
     }

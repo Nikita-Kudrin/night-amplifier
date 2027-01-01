@@ -30,7 +30,7 @@ const CASES: [name: string, component: Component, required: Record<string, unkno
     ['BaseSlider', BaseSlider, {modelValue: 46}, {showInput: false, disabled: false, largeGap: false}],
     ['BaseSpinner', BaseSpinner, {}, {light: false}],
     ['BaseSplitButton', BaseSplitButton, {label: 'Connect'}, {disabled: false}],
-    ['BaseToggle', BaseToggle, {}, {modelValue: false, disabled: false}],
+    ['BaseToggle', BaseToggle, {}, {modelValue: false, disabled: false, locked: false}],
     ['ButtonGroup', ButtonGroup, {options: []}, {disabled: false}],
     ['CollapseToggle', CollapseToggle, {}, {modelValue: false}],
     ['InstallProgressBar', InstallProgressBar, {}, {compact: false, spinner: true}],

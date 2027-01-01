@@ -2,8 +2,10 @@
 /**
  * A settings row: label, help, and a compact select. A Pro option (`pro: true`) stays
  * listed but disabled and marked while `locked`, with the lock beside the label — Pro
- * controls stay visible and locked, never hidden.
+ * controls stay visible and locked, never hidden. A saved Pro option reads as the first
+ * free one meanwhile, which is what runs; the saved value is kept for a licence.
  */
+import {computed} from 'vue'
 import BaseInfoIcon from './BaseInfoIcon.vue'
 import BaseProLock from './BaseProLock.vue'
 import type {Option} from '../../constants/tables'
@@ -33,6 +35,17 @@ const props = withDefaults(defineProps<{
 /** The chosen option's value. */
 const emit = defineEmits<{change: [value: T]}>()
 
+const shown = computed({
+  get() {
+    const chosen = props.options.find((opt) => opt.value === model.value)
+    if (!props.locked || !chosen?.pro) return model.value
+    return props.options.find((opt) => !opt.pro)?.value ?? model.value
+  },
+  set(value) {
+    model.value = value
+  },
+})
+
 /** A `<select>` holds every value as a string; the option it names has the value itself. */
 function emitChange(event: Event) {
   const value = (event.target as HTMLSelectElement).value
@@ -50,7 +63,7 @@ function emitChange(event: Event) {
     </label>
     <select
         :id="id"
-        v-model="model"
+        v-model="shown"
         class="select select-compact"
         :class="selectClass"
         :disabled="disabled"

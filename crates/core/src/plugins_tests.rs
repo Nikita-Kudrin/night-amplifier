@@ -1,6 +1,11 @@
 //! The plugin set: licence gating, slots, and how installs merge.
 
 use super::*;
+use crate::mount::testing::FakeMount;
+use crate::push_to::testing::FakePushTo;
+use crate::push_to::{
+    AstapStatusResponse, CatalogStatusResponse, DatabaseTypeResponse, PushToEvents, PushToResult, TelescopeSettings,
+};
 use crate::render::stretch::SaturationBoostConfig;
 
 struct FakeSaturation(&'static str);
@@ -92,4 +97,95 @@ fn a_clone_is_the_same_set() {
     let plugins = Plugins::none().with_saturation(Arc::new(FakeSaturation("ab")));
     let clone = plugins.clone();
     assert!(Arc::ptr_eq(&plugins.0, &clone.0));
+}
+
+struct Installer;
+
+#[async_trait::async_trait]
+impl PushToInstallerPlugin for Installer {
+    async fn get_astap_status(&self) -> AstapStatusResponse {
+        unreachable!("only its slot is asked about")
+    }
+    async fn get_astap_databases(&self) -> Vec<DatabaseTypeResponse> {
+        Vec::new()
+    }
+    async fn install_astap(&self, _: &[String], _: Arc<dyn PushToEvents>) -> PushToResult<()> {
+        Ok(())
+    }
+    async fn get_catalog_status(&self) -> CatalogStatusResponse {
+        unreachable!("only its slot is asked about")
+    }
+    async fn install_catalog(&self, _: bool, _: Arc<dyn PushToEvents>) -> PushToResult<()> {
+        Ok(())
+    }
+}
+
+struct StackSolve;
+
+#[async_trait::async_trait]
+impl FieldObjectsPlugin for StackSolve {
+    async fn objects_in_field(
+        &self,
+        _: &crate::frame::Frame,
+        _: Option<&str>,
+        _: &TelescopeSettings,
+        _: &crate::detection::StarDetector,
+        _: std::time::Duration,
+    ) -> PushToResult<Vec<crate::background::ProtectedRegion>> {
+        Ok(Vec::new())
+    }
+    fn cancel(&self) -> bool {
+        false
+    }
+}
+
+/// What a Pro build fills beside Push-To, each slot gated.
+fn push_to_and_pro() -> Plugins {
+    FakePushTo::default()
+        .installed_in(Plugins::none())
+        .with_push_to_installer(Arc::new(Installer))
+        .with_field_objects(Arc::new(StackSolve))
+        .with_mount(Arc::new(FakeMount::default()))
+        .with_saturation(Arc::new(FakeSaturation("a")))
+}
+
+/// `(solver, catalog, installer)`.
+fn push_to_answers(plugins: &Plugins) -> (bool, bool, bool) {
+    (
+        plugins.push_to_solver().is_some(),
+        plugins.push_to_catalog().is_some(),
+        plugins.push_to_installer().is_some(),
+    )
+}
+
+#[test]
+fn push_to_is_gated_until_declared_free() {
+    assert!(!crate::license::is_pro_active());
+    assert_eq!(push_to_answers(&push_to_and_pro()), (false, false, false));
+    assert_eq!(push_to_answers(&push_to_and_pro().push_to_without_licence()), (true, true, true));
+}
+
+/// The stack solve is filled by Push-To's own plugin in Pro, and is background removal's.
+#[test]
+fn free_push_to_unlocks_nothing_else() {
+    let plugins = push_to_and_pro().push_to_without_licence();
+    assert!(!plugins.licensed(), "the licence itself still reads inactive");
+    assert!(plugins.field_objects().is_none());
+    assert!(plugins.mount().is_none());
+    assert!(plugins.saturation().is_none());
+}
+
+/// The binary installs its set through a merge.
+#[test]
+fn a_merge_keeps_what_is_free_from_either_side() {
+    let free = || push_to_and_pro().push_to_without_licence();
+    let empty = Plugins::none;
+    assert_eq!(push_to_answers(&empty().or(free())), (true, true, true));
+    assert_eq!(push_to_answers(&free().or(empty())), (true, true, true));
+    assert_eq!(push_to_answers(&push_to_and_pro().or(free())), (false, false, false), "the first plugin stays as it was");
+}
+
+#[test]
+fn a_build_without_push_to_has_nothing_to_free() {
+    assert_eq!(push_to_answers(&Plugins::none().push_to_without_licence()), (false, false, false));
 }

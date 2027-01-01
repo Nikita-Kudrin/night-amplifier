@@ -12,7 +12,7 @@ import {remeasureAiCompute} from '../composables/api'
 import {useAiCompute} from '../composables/useAiCompute'
 import {useSectionMirror} from '../composables/useSectionMirror'
 import {aiComputeOptions, aiComputeSummary, isReady, SYSTEM_DEPENDENCIES_URL, unusableRungs} from '../utils/aiCompute'
-import {BaseToggle, BaseInfoIcon, BaseProLock, SettingSelect} from './ui'
+import {BaseToggle, BaseInfoIcon, SettingSelect} from './ui'
 import {HELP_TEXTS} from '../constants'
 import type {SaveSetting} from '../utils/settings'
 import type {ErrorHandler} from '../composables/useError'
@@ -39,7 +39,7 @@ const local = useSectionMirror(() => props.denoise, ['enabled', 'ai', 'ai_comput
  * The network is Pro, needs the Denoise switch, and Focus/Finder mode holds it off. The
  * mode never changes the switch itself: it stays the observer's for when the mode ends.
  */
-const aiDenoiseLocked = computed(() => !props.aiDenoiseAvailable || !local.enabled || props.focusMode)
+const aiDenoiseHeld = computed(() => !local.enabled || props.focusMode)
 const aiDenoiseHeldOff = computed(() => {
   if (!props.aiDenoiseAvailable || !local.ai) return ''
   if (!local.enabled) return 'Held off while Denoise is off.'
@@ -90,13 +90,11 @@ async function remeasure() {
         label="AI denoising"
         data-test="ai-denoise-toggle"
         :help="HELP.denoise_ai"
-        :disabled="aiDenoiseLocked"
+        :locked="!aiDenoiseAvailable"
+        pro-feature="AI Denoising"
+        :disabled="aiDenoiseHeld"
         @update:model-value="applyAi"
-    >
-      <template #label-extra>
-        <BaseProLock v-if="!aiDenoiseAvailable" feature="AI Denoising"/>
-      </template>
-    </BaseToggle>
+    />
     <span v-if="aiDenoiseHeldOff" class="hint">{{ aiDenoiseHeldOff }}</span>
   </div>
 

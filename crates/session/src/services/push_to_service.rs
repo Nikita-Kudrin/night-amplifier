@@ -143,7 +143,7 @@ impl PushToService {
     /// solver notice a remembered field of view was measured through something else. The
     /// two together are one fact; see [`PushToSolverPlugin::set_rig`].
     ///
-    /// No-op without the Pro plugin.
+    /// No-op without the plugin.
     pub async fn set_rig(state: &AppState, camera: Option<String>, telescope: TelescopeSettings) {
         if let Some(plugin) = state.plugins.push_to_solver() {
             plugin.set_rig(camera, telescope).await;
