@@ -54,7 +54,7 @@ describe('useAppState camera phases', () => {
 
         await app.refreshCameras()
 
-        expect(app.cameraPhase.value).toEqual({'Neptune-C II': 'guiding'})
+        expect(app.cameraPhase.value).toEqual({'guide:Neptune-C II': 'guiding'})
     })
 
     it('keeps a phase an event delivered while the list was in flight', async () => {
@@ -63,11 +63,11 @@ describe('useAppState camera phases', () => {
         vi.mocked(listCameras).mockReturnValue(list.promise)
 
         const refreshing = app.refreshCameras()
-        app.updateCameraPhase('Neptune-C II', 'guiding')
+        app.updateCameraPhase('guide', 'Neptune-C II', 'guiding')
         list.resolve([guide('idle')])
         await refreshing
 
-        expect(app.cameraPhase.value['Neptune-C II']).toBe('guiding')
+        expect(app.cameraPhase.value['guide:Neptune-C II']).toBe('guiding')
     })
 
     it('records when a warm-up is cut short at the latest', async () => {
@@ -77,22 +77,22 @@ describe('useAppState camera phases', () => {
         const before = Date.now()
         await app.refreshCameras()
 
-        const endsAt = app.warmupEndsAt.value['Neptune-C II']
+        const endsAt = app.warmupEndsAt.value['guide:Neptune-C II']
         expect(endsAt).toBeGreaterThanOrEqual(before + 120_000)
         expect(endsAt).toBeLessThanOrEqual(Date.now() + 120_000)
     })
 
     it('lets the server’s snapshot replace every phase it holds', async () => {
         const app = await freshAppState()
-        app.updateCameraPhase('Gone camera', 'idle')
-        app.updateCameraPhase('Neptune-C II', 'idle')
+        app.updateCameraPhase('main', 'Gone camera', 'idle')
+        app.updateCameraPhase('guide', 'Neptune-C II', 'idle')
 
         app.replaceCameraPhases([
             {name: 'Neptune-C II', role: 'guide', phase: 'warming_up', warmup_remaining_s: 60},
         ])
 
-        expect(app.cameraPhase.value).toEqual({'Neptune-C II': 'warming_up'})
-        expect(app.warmupEndsAt.value['Neptune-C II']).toBeGreaterThan(Date.now())
+        expect(app.cameraPhase.value).toEqual({'guide:Neptune-C II': 'warming_up'})
+        expect(app.warmupEndsAt.value['guide:Neptune-C II']).toBeGreaterThan(Date.now())
     })
 
     // Every page counts a warm-up down, not only the one whose Disconnect started it.
@@ -100,28 +100,28 @@ describe('useAppState camera phases', () => {
         const app = await freshAppState()
 
         const before = Date.now()
-        app.updateCameraPhase('Neptune-C II', 'warming_up', 300)
+        app.updateCameraPhase('guide', 'Neptune-C II', 'warming_up', 300)
 
-        const endsAt = app.warmupEndsAt.value['Neptune-C II']
+        const endsAt = app.warmupEndsAt.value['guide:Neptune-C II']
         expect(endsAt).toBeGreaterThanOrEqual(before + 300_000)
         expect(endsAt).toBeLessThanOrEqual(Date.now() + 300_000)
     })
 
     it('keeps a known deadline when a warm-up event carries none', async () => {
         const app = await freshAppState()
-        app.updateCameraPhase('Neptune-C II', 'warming_up', 300)
-        const endsAt = app.warmupEndsAt.value['Neptune-C II']
+        app.updateCameraPhase('guide', 'Neptune-C II', 'warming_up', 300)
+        const endsAt = app.warmupEndsAt.value['guide:Neptune-C II']
 
-        app.updateCameraPhase('Neptune-C II', 'warming_up')
+        app.updateCameraPhase('guide', 'Neptune-C II', 'warming_up')
 
-        expect(app.warmupEndsAt.value['Neptune-C II']).toBe(endsAt)
+        expect(app.warmupEndsAt.value['guide:Neptune-C II']).toBe(endsAt)
     })
 
     it('forgets the warm-up deadline once the camera leaves the warm-up', async () => {
         const app = await freshAppState()
         app.replaceCameraPhases([{name: 'Neptune-C II', role: 'guide', phase: 'warming_up', warmup_remaining_s: 60}])
 
-        app.updateCameraPhase('Neptune-C II', 'disconnected')
+        app.updateCameraPhase('guide', 'Neptune-C II', 'disconnected')
 
         expect(app.cameraPhase.value).toEqual({})
         expect(app.warmupEndsAt.value).toEqual({})
@@ -318,16 +318,29 @@ describe('useAppState cameras', () => {
 
     it('keeps the latest live status per camera', async () => {
         const app = await freshAppState()
-        app.updateCameraStatus('ASI533MC Pro', status(-9.5))
-        app.updateCameraStatus('QHY5III462C', status(20))
-        expect(app.cameraStatus.value['ASI533MC Pro']?.temperature_c).toBe(-9.5)
+        app.updateCameraStatus('main', 'ASI533MC Pro', status(-9.5))
+        app.updateCameraStatus('guide', 'QHY5III462C', status(20))
+        expect(app.cameraStatus.value['main:ASI533MC Pro']?.temperature_c).toBe(-9.5)
         expect(Object.keys(app.cameraStatus.value)).toHaveLength(2)
+    })
+
+    // Two bodies of one model, one per role, each report under the same name.
+    it('keeps two bodies of one model apart by role', async () => {
+        const app = await freshAppState()
+        app.updateCameraStatus('main', 'Ares-C PRO', status(-9.5))
+        app.updateCameraStatus('guide', 'Ares-C PRO', status(18))
+        app.updateCameraPhase('main', 'Ares-C PRO', 'capturing')
+        app.updateCameraPhase('guide', 'Ares-C PRO', 'guiding')
+
+        expect(app.cameraStatus.value['main:Ares-C PRO']?.temperature_c).toBe(-9.5)
+        expect(app.cameraStatus.value['guide:Ares-C PRO']?.temperature_c).toBe(18)
+        expect(app.cameraPhase.value).toEqual({'main:Ares-C PRO': 'capturing', 'guide:Ares-C PRO': 'guiding'})
     })
 
     it('drops the phase of a camera that disconnected', async () => {
         const app = await freshAppState()
-        app.updateCameraPhase('ASI533MC Pro', 'capturing')
-        app.updateCameraPhase('ASI533MC Pro', 'disconnected')
+        app.updateCameraPhase('main', 'ASI533MC Pro', 'capturing')
+        app.updateCameraPhase('main', 'ASI533MC Pro', 'disconnected')
         expect(app.cameraPhase.value).toEqual({})
     })
 })
@@ -360,7 +373,7 @@ describe('useAppState events', () => {
 
         emitEvent(stream, {type: 'camera_phases', cameras: [{name: 'Neptune-C II', role: 'guide', phase: 'guiding'}]})
 
-        expect(app.cameraPhase.value).toEqual({'Neptune-C II': 'guiding'})
+        expect(app.cameraPhase.value).toEqual({'guide:Neptune-C II': 'guiding'})
         expect(listCameras).not.toHaveBeenCalled()
     })
 
@@ -385,14 +398,14 @@ describe('useAppState events', () => {
 
     it('follows a camera’s live status, phase, disconnect and discovery', async () => {
         await loaded()
-        emitEvent(stream, {type: 'camera_status_updated', name: 'Cam', temperature_c: -9.5, cooler_on: true, dew_heater_on: false})
-        expect(app.cameraStatus.value.Cam).toEqual({
+        emitEvent(stream, {type: 'camera_status_updated', name: 'Cam', role: 'main', temperature_c: -9.5, cooler_on: true, dew_heater_on: false})
+        expect(app.cameraStatus.value['main:Cam']).toEqual({
             temperature_c: -9.5, cooler_power: null, cooler_on: true, dew_heater_on: false, target_temp_c: null,
         })
 
-        emitEvent(stream, {type: 'camera_phase_changed', name: 'Cam', phase: 'warming_up', warmup_remaining_s: 60})
-        expect(app.cameraPhase.value.Cam).toBe('warming_up')
-        expect(app.warmupEndsAt.value.Cam).toBeGreaterThan(Date.now())
+        emitEvent(stream, {type: 'camera_phase_changed', name: 'Cam', role: 'main', phase: 'warming_up', warmup_remaining_s: 60})
+        expect(app.cameraPhase.value['main:Cam']).toBe('warming_up')
+        expect(app.warmupEndsAt.value['main:Cam']).toBeGreaterThan(Date.now())
 
         emitEvent(stream, {type: 'camera_disconnected', name: 'Cam'})
         expect(app.cameraPhase.value).toEqual({})

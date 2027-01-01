@@ -44,7 +44,7 @@ function mountHardware(provide: {role?: CameraRole, selectedCamera?: string, ove
             cameras: CAMERAS,
             selectedCamera,
             selectedCameraRole: role,
-            cameraStatus: {'Imaging Cam': IMAGING_STATUS},
+            cameraStatus: {'main:Imaging Cam': IMAGING_STATUS},
             ...provide.overrides,
         },
     })

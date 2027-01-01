@@ -85,7 +85,7 @@ impl ServerEvent {
                     ..Default::default()
                 },
             },
-            E::camera_status_updated("ASI533MC Pro", -9.8, Some(42.0), true, false, Some(-10.0)),
+            E::camera_status_updated("ASI533MC Pro", CameraRole::Main, -9.8, Some(42.0), true, false, Some(-10.0)),
             E::camera_phase_changed("ASI533MC Pro", CameraRole::Main, CameraPhase::WarmingUp, Some(WARMUP)),
             E::CameraPhases {
                 cameras: vec![CameraPhaseEntry {

@@ -155,6 +155,7 @@ async fn test_update_camera_status_caches_and_broadcasts() {
     match event {
         ServerEvent::CameraStatusUpdated {
             name,
+            role: _,
             temperature_c,
             cooler_power,
             cooler_on,

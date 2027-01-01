@@ -5,6 +5,7 @@ import {formatResolution, formatTemperature} from '../utils/format'
 import {CAMERA_PHASES, STACKING_TYPES} from '../constants'
 import type {AppContext} from './appContext'
 import type {Camera} from './api.types'
+import {keyOf} from './cameraStore'
 
 /** A camera as the camera list hands it out. */
 type ListedCamera = DeepReadonly<Camera>
@@ -40,13 +41,15 @@ export function useCameraBadges({cameraStatus, cameraPhase, warmupEndsAt, settin
 
     function temperaturePill(cam: ListedCamera) {
         if (!cam.info.has_cooler) return null
-        const status = cameraStatus.value[cam.name]
+        const key = keyOf(cam)
+        const status = key && cameraStatus.value[key]
         if (!status) return null
         return formatTemperature(status.temperature_c)
     }
 
     function phaseOf(cam: ListedCamera) {
-        return cameraPhase.value[cam.name] || null
+        const key = keyOf(cam)
+        return (key && cameraPhase.value[key]) || null
     }
 
     function isWarmingUp(cam: ListedCamera) {
@@ -69,7 +72,8 @@ export function useCameraBadges({cameraStatus, cameraPhase, warmupEndsAt, settin
 
     /** "up to N min" until the server cuts the warm-up short, when it said when. */
     function warmupLeft(cam: ListedCamera) {
-        const endsAt = warmupEndsAt.value[cam.name]
+        const key = keyOf(cam)
+        const endsAt = key && warmupEndsAt.value[key]
         if (!endsAt) return null
         return `up to ${Math.max(1, Math.ceil((endsAt - now.value) / 60000))} min`
     }

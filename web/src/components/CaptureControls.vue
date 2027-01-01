@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {ref, computed, watch, onMounted} from 'vue'
+import {keyOf} from '../composables/cameraStore'
 import {startCapture, stopCapture, getStackingTypes} from '../composables/api'
 import type {HardwarePatch} from '../composables/api'
 import type {StackingType, StackingTypeInfo, UpdateSettingsRequest} from '../composables/api.types'
@@ -123,15 +124,10 @@ onMounted(async () => {
 
 const captureModeOptions = computed(() => (isEditingGuide.value ? GUIDE_CAPTURE_MODE_OPTIONS : CAPTURE_MODE_OPTIONS))
 
-const selectedCameraName = computed(() => {
-  const id = selectedCamera.value
-  if (!id) return null
-  return findCamera(cameras.value, id)?.name || null
-})
-
 const selectedCameraPhase = computed(() => {
-  const name = selectedCameraName.value
-  return name ? cameraPhase.value[name] || null : null
+  const id = selectedCamera.value
+  const key = keyOf(id ? findCamera(cameras.value, id) : null)
+  return key ? cameraPhase.value[key] || null : null
 })
 
 const showPrecoolWarning = computed(

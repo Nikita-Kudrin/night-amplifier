@@ -24,7 +24,7 @@ import {contextProvides} from '../composables/appContext'
 import {createEventStreamStub} from '../test/eventStream'
 import {cameraInfo, settings} from '../test/fixtures'
 import type {Camera, CameraInfo, CameraPhase, CaptureState, Settings} from '../composables/api.types'
-import type {ByCameraName, CameraStatus} from '../composables/cameraStore'
+import type {ByCamera, CameraStatus} from '../composables/cameraStore'
 
 /** A camera list entry as a test writes it: the info it cares about. */
 type CameraFields = Omit<Camera, 'info'> & {info?: Partial<CameraInfo>}
@@ -67,9 +67,9 @@ describe('CameraPanel', () => {
         selectedCamera?: string | null
         captureState?: CaptureState
         simulatorEnabled?: boolean
-        cameraStatus?: ByCameraName<CameraStatus>
-        cameraPhase?: ByCameraName<CameraPhase>
-        warmupEndsAt?: ByCameraName<number>
+        cameraStatus?: ByCamera<CameraStatus>
+        cameraPhase?: ByCamera<CameraPhase>
+        warmupEndsAt?: ByCamera<number>
         /** Over the default settings; none at all without it. */
         settings?: Partial<Settings>
     }
@@ -393,7 +393,7 @@ describe('CameraPanel', () => {
         it('closes the warm-up confirmation once the camera has finished warming up', async () => {
             const provides = createMockProvides({
                 cameras: [{id: 'cam1', name: 'Ares-C PRO', role: 'main', connected: true, info: {}}],
-                cameraPhase: {'Ares-C PRO': 'warming_up'},
+                cameraPhase: {'main:Ares-C PRO': 'warming_up'},
             })
             const wrapper = mount(CameraPanel, {global: {provide: contextProvides(provides)}})
 
@@ -540,6 +540,7 @@ describe('CameraPanel', () => {
         const cooledCamera = {
             id: 'cam1',
             name: 'Cooled Camera',
+            role: 'main' as const,
             connected: true,
             info: {max_width: 1920, max_height: 1080, has_cooler: true},
         }
@@ -547,7 +548,7 @@ describe('CameraPanel', () => {
         it('shows Precooling pill when phase is precooling', () => {
             const wrapper = mountCameraPanel({
                 cameras: [cooledCamera],
-                cameraPhase: {'Cooled Camera': 'precooling'},
+                cameraPhase: {'main:Cooled Camera': 'precooling'},
             })
 
             const pill = wrapper.find('.phase-pill')
@@ -558,7 +559,7 @@ describe('CameraPanel', () => {
         it('shows Warming up pill and spinner when phase is warming_up', () => {
             const wrapper = mountCameraPanel({
                 cameras: [cooledCamera],
-                cameraPhase: {'Cooled Camera': 'warming_up'},
+                cameraPhase: {'main:Cooled Camera': 'warming_up'},
             })
 
             expect(wrapper.find('.phase-pill').text()).toBe('Warming up')
@@ -569,8 +570,8 @@ describe('CameraPanel', () => {
         it('says how long the warm-up may still take', () => {
             const wrapper = mountCameraPanel({
                 cameras: [cooledCamera],
-                cameraPhase: {'Cooled Camera': 'warming_up'},
-                warmupEndsAt: {'Cooled Camera': Date.now() + 4.5 * 60_000},
+                cameraPhase: {'main:Cooled Camera': 'warming_up'},
+                warmupEndsAt: {'main:Cooled Camera': Date.now() + 4.5 * 60_000},
             })
 
             expect(wrapper.find('.phase-pill').text()).toBe('Warming up, up to 5 min')
@@ -579,7 +580,7 @@ describe('CameraPanel', () => {
         it('skips the warm-up only after the user confirms it', async () => {
             const wrapper = mountCameraPanel({
                 cameras: [cooledCamera],
-                cameraPhase: {'Cooled Camera': 'warming_up'},
+                cameraPhase: {'main:Cooled Camera': 'warming_up'},
             })
 
             const button = wrapper.find('.btn-danger')
@@ -599,7 +600,7 @@ describe('CameraPanel', () => {
         it('shows the camera as connected with no pill while it is recovering', () => {
             const wrapper = mountCameraPanel({
                 cameras: [cooledCamera],
-                cameraPhase: {'Cooled Camera': 'recovering'},
+                cameraPhase: {'main:Cooled Camera': 'recovering'},
             })
 
             expect(wrapper.find('.phase-pill').exists()).toBe(false)
@@ -609,7 +610,7 @@ describe('CameraPanel', () => {
         it('omits phase pill when camera is idle', () => {
             const wrapper = mountCameraPanel({
                 cameras: [cooledCamera],
-                cameraPhase: {'Cooled Camera': 'idle'},
+                cameraPhase: {'main:Cooled Camera': 'idle'},
             })
 
             expect(wrapper.find('.phase-pill').exists()).toBe(false)

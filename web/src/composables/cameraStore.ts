@@ -3,6 +3,7 @@ import {listCameras} from './api'
 import {findCamera} from './appContext'
 import {onEvents, resyncOn} from './useEventStream'
 import {CAMERA_PHASES} from '../constants'
+import {CAMERA_ROLE_VALUES} from './api.types'
 import type {Camera, CameraPhase, CameraRole} from './api.types'
 import type {CameraPhaseEntry, CameraStatusUpdatedEvent} from './api.events'
 import type {EventHandlers} from './events/handlers'
@@ -14,10 +15,23 @@ export type CameraStatus = Pick<CameraStatusUpdatedEvent, 'temperature_c' | 'coo
     target_temp_c: number | null
 }
 
-/** By camera name: a camera the map does not hold is not connected, or has said nothing yet. */
-export type ByCameraName<T> = Partial<Record<string, T>>
+/**
+ * A connected camera, by role and name: the role tells two bodies of one model apart,
+ * which the name cannot, and status, phase and warm-up are held per body.
+ */
+export type CameraKey = `${CameraRole}:${string}`
 
-function withoutKey<T>(map: ByCameraName<T>, key: string): ByCameraName<T> {
+export const cameraKey = (role: CameraRole, name: string): CameraKey => `${role}:${name}`
+
+/** A listed camera's key, or null while it is not connected and so has no role. */
+export function keyOf(camera: {readonly name: string; readonly role?: CameraRole | null} | null | undefined): CameraKey | null {
+    return camera?.role ? cameraKey(camera.role, camera.name) : null
+}
+
+/** By camera: a camera the map does not hold is not connected, or has said nothing yet. */
+export type ByCamera<T> = Partial<Record<CameraKey, T>>
+
+function withoutKey<T>(map: ByCamera<T>, key: CameraKey): ByCamera<T> {
     if (!(key in map)) return map
     const next = {...map}
     delete next[key]
@@ -32,19 +46,19 @@ export function createCameraStore({loading = () => false}: {loading?: () => bool
     const cameras = ref<Camera[]>([])
     let listed = false
     const selectedCameraId = ref<string | null>(null)
-    // Latest live camera status keyed by camera name (cooled cameras)
-    const cameraStatus = ref<ByCameraName<CameraStatus>>({})
-    // Camera lifecycle phase keyed by camera name: 'idle' | 'precooling' | 'capturing' |
+    // Latest live camera status, per camera (cooled cameras)
+    const cameraStatus = ref<ByCamera<CameraStatus>>({})
+    // Camera lifecycle phase, per camera: 'idle' | 'precooling' | 'capturing' |
     // 'guiding' | 'warming_up' | 'recovering'. Seeded from the camera list and the server's
     // `camera_phases` snapshot, then kept current by `camera_phase_changed` events: built from
     // events alone, a page opened mid-session — or a phone waking up — had no phases and
     // offered "Start guide" for a loop that was running (2026-09-20).
-    const cameraPhase = ref<ByCameraName<CameraPhase>>({})
-    // When a warm-up is cut short at the latest (ms since epoch), keyed by camera name.
-    const warmupEndsAt = ref<ByCameraName<number>>({})
+    const cameraPhase = ref<ByCamera<CameraPhase>>({})
+    // When a warm-up is cut short at the latest (ms since epoch), per camera.
+    const warmupEndsAt = ref<ByCamera<number>>({})
     // When each camera's phase last came from an event, so a camera-list response that left
     // the server before that event cannot overwrite it.
-    const phaseEventAt = new Map<string, number>()
+    const phaseEventAt = new Map<CameraKey, number>()
 
     const selectedCamera = computed(() => findCamera(cameras.value, selectedCameraId.value))
     const mainCamera = computed(() => cameras.value.find((c) => c.connected && c.role === 'main') || null)
@@ -89,8 +103,8 @@ export function createCameraStore({loading = () => false}: {loading?: () => bool
         }
     }
 
-    function updateCameraStatus(name: string, status: CameraStatus) {
-        cameraStatus.value = {...cameraStatus.value, [name]: status}
+    function updateCameraStatus(role: CameraRole, name: string, status: CameraStatus) {
+        cameraStatus.value = {...cameraStatus.value, [cameraKey(role, name)]: status}
     }
 
     /**
@@ -98,19 +112,25 @@ export function createCameraStore({loading = () => false}: {loading?: () => bool
      * dropped, so nothing mistakes stale state for a live camera. `warmupRemainingS` is the
      * seconds a warm-up has left at the latest.
      */
-    function updateCameraPhase(name: string, phase: CameraPhase, warmupRemainingS?: number | null) {
+    function updateCameraPhase(role: CameraRole, name: string, phase: CameraPhase, warmupRemainingS?: number | null) {
+        const key = cameraKey(role, name)
         const now = Date.now()
-        phaseEventAt.set(name, now)
+        phaseEventAt.set(key, now)
         if (phase !== CAMERA_PHASES.WARMING_UP) {
-            warmupEndsAt.value = withoutKey(warmupEndsAt.value, name)
+            warmupEndsAt.value = withoutKey(warmupEndsAt.value, key)
         } else if (warmupRemainingS != null) {
-            warmupEndsAt.value = {...warmupEndsAt.value, [name]: now + warmupRemainingS * 1000}
+            warmupEndsAt.value = {...warmupEndsAt.value, [key]: now + warmupRemainingS * 1000}
         }
         if (phase === CAMERA_PHASES.DISCONNECTED) {
-            cameraPhase.value = withoutKey(cameraPhase.value, name)
+            cameraPhase.value = withoutKey(cameraPhase.value, key)
         } else {
-            cameraPhase.value = {...cameraPhase.value, [name]: phase}
+            cameraPhase.value = {...cameraPhase.value, [key]: phase}
         }
+    }
+
+    /** A disconnect names the camera only; whichever role it held, its phase is gone. */
+    function forgetCamera(name: string) {
+        for (const role of CAMERA_ROLE_VALUES) updateCameraPhase(role, name, CAMERA_PHASES.DISCONNECTED)
     }
 
     /**
@@ -119,14 +139,15 @@ export function createCameraStore({loading = () => false}: {loading?: () => bool
      */
     function replaceCameraPhases(entries: CameraPhaseEntry[]) {
         const now = Date.now()
-        for (const name of Object.keys(cameraPhase.value)) phaseEventAt.set(name, now)
-        const phases: ByCameraName<CameraPhase> = {}
-        const warmups: ByCameraName<number> = {}
+        for (const key of Object.keys(cameraPhase.value) as CameraKey[]) phaseEventAt.set(key, now)
+        const phases: ByCamera<CameraPhase> = {}
+        const warmups: ByCamera<number> = {}
         for (const entry of entries) {
-            phaseEventAt.set(entry.name, now)
+            const key = cameraKey(entry.role, entry.name)
+            phaseEventAt.set(key, now)
             if (entry.phase === CAMERA_PHASES.DISCONNECTED) continue
-            phases[entry.name] = entry.phase
-            if (entry.warmup_remaining_s != null) warmups[entry.name] = now + entry.warmup_remaining_s * 1000
+            phases[key] = entry.phase
+            if (entry.warmup_remaining_s != null) warmups[key] = now + entry.warmup_remaining_s * 1000
         }
         cameraPhase.value = phases
         warmupEndsAt.value = warmups
@@ -137,21 +158,22 @@ export function createCameraStore({loading = () => false}: {loading?: () => bool
      * the request went out: the event is newer.
      */
     function seedCameraPhases(list: Camera[], requestedAt: number) {
-        const stale = (name: string) => (phaseEventAt.get(name) ?? -Infinity) < requestedAt
-        const phases: ByCameraName<CameraPhase> = {}
-        const warmups: ByCameraName<number> = {}
-        for (const [name, phase] of Object.entries(cameraPhase.value)) {
-            if (!stale(name)) phases[name] = phase
+        const stale = (key: CameraKey) => (phaseEventAt.get(key) ?? -Infinity) < requestedAt
+        const phases: ByCamera<CameraPhase> = {}
+        const warmups: ByCamera<number> = {}
+        for (const [key, phase] of Object.entries(cameraPhase.value) as [CameraKey, CameraPhase][]) {
+            if (!stale(key)) phases[key] = phase
         }
-        for (const [name, endsAt] of Object.entries(warmupEndsAt.value)) {
-            if (!stale(name)) warmups[name] = endsAt
+        for (const [key, endsAt] of Object.entries(warmupEndsAt.value) as [CameraKey, number][]) {
+            if (!stale(key)) warmups[key] = endsAt
         }
         for (const camera of list) {
-            if (!camera.connected || !camera.phase || !stale(camera.name)) continue
+            const key = keyOf(camera)
+            if (!key || !camera.connected || !camera.phase || !stale(key)) continue
             if (camera.phase === CAMERA_PHASES.DISCONNECTED) continue
-            phases[camera.name] = camera.phase
+            phases[key] = camera.phase
             if (camera.warmup_remaining_s != null) {
-                warmups[camera.name] = requestedAt + camera.warmup_remaining_s * 1000
+                warmups[key] = requestedAt + camera.warmup_remaining_s * 1000
             }
         }
         cameraPhase.value = phases
@@ -191,7 +213,7 @@ export function createCameraStore({loading = () => false}: {loading?: () => bool
 
     const handlers = {
         camera_status_updated(event) {
-            updateCameraStatus(event.name, {
+            updateCameraStatus(event.role, event.name, {
                 temperature_c: event.temperature_c,
                 cooler_power: event.cooler_power ?? null,
                 cooler_on: event.cooler_on,
@@ -200,7 +222,7 @@ export function createCameraStore({loading = () => false}: {loading?: () => bool
             })
         },
         camera_phase_changed(event) {
-            updateCameraPhase(event.name, event.phase, event.warmup_remaining_s)
+            updateCameraPhase(event.role, event.name, event.phase, event.warmup_remaining_s)
         },
         camera_phases(event) {
             replaceCameraPhases(event.cameras)
@@ -209,7 +231,7 @@ export function createCameraStore({loading = () => false}: {loading?: () => bool
         // camera's id and role reach, so another tab once showed no guide camera at all.
         camera_connected: () => refreshQuietly(),
         camera_disconnected(event) {
-            updateCameraPhase(event.name, CAMERA_PHASES.DISCONNECTED)
+            forgetCamera(event.name)
             void refreshQuietly()
         },
         camera_discovered(event) {

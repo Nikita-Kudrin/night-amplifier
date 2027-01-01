@@ -120,15 +120,36 @@ describe('SettingsPanel, quick edits of one group', () => {
         expect(findSliderByLabel(wrapper, 'Background Grain').props('modelValue')).toBe(0.2)
     })
 
-    it('follows the server again once its write was refused', async () => {
+    // The answer landed while the edit was laid over it, so the panel once kept showing
+    // what it sent: a value the server clamps, or another client's, never appeared.
+    it('shows the value the server took once the write settles', async () => {
         const {wrapper, server, writes} = mountPanel()
+        await release(wrapper, 'Background Grain', 0.8)
+        Object.assign(writes[0].patch.denoise ?? {}, {background_grain: 0.6})
+        await writes[0].answer()
+
+        expect(server.value.denoise.background_grain).toBe(0.6)
+        expect(findSliderByLabel(wrapper, 'Background Grain').props('modelValue')).toBe(0.6)
+    })
+
+    it('shows the value in force once its write was refused', async () => {
+        const {wrapper, writes} = mountPanel()
         await release(wrapper, 'Background Grain', 0.8)
         await writes[0].refuse()
         expect(wrapper.find('.alert-error').text()).toContain('refused')
 
-        server.value = {...server.value}
-        await flushPromises()
-
         expect(findSliderByLabel(wrapper, 'Background Grain').props('modelValue')).toBe(0.5)
+    })
+
+    // A group's second write settles while another is still in flight: that one stays laid over.
+    it('keeps a later edit laid over the answer an earlier write settles on', async () => {
+        const {wrapper, writes} = mountPanel()
+        await release(wrapper, 'Background Grain', 0.8)
+        await release(wrapper, 'Structure strength', 0.3)
+        await writes[0].answer()
+
+        expect(findSliderByLabel(wrapper, 'Structure strength').props('modelValue')).toBe(0.3)
+        await writes[1].answer()
+        expect(findSliderByLabel(wrapper, 'Structure strength').props('modelValue')).toBe(0.3)
     })
 })

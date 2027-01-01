@@ -1,4 +1,5 @@
 import {computed} from 'vue'
+import {keyOf} from './cameraStore'
 import type {Ref} from 'vue'
 import {useCameraPhase, useEventStreamContext, useGuideCamera, useSelectedCameraId} from './appContext'
 import {CAMERA_PHASES, CAPTURE_STATES, isCaptureRunning} from '../constants'
@@ -30,8 +31,8 @@ export function useCaptureTarget({role, busy}: {role: Readonly<Ref<CameraRole>>;
     const mainStopping = computed(() => captureState.value === CAPTURE_STATES.STOPPING)
 
     const guideRunning = computed(() => {
-        const name = guideCamera.value?.name
-        return name ? cameraPhase.value[name] === CAMERA_PHASES.GUIDING : false
+        const key = keyOf(guideCamera.value)
+        return key ? cameraPhase.value[key] === CAMERA_PHASES.GUIDING : false
     })
 
     const isCapturing = computed(() => (isGuide.value ? guideRunning.value : mainCapturing.value))

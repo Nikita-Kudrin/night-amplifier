@@ -1,4 +1,5 @@
 import {computed} from 'vue'
+import {keyOf} from './cameraStore'
 import type {DeepReadonly} from 'vue'
 import {useError} from './useError'
 import {
@@ -47,8 +48,8 @@ export function useCameraHardwareSettings() {
     const cameraSettings = computed(() => hardwareBlock(settings.value, settingsRole.value))
 
     const liveStatus = computed(() => {
-        const name = currentCamera.value?.name
-        return name ? cameraStatus.value[name] : null
+        const key = keyOf(currentCamera.value)
+        return key ? cameraStatus.value[key] : null
     })
 
     async function apply(edit: HardwareEdit, role: CameraRole = settingsRole.value) {

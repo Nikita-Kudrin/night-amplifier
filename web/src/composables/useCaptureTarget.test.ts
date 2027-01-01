@@ -6,17 +6,17 @@ import {camera} from '../test/fixtures'
 import {useCaptureTarget} from './useCaptureTarget'
 import {contextProvides} from './appContext'
 import type {Camera, CameraPhase, CameraRole, CaptureState} from './api.types'
-import type {ByCameraName} from './cameraStore'
+import type {ByCamera} from './cameraStore'
 
 interface Setup {
     role?: CameraRole
     captureState?: CaptureState
-    phases?: ByCameraName<CameraPhase>
+    phases?: ByCamera<CameraPhase>
     selectedCamera?: string | null
     guide?: Camera | null
 }
 
-const GUIDE = camera({name: 'Guide Cam'})
+const GUIDE = camera({id: 'guide1', name: 'Guide Cam', role: 'guide'})
 
 /** A component running `useCaptureTarget(options)`; `target` is what it returned, once mounted. */
 function hostOf(options: Parameters<typeof useCaptureTarget>[0]) {
@@ -67,7 +67,7 @@ describe('useCaptureTarget', () => {
         expect(target.isCapturing.value).toBe(false)
         expect(target.startLabel.value).toBe('Start guide')
 
-        cameraPhase.value = {'Guide Cam': 'guiding'}
+        cameraPhase.value = {'guide:Guide Cam': 'guiding'}
         await nextTick()
 
         expect(target.isCapturing.value).toBe(true)
@@ -75,7 +75,7 @@ describe('useCaptureTarget', () => {
     })
 
     it('reads a guide stop from the request in flight', async () => {
-        const {target, busy} = mountTarget({role: 'guide', phases: {'Guide Cam': 'guiding'}})
+        const {target, busy} = mountTarget({role: 'guide', phases: {'guide:Guide Cam': 'guiding'}})
         expect(target.isStopping.value).toBe(false)
 
         busy.value = true

@@ -7,7 +7,7 @@ import {HELP_TEXTS} from '../constants'
 import {camera, capabilities, settings, stackingTypes} from '../test/fixtures'
 import {createEventStreamStub} from '../test/eventStream'
 import type {Camera, CameraPhase, CameraRole, Capabilities, CaptureState, Settings} from '../composables/api.types'
-import type {ByCameraName} from '../composables/cameraStore'
+import type {ByCamera} from '../composables/cameraStore'
 import type {Option} from '../constants'
 
 // Mock the API module
@@ -40,7 +40,7 @@ describe('CaptureControls', () => {
         cameras?: Camera[]
         mainCamera?: Camera | null
         guideCamera?: Camera | null
-        cameraPhase?: ByCameraName<CameraPhase>
+        cameraPhase?: ByCamera<CameraPhase>
         captureState?: CaptureState
         capabilities?: Capabilities
     }
@@ -216,7 +216,7 @@ describe('CaptureControls', () => {
         }
 
         it('offers Start while the guide loop is not running', () => {
-            const wrapper = mountGuideSelected({cameraPhase: {[GUIDE.name]: 'idle'}})
+            const wrapper = mountGuideSelected({cameraPhase: {'guide:Guide Cam': 'idle'}})
 
             const button = wrapper.find<HTMLButtonElement>('.btn-capture')
             expect(button.classes()).toContain('btn-start')
@@ -225,7 +225,7 @@ describe('CaptureControls', () => {
         })
 
         it('offers Stop while the guide loop is running', () => {
-            const wrapper = mountGuideSelected({cameraPhase: {[GUIDE.name]: 'guiding'}})
+            const wrapper = mountGuideSelected({cameraPhase: {'guide:Guide Cam': 'guiding'}})
 
             const button = wrapper.find<HTMLButtonElement>('.btn-capture')
             expect(button.classes()).toContain('btn-stop')
@@ -237,14 +237,14 @@ describe('CaptureControls', () => {
         it('ignores the imaging camera capture state', () => {
             const wrapper = mountGuideSelected({
                 captureState: 'Capturing',
-                cameraPhase: {[GUIDE.name]: 'idle'},
+                cameraPhase: {'guide:Guide Cam': 'idle'},
             })
 
             expect(wrapper.find('.btn-capture').classes()).toContain('btn-start')
         })
 
         it('starts the guide camera without naming it', async () => {
-            const wrapper = mountGuideSelected({cameraPhase: {[GUIDE.name]: 'idle'}})
+            const wrapper = mountGuideSelected({cameraPhase: {'guide:Guide Cam': 'idle'}})
 
             await wrapper.find('.btn-start').trigger('click')
             await flushPromises()
@@ -256,7 +256,7 @@ describe('CaptureControls', () => {
         // precedes a start has to carry its role or it would overwrite the imaging
         // camera's values with them.
         it('flushes the exposure and gain against the guide profile', async () => {
-            const wrapper = mountGuideSelected({cameraPhase: {[GUIDE.name]: 'idle'}})
+            const wrapper = mountGuideSelected({cameraPhase: {'guide:Guide Cam': 'idle'}})
 
             await wrapper.find('.btn-start').trigger('click')
             await flushPromises()
@@ -269,7 +269,7 @@ describe('CaptureControls', () => {
         it('stops the guide camera rather than the capture', async () => {
             const wrapper = mountGuideSelected({
                 captureState: 'Capturing',
-                cameraPhase: {[GUIDE.name]: 'guiding'},
+                cameraPhase: {'guide:Guide Cam': 'guiding'},
             })
 
             await wrapper.find('.btn-stop').trigger('click')
